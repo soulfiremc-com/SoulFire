@@ -43581,6 +43581,169 @@ describe("beat-game run lifecycle", () => {
     );
   });
 
+  it("smelts carried raw iron for a portal pickaxe instead of another stone one", async () => {
+    const driver = new FakeBeatGameDriver();
+    const store = new InMemoryBeatGameCheckpointStore();
+    const start = {
+      x: 12.5,
+      y: 54,
+      z: -8.5,
+      dimension: "minecraft:overworld",
+    } as const;
+    driver.currentObservation = observation({
+      position: start,
+      counts: {
+        "minecraft:cobblestone": 20,
+        "minecraft:cooked_beef": 8,
+        "minecraft:flint_and_steel": 1,
+        // As in the live run: three raw iron and a worn stone pickaxe.
+        "minecraft:raw_iron": 3,
+        "minecraft:coal": 4,
+        "minecraft:stone_pickaxe": 1,
+        "minecraft:lava_bucket": 1,
+        "minecraft:oak_log": 4,
+        "minecraft:shield": 1,
+        "minecraft:stone_sword": 1,
+        "minecraft:water_bucket": 1,
+      },
+      remainingDurability: { "minecraft:stone_pickaxe": 1 },
+    });
+    driver.blockQueryResolver = ({ selector }) => {
+      if (selector.blockIds?.includes("minecraft:furnace") === true) {
+        return [
+          blockObservation(
+            { x: 13, y: 54, z: -8, dimension: "minecraft:overworld" },
+            { blockId: "minecraft:furnace" },
+          ),
+        ];
+      }
+      if (selector.blockIds?.includes("minecraft:crafting_table") === true) {
+        return [
+          blockObservation(
+            {
+              x: 11,
+              y: 54,
+              z: -8,
+              dimension: "minecraft:overworld",
+            },
+            { blockId: "minecraft:crafting_table" },
+          ),
+        ];
+      }
+      if (
+        selector.blockIds?.includes("minecraft:lava") === true &&
+        selector.properties?.["level"] === "0"
+      ) {
+        return [
+          blockObservation(
+            {
+              x: 14,
+              y: 38,
+              z: -8,
+              dimension: "minecraft:overworld",
+            },
+            {
+              blockId: "minecraft:lava",
+              properties: { level: "0" },
+              replaceable: true,
+            },
+          ),
+        ];
+      }
+      return [];
+    };
+    driver.recipeResolver = (resultItemId) => [
+      {
+        recipeId: resultItemId,
+        recipeType: "minecraft:crafting",
+        resultItemId,
+        resultCount: 1,
+        ingredients: [],
+      },
+    ];
+    driver.craftabilityResolver = () => ({
+      canCraft: true,
+      maximumCraftCount: 1,
+      requiredStation: "minecraft:crafting_table",
+      missing: [],
+    });
+    let resolveReplacementCrafted!: () => void;
+    const replacementCrafted = new Promise<void>((resolve) => {
+      resolveReplacementCrafted = resolve;
+    });
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+        if (task.type === "smelt") {
+          const { "minecraft:raw_iron": _, ...rest } = driver.currentObservation.inventory.counts;
+          driver.currentObservation = observation({
+            position: driver.currentObservation.player.position,
+            counts: { ...rest, "minecraft:iron_ingot": 3 },
+            remainingDurability: { "minecraft:stone_pickaxe": 1 },
+          });
+        }
+        if (
+          task.type === "craft" &&
+          (task.recipeId === "minecraft:stone_pickaxe" ||
+            task.recipeId === "minecraft:iron_pickaxe")
+        ) {
+          resolveReplacementCrafted();
+        }
+        if (task.type === "craft" && task.recipeId === "minecraft:iron_pickaxe") {
+          driver.currentObservation = observation({
+            position: driver.currentObservation.player.position,
+            counts: {
+              ...driver.currentObservation.inventory.counts,
+              "minecraft:iron_pickaxe": 2,
+            },
+            remainingDurability: { "minecraft:iron_pickaxe": 251 },
+          });
+          resolveReplacementCrafted();
+        }
+      });
+    await Effect.runPromise(
+      store.save(
+        checkpoint(BeatGamePhase.ENTER_NETHER, {
+          runId: "portal-raw-iron-pickaxe-run",
+          teamId: "portal-raw-iron-pickaxe-team",
+        }),
+        undefined,
+      ),
+    );
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            runId: "portal-raw-iron-pickaxe-run",
+            team: { teamId: "portal-raw-iron-pickaxe-team" },
+            checkpointStore: store,
+            strategy: {
+              observationPollMs: 1,
+              portalStrategy: "CAST",
+            },
+          });
+          yield* Effect.promise(() => replacementCrafted).pipe(
+            Effect.timeout("8 seconds"),
+            Effect.ignore,
+          );
+          yield* run.stop;
+          yield* run.awaitCompletion.pipe(Effect.result);
+        }),
+      ),
+    );
+
+    expect(driver.tasks).toContainEqual(
+      objectContaining({ type: "smelt", input: { itemIds: ["minecraft:raw_iron"] } }),
+    );
+    expect(driver.tasks).toContainEqual(
+      objectContaining({ type: "craft", recipeId: "minecraft:iron_pickaxe" }),
+    );
+    expect(driver.tasks).not.toContainEqual(
+      objectContaining({ type: "craft", recipeId: "minecraft:stone_pickaxe" }),
+    );
+  }, 15_000);
+
   it("recycles placed gravel until it produces flint", async () => {
     const driver = new FakeBeatGameDriver();
     const wetSupport = {

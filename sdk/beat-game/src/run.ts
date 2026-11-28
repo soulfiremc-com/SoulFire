@@ -753,6 +753,7 @@ const IRON_SEARCH_DESCENT_STEP = 12;
 const COBBLESTONE_DIG_DESCENT_STEP = 8;
 const IRON_ORE_BLOCK_IDS = ["minecraft:iron_ore", "minecraft:deepslate_iron_ore"] as const;
 const RESOURCE_SEARCH_PICKAXE_DURABILITY_RESERVE = 64;
+const IRON_PICKAXE_INGOT_COST = 3;
 const RESOURCE_DESCENT_PICKAXE_DURABILITY_RESERVE = 48;
 const SURFACE_ESCAPE_PICKAXE_DURABILITY_PER_LEVEL = 3;
 const STONE_PICKAXE_MAXIMUM_DURABILITY = 131;
@@ -14510,7 +14511,34 @@ function ensurePortalMiningPickaxe(
   observation: BeatGameObservation,
   minimumRemainingDurability: number,
 ): Effect.Effect<void, BeatGameDriverError> {
-  const canCraftDurablePickaxe = (observation.inventory.counts["minecraft:iron_ingot"] ?? 0) >= 3;
+  // A deep portal site wears out a stone pickaxe on every trip down. A live
+  // bot carried three raw iron for an hour and a half while it climbed up
+  // for wood, made a stone pickaxe, dug down, and wore it out again, never
+  // adding to its frame. Carried raw iron is smelted for an iron pickaxe.
+  const ingots = observation.inventory.counts["minecraft:iron_ingot"] ?? 0;
+  const rawIron = observation.inventory.counts["minecraft:raw_iron"] ?? 0;
+  if (
+    ingots < IRON_PICKAXE_INGOT_COST &&
+    ingots + rawIron >= IRON_PICKAXE_INGOT_COST &&
+    !hasMiningPickaxeReserve(observation, MINING_PICKAXE_ITEM_IDS, minimumRemainingDurability)
+  ) {
+    return satisfyIronRequirement(state, observation, IRON_PICKAXE_INGOT_COST - ingots).pipe(
+      Effect.andThen(state.driver.observe),
+      Effect.flatMap((smelted) =>
+        ensurePortalMiningPickaxeFromIngots(state, smelted, minimumRemainingDurability),
+      ),
+    );
+  }
+  return ensurePortalMiningPickaxeFromIngots(state, observation, minimumRemainingDurability);
+}
+
+function ensurePortalMiningPickaxeFromIngots(
+  state: RunState,
+  observation: BeatGameObservation,
+  minimumRemainingDurability: number,
+): Effect.Effect<void, BeatGameDriverError> {
+  const canCraftDurablePickaxe =
+    (observation.inventory.counts["minecraft:iron_ingot"] ?? 0) >= IRON_PICKAXE_INGOT_COST;
   return ensureMiningPickaxe(
     state,
     observation,
