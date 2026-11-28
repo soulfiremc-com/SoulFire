@@ -5297,8 +5297,14 @@ function monitorObservedSafety(
                 // A status effect hurts wherever the bot stands. A live bot
                 // took a wither tick after a wither skeleton's hit, stepped
                 // away as if from fire, and dropped among two more of them.
+                //
+                // Below the minimum health the action still gives way, so
+                // the run can retreat and recover. A live bot poisoned by a
+                // witch kept collecting logs from 13 health to under one,
+                // and a phantom killed it.
                 damage?.damageType !== undefined &&
-                STATUS_EFFECT_DAMAGE_TYPES.has(damage.damageType)
+                STATUS_EFFECT_DAMAGE_TYPES.has(damage.damageType) &&
+                observation.player.health >= state.strategy.minimumHealth
                   ? Effect.suspend(() => monitor(observation))
                   : emit(state, {
                       type: "diagnostic",

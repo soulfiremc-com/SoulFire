@@ -17349,6 +17349,64 @@ describe("beat-game run lifecycle", () => {
     expect(messages).not.toContain("Environmental damage interrupted the action");
   });
 
+  it("gives way to poison ticks once below the minimum health", async () => {
+    const driver = new FakeBeatGameDriver();
+    let actionStarted = false;
+    // As in the live run: a witch's poison had worn the bot down.
+    let health = 12;
+    driver.currentObservation = observation({ health });
+    driver.observationResolver = () =>
+      Effect.sync(() => {
+        if (actionStarted && health === 12) {
+          health = 11;
+        }
+        driver.currentObservation = observation({ health });
+        return driver.currentObservation;
+      });
+    driver.events = Stream.make({
+      type: "bot-damaged",
+      observedAt: "2026-01-01T00:00:00.000Z",
+      amount: 1,
+      health: 11,
+      damageType: "minecraft:magic",
+    } as const).pipe(Stream.concat(Stream.never));
+    const messages: string[] = [];
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            strategy: { observationPollMs: 1, minimumHealth: 12 },
+            hooks: {
+              satisfyRequirement: () =>
+                Effect.sync(() => {
+                  actionStarted = true;
+                }).pipe(Effect.andThen(Effect.never)),
+            },
+          });
+          yield* run.events.pipe(
+            Stream.runForEach((event) =>
+              event.type === "diagnostic" || event.type === "action-failed"
+                ? Effect.sync(() => {
+                    messages.push(
+                      event.type === "diagnostic" ? event.message : (event.detail ?? ""),
+                    );
+                  })
+                : Effect.void,
+            ),
+            Effect.forkScoped,
+          );
+          yield* sleepWhile(() => health === 12).pipe(Effect.timeout("2 seconds"), Effect.ignore);
+          yield* Effect.sleep("500 millis");
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    expect(health).toBe(11);
+    expect(messages).toContain("Environmental damage interrupted the action");
+  });
+
   it("names the damage type when environmental damage interrupts an action", async () => {
     const driver = new FakeBeatGameDriver();
     let actionStarted = false;
