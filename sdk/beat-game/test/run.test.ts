@@ -13540,6 +13540,78 @@ describe("beat-game run lifecycle", () => {
     expect(Option.isSome(Option.flatten(interrupted))).toBe(true);
   }, 15_000);
 
+  it("keeps fleeing a zombie that hits it during the night shelter", async () => {
+    const driver = new FakeBeatGameDriver();
+    driver.currentEnvironment = { gameTime: 14_000n };
+    driver.currentObservation = observation({
+      counts: { "minecraft:stone_pickaxe": 1, "minecraft:dirt": 16 },
+      position: { x: 0.5, y: 64, z: 0.5 },
+      health: 12,
+    });
+    // As in the live run: a zombie next to the bot when the shelter starts.
+    const zombie = {
+      ...skeletonAt(93, 1.5, 0.5),
+      entityType: "minecraft:zombie",
+      aggressive: true,
+    };
+    driver.entityQueryResolver = ({ selector }) =>
+      (selector.networkId === undefined || selector.networkId === zombie.networkId) &&
+      (selector.entityTypes === undefined || selector.entityTypes.includes(zombie.entityType))
+        ? [zombie]
+        : [];
+    const fleeStarted = Promise.withResolvers<undefined>();
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+        if (task.type === "flee") {
+          fleeStarted.resolve(undefined);
+        }
+      }).pipe(Effect.andThen(Effect.never));
+    // It keeps hitting the bot while the bot runs.
+    driver.events = Stream.fromEffect(Effect.promise(() => fleeStarted.promise)).pipe(
+      Stream.flatMap(() => Stream.tick("200 millis")),
+      Stream.mapEffect(() =>
+        DateTime.now.pipe(
+          Effect.map(
+            (now) =>
+              ({
+                type: "bot-damaged",
+                observedAt: DateTime.formatIso(now),
+                amount: 0.1,
+                health: 12,
+                damageType: "minecraft:mob_attack",
+              }) as const,
+          ),
+        ),
+      ),
+    );
+    const shelterStarts: string[] = [];
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, { strategy: { observationPollMs: 1 } });
+          yield* run.events.pipe(
+            Stream.runForEach((event) =>
+              event.type === "action-started" && event.action === "survive:night-shelter"
+                ? Effect.sync(() => {
+                    shelterStarts.push(event.action);
+                  })
+                : Effect.void,
+            ),
+            Effect.forkScoped,
+          );
+          yield* Effect.promise(() => fleeStarted.promise).pipe(Effect.timeout("4 seconds"));
+          yield* Effect.sleep("1500 millis");
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    // The hits belong to the flee, so the shelter attempt is not restarted.
+    expect(shelterStarts).toHaveLength(1);
+  }, 15_000);
+
   it("answers a drowned that reaches it while it waits in a shelter", async () => {
     // As in a live run: a drowned reached the bot in its sealed shaft and
     // hit it every second for eight seconds while it waited for morning.

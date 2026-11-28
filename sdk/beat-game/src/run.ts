@@ -1275,6 +1275,8 @@ interface RunState {
   /// Threats the bot found it could not reach, by entity key, with when to
   /// look at them again.
   readonly unreachableThreats: Ref.Ref<ReadonlyMap<string, number>>;
+  /// Whether the night shelter is fleeing or fighting a hostile right now.
+  readonly nightShelterThreatResponseActive: Ref.Ref<boolean>;
   /// Creepers the bot evaded without them moving or fusing, by entity key.
   readonly idleCreeperEvasions: Ref.Ref<ReadonlyMap<string, IdleCreeperEvasion>>;
   /// What each item last failed to craft from, for lack of materials.
@@ -1442,6 +1444,7 @@ export function beatGameWithDriver(
       >(undefined),
       failedEscapes: yield* Ref.make({ count: 0, atMs: 0 }),
       unreachableThreats: yield* Ref.make<ReadonlyMap<string, number>>(new Map()),
+      nightShelterThreatResponseActive: yield* Ref.make(false),
       idleCreeperEvasions: yield* Ref.make<ReadonlyMap<string, IdleCreeperEvasion>>(new Map()),
       failedCrafts: yield* Ref.make<ReadonlyMap<string, FailedCraft>>(new Map()),
       fetchingTableWood: yield* Ref.make(false),
@@ -1832,7 +1835,7 @@ function runNightShelterAction(
     const shelterStartedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const reachedMorning = yield* Effect.raceFirst(
       shelterUntilMorning(state, observation),
-      waitForAttackDamageSince(state, shelterStartedAt).pipe(
+      waitForShelterAttackSince(state, shelterStartedAt).pipe(
         Effect.tap((damage) =>
           emit(state, {
             type: "diagnostic",
@@ -3030,11 +3033,16 @@ function respondToNightShelterTravelThreat(
     },
   }).pipe(
     Effect.andThen(
-      threat.response === "flee"
-        ? escapeFromTarget(state, threat.target, {
-            continueEscapingWhenHit: true,
-          })
-        : defendAndRecover(state, threat.target),
+      Ref.set(state.nightShelterThreatResponseActive, true).pipe(
+        Effect.andThen(
+          threat.response === "flee"
+            ? escapeFromTarget(state, threat.target, {
+                continueEscapingWhenHit: true,
+              })
+            : defendAndRecover(state, threat.target),
+        ),
+        Effect.ensuring(Ref.set(state.nightShelterThreatResponseActive, false)),
+      ),
     ),
   );
 }
@@ -6833,13 +6841,21 @@ function takeCoverFromRangedFire(
   });
 }
 
-function waitForAttackDamageSince(
+/// A hit while the shelter already flees or fights a hostile belongs to that
+/// response. A live bot's shelter ended on every zombie hit while it fled
+/// the zombie, restarted, fled again, and was hit to death once a second.
+function waitForShelterAttackSince(
   state: RunState,
   since: string,
 ): Effect.Effect<Extract<BeatGameDriverEvent, { type: "bot-damaged" }>> {
-  const sinceMs = Date.parse(since);
+  let sinceMs = Date.parse(since);
   return Effect.gen(function* () {
     for (;;) {
+      if (yield* Ref.get(state.nightShelterThreatResponseActive)) {
+        sinceMs = (yield* DateTime.now).epochMilliseconds;
+        yield* Effect.sleep(MINIMUM_RECOVERY_POLL_MS);
+        continue;
+      }
       const damage = yield* Ref.get(state.lastDamage);
       if (
         damage?.damageType !== undefined &&
