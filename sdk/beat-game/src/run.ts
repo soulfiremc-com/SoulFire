@@ -911,7 +911,12 @@ const FOOD_ANIMAL_ENTITY_TYPES = [
 ] as const;
 const AQUATIC_FOOD_ENTITY_TYPES = new Set(["minecraft:cod", "minecraft:salmon"]);
 const ICE_BLOCK_IDS = ["minecraft:ice", "minecraft:packed_ice", "minecraft:blue_ice"];
-const ICE_COVER_SEARCH_RADIUS = 4;
+// A fish in open water at the edge of a frozen lake still leads the bot
+// under the ice. A live bot followed one beneath a lake frozen from shore
+// to shore, ended under an overhang with ice on every column four blocks
+// around, and drowned. Ice anywhere within eight blocks rules a fish out.
+const ICE_COVER_SEARCH_RADIUS = 8;
+const ICE_COVER_SEARCH_RISE = 2;
 const AQUATIC_HUNT_DROWNED_RADIUS = 24;
 const EMERGENCY_FOOD_ENTITY_TYPES = [
   "minecraft:zombie",
@@ -15520,7 +15525,7 @@ function huntOrExplore(
           continue;
         }
         const ice = yield* state.driver.queryBlocks({
-          center: { ...candidate.position, y: candidate.position.y + ICE_COVER_SEARCH_RADIUS },
+          center: { ...candidate.position, y: candidate.position.y + ICE_COVER_SEARCH_RISE },
           radius: ICE_COVER_SEARCH_RADIUS,
           selector: { blockIds: ICE_BLOCK_IDS },
           maximumResults: 1,

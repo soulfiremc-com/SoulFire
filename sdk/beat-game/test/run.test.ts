@@ -44730,6 +44730,69 @@ describe("beat-game run lifecycle", () => {
     expect(attack).toMatchObject({ target: objectContaining({ networkId: 50 }) });
   }, 10_000);
 
+  it("leaves a fish at the edge of a frozen lake", async () => {
+    const driver = new FakeBeatGameDriver();
+    driver.currentObservation = observation({
+      health: 20,
+      food: 6,
+      counts: {
+        "minecraft:cobblestone": 20,
+        "minecraft:iron_ingot": 7,
+        "minecraft:oak_log": 8,
+        "minecraft:shield": 1,
+        "minecraft:stone_pickaxe": 1,
+        "minecraft:stone_sword": 1,
+      },
+    });
+    // As in the live run: the nearer salmon swims in open water six blocks
+    // from the ice of a frozen lake.
+    const salmonNearIce = {
+      connectionEpoch: "epoch-1",
+      networkId: 49,
+      entityType: "minecraft:salmon",
+      position: { x: 3, y: 60, z: 0, dimension: "minecraft:overworld" },
+      velocity: { x: 0, y: 0, z: 0 },
+      alive: true,
+      health: 3,
+      observedAt: "2026-01-01T00:00:00.000Z",
+    } as const;
+    const openWaterSalmon = {
+      ...salmonNearIce,
+      networkId: 50,
+      position: { ...salmonNearIce.position, x: 20 },
+    } as const;
+    driver.entityResults = [salmonNearIce, openWaterSalmon];
+    const ice = blockObservation(
+      { x: 9, y: 62, z: 0, dimension: "minecraft:overworld" },
+      { blockId: "minecraft:ice" },
+    );
+    driver.blockQueryResolver = ({ center, radius, selector }) =>
+      selector.blockIds?.includes("minecraft:ice") === true &&
+      distanceSquared(center, ice.position) <= radius ** 2
+        ? [ice]
+        : [];
+    await Effect.runPromise(
+      Effect.scoped(
+        beatGameWithDriver(driver, {
+          strategy: { observationPollMs: 1 },
+        }).pipe(
+          Effect.flatMap((run) =>
+            Effect.gen(function* () {
+              while (!driver.tasks.some((task) => task.type === "attack-entity")) {
+                yield* Effect.sleep(1);
+              }
+              yield* run.stop;
+              yield* run.awaitCompletion.pipe(Effect.result);
+            }),
+          ),
+        ),
+      ),
+    );
+
+    const attack = driver.tasks.find((task) => task.type === "attack-entity");
+    expect(attack).toMatchObject({ target: objectContaining({ networkId: 50 }) });
+  }, 10_000);
+
   it("keeps exploring past a fish under ice", async () => {
     const driver = new FakeBeatGameDriver();
     driver.currentObservation = observation({
