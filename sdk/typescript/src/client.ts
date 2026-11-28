@@ -240,11 +240,11 @@ export interface BotSelection {
 
 export interface LocalServerController {
   readonly info: LocalSoulFireServer;
-  close(): Effect.Effect<void>;
-  isRunning(): boolean;
-  logs(): readonly string[];
-  restart(): Effect.Effect<void, SoulFireOperationError>;
-  stop(): Effect.Effect<void, SoulFireOperationError>;
+  close: () => Effect.Effect<void>;
+  isRunning: () => boolean;
+  logs: () => readonly string[];
+  restart: () => Effect.Effect<void, SoulFireOperationError>;
+  stop: () => Effect.Effect<void, SoulFireOperationError>;
 }
 
 type ScopedRequest<T extends DescMessage> = Omit<
@@ -312,6 +312,13 @@ function normalizeBaseUrl(baseUrl: string): string {
  * local process but leaves persistent server data and downloaded files in place.
  * @category Connection
  */
+function requiredClient<T>(client: T | undefined, service: string): T {
+  if (client === undefined) {
+    throw new Error(`The ${service} service is unavailable`);
+  }
+  return client;
+}
+
 export class SoulFireClient {
   readonly #transport: Transport;
   readonly #instanceClient: Client<typeof InstanceService>;
@@ -1444,7 +1451,7 @@ export class SoulFireBot {
     return new SoulFirePathfinder(
       this.instanceId,
       this.id,
-      this.#requiredClient(this.pathfinderClient, "pathfinder"),
+      requiredClient(this.pathfinderClient, "pathfinder"),
       this.tasks,
     );
   }
@@ -1453,7 +1460,7 @@ export class SoulFireBot {
     return new SoulFireChat(
       this.instanceId,
       this.id,
-      this.#requiredClient(this.chatClient, "chat"),
+      requiredClient(this.chatClient, "chat"),
       (options) => this.#actionOptions(options),
       (filter, options) =>
         this.#session !== undefined && options === undefined
@@ -1466,7 +1473,7 @@ export class SoulFireBot {
     return new SoulFireInventory(
       this.instanceId,
       this.id,
-      this.#requiredClient(this.inventoryClient, "inventory"),
+      requiredClient(this.inventoryClient, "inventory"),
       (options) => this.#actionOptions(options),
     );
   }
@@ -1475,7 +1482,7 @@ export class SoulFireBot {
     return new SoulFireRecipes(
       this.instanceId,
       this.id,
-      this.#requiredClient(this.recipeClient, "recipe"),
+      requiredClient(this.recipeClient, "recipe"),
       this.tasks,
     );
   }
@@ -1484,16 +1491,12 @@ export class SoulFireBot {
     return new SoulFireRegistry(
       this.instanceId,
       this.id,
-      this.#requiredClient(this.registryClient, "registry"),
+      requiredClient(this.registryClient, "registry"),
     );
   }
 
   public get world(): SoulFireWorld {
-    return new SoulFireWorld(
-      this.instanceId,
-      this.id,
-      this.#requiredClient(this.worldClient, "world"),
-    );
+    return new SoulFireWorld(this.instanceId, this.id, requiredClient(this.worldClient, "world"));
   }
 
   public get camera(): SoulFireCamera {
@@ -1504,7 +1507,7 @@ export class SoulFireBot {
     return new SoulFireProtocol(
       this.instanceId,
       this.id,
-      this.#requiredClient(this.protocolClient, "protocol"),
+      requiredClient(this.protocolClient, "protocol"),
     );
   }
 
@@ -2734,7 +2737,7 @@ export class SoulFireBot {
     );
   }
 
-  renewControl(
+  public renewControl(
     lease: BotControlLease,
     ttlSeconds: number,
     options?: CallOptions,
@@ -2764,7 +2767,7 @@ export class SoulFireBot {
     });
   }
 
-  releaseControl(
+  public releaseControl(
     lease: BotControlLease,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
@@ -2792,13 +2795,6 @@ export class SoulFireBot {
     const headers = new Headers(options?.headers);
     headers.set("X-SoulFire-Control-Token", this.#controlToken);
     return { ...options, headers };
-  }
-
-  #requiredClient<T>(client: T | undefined, service: string): T {
-    if (client === undefined) {
-      throw new Error(`The ${service} service is unavailable`);
-    }
-    return client;
   }
 }
 
@@ -2915,13 +2911,13 @@ export const SoulFire: {
   connect: typeof SoulFireClient.connect;
   unauthenticated: typeof SoulFireClient.unauthenticated;
   connectManaged: typeof SoulFireClient.connectManaged;
-  connectWithHttpClient(
+  connectWithHttpClient: (
     options: SoulFireOptions,
-  ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope | HttpClient.HttpClient>;
-  layer(options: SoulFireOptions): Layer.Layer<SoulFireService, SoulFireConnectionError>;
-  layerWithHttpClient(
+  ) => Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope | HttpClient.HttpClient>;
+  layer: (options: SoulFireOptions) => Layer.Layer<SoulFireService, SoulFireConnectionError>;
+  layerWithHttpClient: (
     options: SoulFireOptions,
-  ): Layer.Layer<SoulFireService, SoulFireConnectionError, HttpClient.HttpClient>;
+  ) => Layer.Layer<SoulFireService, SoulFireConnectionError, HttpClient.HttpClient>;
 } = {
   connect: (...args) => SoulFireClient.connect(...args),
   unauthenticated: (...args) => SoulFireClient.unauthenticated(...args),

@@ -27,11 +27,11 @@ export { resolveRelease } from "./local-server-io.js";
 export interface LocalServerHandle {
   readonly info: LocalSoulFireServer;
   readonly token: string;
-  isRunning(): boolean;
-  logs(): readonly string[];
-  restart(): Effect.Effect<void, SoulFireOperationError>;
-  stop(): Effect.Effect<void>;
-  close(): Effect.Effect<void>;
+  isRunning: () => boolean;
+  logs: () => readonly string[];
+  restart: () => Effect.Effect<void, SoulFireOperationError>;
+  stop: () => Effect.Effect<void>;
+  close: () => Effect.Effect<void>;
 }
 
 export function installLocalServer(

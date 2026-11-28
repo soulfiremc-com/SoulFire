@@ -34,7 +34,7 @@ describe("in-memory beat-game coordination", () => {
     const first = await Effect.runPromise(coordinator.snapshot("team"));
     expect(first.leaderBotId).toBe("bot-a");
     expect(first.leaderFencingToken).toBe(1);
-    expect(first.members.map(({ botId, role }) => ({ botId, role }))).toEqual([
+    expect(first.members.map(({ botId, role }) => ({ botId, role }))).toStrictEqual([
       { botId: "bot-a", role: BeatGameTeamRole.NETHER_RUNNER },
       { botId: "bot-b", role: BeatGameTeamRole.LEAD },
     ]);
@@ -61,7 +61,9 @@ describe("in-memory beat-game coordination", () => {
     await Effect.runPromise(coordinator.publishRequirement("team", "bot-b", "blaze-rods", 3));
     await Effect.runPromise(coordinator.publishRequirement("team", "bot-b", "food", 8));
 
-    expect((await Effect.runPromise(coordinator.snapshot("team"))).sharedRequirements).toEqual({
+    expect(
+      (await Effect.runPromise(coordinator.snapshot("team"))).sharedRequirements,
+    ).toStrictEqual({
       "blaze-rods": 7,
       food: 8,
     });
@@ -92,8 +94,8 @@ describe("in-memory beat-game coordination", () => {
       }),
     );
     expect(first).toBeDefined();
-    expect(
-      await Effect.runPromise(
+    await expect(
+      Effect.runPromise(
         coordinator.claim({
           teamId: "team",
           runId: "run-b",
@@ -103,7 +105,7 @@ describe("in-memory beat-game coordination", () => {
           ttlMs: 1000,
         }),
       ),
-    ).toBeUndefined();
+    ).resolves.toBeUndefined();
 
     vi.setSystemTime(new Date("2026-01-01T00:00:02.000Z"));
     const second = await Effect.runPromise(
@@ -150,7 +152,7 @@ describe("in-memory beat-game coordination", () => {
     expect((await Effect.runPromise(coordinator.snapshot("team"))).discoveries).toHaveLength(1);
 
     vi.setSystemTime(new Date("2026-01-01T00:02:00.000Z"));
-    expect((await Effect.runPromise(coordinator.snapshot("team"))).discoveries).toEqual([]);
+    expect((await Effect.runPromise(coordinator.snapshot("team"))).discoveries).toStrictEqual([]);
   });
 
   it("derives the shared objective from the furthest active phase", async () => {

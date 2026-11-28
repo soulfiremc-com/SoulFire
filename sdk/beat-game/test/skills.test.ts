@@ -76,7 +76,7 @@ describe("durable beat-game skills", () => {
       substep: "construct-frame",
       retries: { "nearby hostile": 1 },
     });
-    expect(latestResumablePortalWorkspace(restored)).toEqual(workspace);
+    expect(latestResumablePortalWorkspace(restored)).toStrictEqual(workspace);
 
     const resumed = startOrResumeDurableSkill(
       restored,
@@ -105,14 +105,14 @@ describe("durable beat-game skills", () => {
     });
 
     const kept = abandonActiveDurableSkill(building, "inventory lost", now);
-    expect(latestResumablePortalWorkspace(kept)).toEqual(workspace);
+    expect(latestResumablePortalWorkspace(kept)).toStrictEqual(workspace);
 
     const abandoned = abandonActiveDurableSkill(building, "lava unreachable", now, {
       abandonPortalWorkspace: true,
     });
     expect(abandoned.activeSkill).toBeUndefined();
     expect(latestResumablePortalWorkspace(abandoned)).toBeUndefined();
-    expect(abandoned.memory.portalWorkspaces).toEqual([
+    expect(abandoned.memory.portalWorkspaces).toStrictEqual([
       { ...workspace, status: "ABANDONED", abandonedReason: "lava unreachable", updatedAt: now },
     ]);
   });
@@ -134,7 +134,7 @@ describe("durable beat-game skills", () => {
       abandonPortalWorkspace: true,
     });
 
-    expect(latestResumablePortalWorkspace(abandoned)).toEqual(workspace);
+    expect(latestResumablePortalWorkspace(abandoned)).toStrictEqual(workspace);
   });
 
   it("resumes a complete abandoned frame before an unfinished one", () => {
@@ -208,7 +208,7 @@ describe("durable beat-game skills", () => {
       () => "shelter-skill",
     );
 
-    expect(sheltered.activeSkill).toEqual(portal.activeSkill);
+    expect(sheltered.activeSkill).toStrictEqual(portal.activeSkill);
   });
 
   it.each(Object.values(BeatGameDurableSkillKind))(
@@ -249,7 +249,9 @@ describe("durable beat-game skills", () => {
         ),
       );
 
-      expect((await Effect.runPromise(store.load(saved.runId)))?.activeSkill).toEqual(activeSkill);
+      expect((await Effect.runPromise(store.load(saved.runId)))?.activeSkill).toStrictEqual(
+        activeSkill,
+      );
     },
   );
 });

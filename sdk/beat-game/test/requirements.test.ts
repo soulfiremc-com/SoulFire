@@ -156,18 +156,22 @@ describe("beat-game requirements", () => {
   it("replaces worn-out armor and shield before going back to the End", () => {
     // As in a live run: the bot came back to the End with neither, and
     // endermen killed it run after run.
-    expect(missingEndKeys({})).toEqual(arrayContaining(["shield", "chestplate", "helmet"]));
+    expect(missingEndKeys({})).toStrictEqual(arrayContaining(["shield", "chestplate", "helmet"]));
     expect(
       missingEndKeys({
         "minecraft:shield": 1,
         "minecraft:iron_chestplate": 1,
         "minecraft:iron_helmet": 1,
       }).filter((key) => key === "shield" || key === "chestplate" || key === "helmet"),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("takes the bed right after wood and a weapon in a fast run", () => {
-    expect(order(fastBeatGameStrategy).slice(0, 3)).toEqual(["logs", "basic-melee-weapon", "bed"]);
+    expect(order(fastBeatGameStrategy).slice(0, 3)).toStrictEqual([
+      "logs",
+      "basic-melee-weapon",
+      "bed",
+    ]);
     // The full cooked food stock waits for the iron and the shield.
     expect(order(fastBeatGameStrategy).indexOf("food")).toBeGreaterThan(
       order(fastBeatGameStrategy).indexOf("shield"),
@@ -196,7 +200,7 @@ describe("beat-game requirements", () => {
     expect(order(fastBeatGameStrategy).indexOf("chestplate")).toBe(
       order(fastBeatGameStrategy).indexOf("cobblestone") + 1,
     );
-    expect(order(defaultBeatGameStrategy).slice(-2)).toEqual(["chestplate", "helmet"]);
+    expect(order(defaultBeatGameStrategy).slice(-2)).toStrictEqual(["chestplate", "helmet"]);
   });
 
   it("gets gold boots before blaze rods in the Nether", () => {
@@ -261,7 +265,7 @@ describe("beat-game requirements", () => {
       defaultBeatGameStrategy,
     );
 
-    expect(requirements.map(({ key }) => key)).toEqual([
+    expect(requirements.map(({ key }) => key)).toStrictEqual([
       "logs",
       "basic-melee-weapon",
       "food-supply",
@@ -451,14 +455,14 @@ describe("beat-game requirements", () => {
 
     expect(
       missingStrongholdKeys({ ...ready, "minecraft:porkchop": 1, "minecraft:bucket": 1 }),
-    ).toEqual(arrayContaining(["food-supply", "water-bucket"]));
+    ).toStrictEqual(arrayContaining(["food-supply", "water-bucket"]));
     expect(
       missingStrongholdKeys({
         ...ready,
         "minecraft:cooked_beef": 4,
         "minecraft:water_bucket": 1,
       }),
-    ).not.toEqual(arrayContaining(["food-supply"]));
+    ).not.toStrictEqual(arrayContaining(["food-supply"]));
     expect(
       missingStrongholdKeys({
         ...ready,
@@ -499,9 +503,9 @@ describe("beat-game requirements", () => {
 
   it("returns to the Nether for pearls only in armor", () => {
     // Before the blaze rods the armor does not hold up the trip.
-    expect(reentryArmorKeys(0)).toEqual([]);
+    expect(reentryArmorKeys(0)).toStrictEqual([]);
     // The pearl hunt means fighting endermen, so the armor comes first.
-    expect(reentryArmorKeys(fastBeatGameStrategy.targetBlazeRodCount).toSorted()).toEqual([
+    expect(reentryArmorKeys(fastBeatGameStrategy.targetBlazeRodCount).toSorted()).toStrictEqual([
       "chestplate",
       "helmet",
     ]);
@@ -517,7 +521,7 @@ describe("beat-game requirements", () => {
       requirementsForPhase(BeatGamePhase.ENTER_NETHER, observation().inventory, strategy).map(
         ({ key }) => key,
       ),
-    ).toEqual([
+    ).toStrictEqual([
       "logs",
       "basic-melee-weapon",
       "food-supply",
@@ -609,7 +613,7 @@ describe("beat-game requirements", () => {
     );
 
     expect(requirements.every(({ satisfied }) => satisfied)).toBe(true);
-    expect(requirements.map(({ key }) => key)).not.toEqual(
+    expect(requirements.map(({ key }) => key)).not.toStrictEqual(
       arrayContaining(["iron", "water-bucket", "lava-bucket", "ignition", "obsidian"]),
     );
   });
@@ -642,7 +646,7 @@ describe("beat-game requirements", () => {
     expect(requirements.findIndex(({ key }) => key === "iron")).toBeLessThan(
       requirements.findIndex(({ key }) => key === "shield"),
     );
-    expect(requirements.map(({ key }) => key)).not.toEqual(
+    expect(requirements.map(({ key }) => key)).not.toStrictEqual(
       arrayContaining(["water-bucket", "lava-bucket", "ignition", "obsidian"]),
     );
   });

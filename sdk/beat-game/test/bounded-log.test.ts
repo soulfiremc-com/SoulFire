@@ -38,7 +38,7 @@ describe("BoundedLog", () => {
       readEntries(`${filename}.1`),
       readEntries(filename),
     ]);
-    expect(retained.flat().map(({ id }) => id)).toEqual([3, 4, 5, 6, 7, 8]);
+    expect(retained.flat().map(({ id }) => id)).toStrictEqual([3, 4, 5, 6, 7, 8]);
   });
 
   it("bounds a single append larger than one generation", async () => {

@@ -298,7 +298,9 @@ function javaPath() {
     try {
       accessSync(candidate, constants.X_OK);
       return candidate;
-    } catch {}
+    } catch {
+      // Not executable here. Try the next PATH entry.
+    }
   }
   throw new Error("no java on PATH; set SOULFIRE_E2E_JAVA");
 }
@@ -388,7 +390,7 @@ export interface TestContext {
 /** A test: `run` builds its scene with `rcon`, drives the bot, and fails when a check fails. */
 export interface E2ETest {
   name: string;
-  run(t: TestContext): Effect.Effect<void, TestError>;
+  run: (t: TestContext) => Effect.Effect<void, TestError>;
 }
 
 /**

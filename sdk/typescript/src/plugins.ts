@@ -52,7 +52,7 @@ export interface ReflectivePluginEvent {
 export interface SoulFirePluginModule<T extends SoulFireExtension> {
   readonly pluginId: string;
   readonly isCompatible?: (descriptor: PluginApiDescriptor) => boolean;
-  create(catalog: PluginCatalog, descriptor: PluginApiDescriptor): T;
+  create: (catalog: PluginCatalog, descriptor: PluginApiDescriptor) => T;
 }
 
 export class SoulFirePluginNotFoundError extends Error {

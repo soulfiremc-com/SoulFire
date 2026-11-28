@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { anyPack, anyUnpack } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect, Exit } from "effect";
-import { expect, it } from "vitest";
+import { expect, test } from "vitest";
 
 import { SoulFireBot } from "../src/client.js";
 import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
@@ -15,7 +15,7 @@ import {
 } from "../src/generated/soulfire/task_pb.js";
 import { taskInput, unpacked } from "./task-input.js";
 
-it.each([true, false])(
+test.each([true, false])(
   "foreground collection cleans up unfinished work (complete=%s)",
   async (complete) => {
     let cancellations = 0;
@@ -23,7 +23,7 @@ it.each([true, false])(
       service(BotTaskService, {
         startBotTask(request) {
           const input = unpacked(anyUnpack(taskInput(request), CollectBlocksTaskSchema));
-          expect(input.tags).toEqual(["minecraft:logs"]);
+          expect(input.tags).toStrictEqual(["minecraft:logs"]);
           expect(input.count).toBe(8);
           return { taskId: "collection", status: BotTaskStatus.RUNNING };
         },

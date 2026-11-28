@@ -1,5 +1,5 @@
 import { Context, Deferred, Effect, Exit, Schema } from "effect";
-import { describe, expect, expectTypeOf, it } from "vitest";
+import { describe, expect, expectTypeOf, it, test } from "vitest";
 import {
   cleanup,
   defineBehavior,
@@ -35,7 +35,7 @@ describe("Effect behavior combinators", () => {
           );
           const never = defineBehavior<number>(() => Effect.never);
           const result = yield* sequence(first, second).run(effectBot);
-          expect(result).toEqual([1, "two"]);
+          expect(result).toStrictEqual([1, "two"]);
           const retried = yield* retry(unstable, { attempts: 3 }).run(effectBot);
           expect(retried).toBe(3);
           const raceWinner = yield* race(never, first).run(effectBot);
@@ -120,7 +120,7 @@ class CustomFailure extends Schema.TaggedError<CustomFailure, { readonly brand: 
   {},
 ) {}
 
-it("preserves custom behavior errors and required services through composition", () => {
+test("preserves custom behavior errors and required services through composition", () => {
   const dependent = defineBehavior(() =>
     Effect.gen(function* () {
       const counter = yield* Counter;
@@ -140,7 +140,7 @@ it("preserves custom behavior errors and required services through composition",
       Effect.provideService(Counter, { value: 4 }),
       Effect.tap((result) =>
         Effect.sync(() => {
-          expect(result).toEqual([4, "done"]);
+          expect(result).toStrictEqual([4, "done"]);
         }),
       ),
     ),

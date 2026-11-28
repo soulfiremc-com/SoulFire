@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect } from "effect";
-import { expect, it } from "vitest";
+import { expect, test } from "vitest";
 import { SoulFireInstance } from "../src/client.js";
 import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
 import { BotService } from "../src/generated/soulfire/bot_pb.js";
@@ -12,7 +12,7 @@ import {
   type InstanceRemoveProxyEntriesRequest,
 } from "../src/generated/soulfire/instance_pb.js";
 
-it("preserves exact proxy selectors and duplicate counts without changing address removal", () =>
+test("preserves exact proxy selectors and duplicate counts without changing address removal", () =>
   Effect.runPromise(
     Effect.gen(function* () {
       let exact: InstanceRemoveProxyEntriesRequest | undefined;
@@ -46,7 +46,7 @@ it("preserves exact proxy selectors and duplicate counts without changing addres
       yield* instance.removeProxies([proxy.address]);
 
       expect(exact?.id).toBe("instance-id");
-      expect(exact?.proxies).toEqual([proxy, proxy]);
-      expect(addresses?.addresses).toEqual([proxy.address]);
+      expect(exact?.proxies).toStrictEqual([proxy, proxy]);
+      expect(addresses?.addresses).toStrictEqual([proxy.address]);
     }),
   ));

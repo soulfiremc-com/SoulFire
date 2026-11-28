@@ -61,14 +61,14 @@ describe("SoulFireFleet", () => {
           const assignments = yield* fleet.distribute(["one", "two", "three"], selector);
           yield* fleet.start(selector);
           yield* soulfire.close();
-          expect(selected.map(({ id }) => id)).toEqual(["healthy", "nearby"]);
-          expect(assignments.map(({ bot: assignedBot, items }) => [assignedBot.id, items])).toEqual(
-            [
-              ["healthy", ["one", "three"]],
-              ["nearby", ["two"]],
-            ],
-          );
-          expect(lifecycleRequest?.botIds).toEqual(["healthy", "nearby"]);
+          expect(selected.map(({ id }) => id)).toStrictEqual(["healthy", "nearby"]);
+          expect(
+            assignments.map(({ bot: assignedBot, items }) => [assignedBot.id, items]),
+          ).toStrictEqual([
+            ["healthy", ["one", "three"]],
+            ["nearby", ["two"]],
+          ]);
+          expect(lifecycleRequest?.botIds).toStrictEqual(["healthy", "nearby"]);
         }),
       ),
     ));
@@ -105,17 +105,17 @@ describe("SoulFireFleet", () => {
             { concurrency: 1 },
           );
           const collected = yield* Stream.runCollect(group.events());
-          const events = Array.from(collected);
+          const events = [...collected];
           const report = yield* group.results();
           yield* soulfire.close();
           expect(maximumActive).toBe(1);
           expect(group.size).toBe(2);
-          expect(events.map(({ bot: assignedBot }) => assignedBot.id)).toEqual([
+          expect(events.map(({ bot: assignedBot }) => assignedBot.id)).toStrictEqual([
             "healthy",
             "nearby",
           ]);
           expect(report.rejected).toHaveLength(0);
-          expect(report.fulfilled.map(({ value }) => value.respawns)).toEqual([1, 1]);
+          expect(report.fulfilled.map(({ value }) => value.respawns)).toStrictEqual([1, 1]);
         }),
       ),
     ));
@@ -148,7 +148,7 @@ describe("SoulFireFleet", () => {
             .pipe(Effect.forkScoped);
           yield* Deferred.await(waiting);
           yield* Fiber.interrupt(fiber);
-          expect(cancelled).toEqual(["task-healthy"]);
+          expect(cancelled).toStrictEqual(["task-healthy"]);
         }),
       ),
     ));

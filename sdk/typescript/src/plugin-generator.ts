@@ -317,7 +317,7 @@ function inferMetadata(
   const packageParts = first?.file.package.split(".") ?? [];
   const pluginIndex = packageParts.indexOf("plugin");
   const pluginId =
-    pluginIndex >= 0
+    pluginIndex !== -1
       ? (packageParts[pluginIndex + 1] ?? "")
       : (packageParts.at(-2) ?? packageParts.at(-1) ?? "");
   const versionPart = packageParts.findLast((part) => /^v\d+$/u.test(part));

@@ -30,7 +30,7 @@ describe("beat-game checkpoint stores", () => {
     await Effect.runPromise(store.save(initial, undefined));
 
     const loaded = await Effect.runPromise(store.load(initial.runId));
-    expect(loaded).toEqual(initial);
+    expect(loaded).toStrictEqual(initial);
     expect(loaded).not.toBe(initial);
 
     const conflict = await Effect.runPromise(
@@ -60,7 +60,7 @@ describe("beat-game checkpoint stores", () => {
     const next = { ...initial, revision: 2 };
     await Effect.runPromise(store.save(next, 1));
     await Effect.runPromise(store.remove(initial.runId, 2));
-    expect(await Effect.runPromise(store.load(initial.runId))).toBeUndefined();
+    await expect(Effect.runPromise(store.load(initial.runId))).resolves.toBeUndefined();
   });
 
   it("rejects structurally corrupt durable checkpoints", async () => {

@@ -216,7 +216,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.tasks).toEqual([
+    expect(driver.tasks).toStrictEqual([
       {
         type: "auto-eat",
         foodItemIds: [],
@@ -275,7 +275,10 @@ describe("beat-game behavior programs", () => {
       type: "auto-respawn",
       maximumRespawns: 1,
     });
-    expect(driver.paths.map(({ position }) => position)).toEqual([deathPosition, dropPosition]);
+    expect(driver.paths.map(({ position }) => position)).toStrictEqual([
+      deathPosition,
+      dropPosition,
+    ]);
     expect(driver.entityQueries).toContainEqual({
       origin: deathPosition,
       radius: 24,
@@ -361,12 +364,12 @@ describe("beat-game behavior programs", () => {
     );
 
     expect(driver.xzPaths).toHaveLength(3);
-    expect(driver.xzPaths.map(({ x, z }) => ({ x, z }))).toEqual([
+    expect(driver.xzPaths.map(({ x, z }) => ({ x, z }))).toStrictEqual([
       { x: 32, z: 0 },
       { x: 64, z: 0 },
       { x: 88, z: 0 },
     ]);
-    expect(driver.xzPaths).toEqual(
+    expect(driver.xzPaths).toStrictEqual(
       driver.xzPaths.map(() =>
         objectContaining({
           radius: 3,
@@ -479,7 +482,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.paths.slice(0, 2)).toEqual([
+    expect(driver.paths.slice(0, 2)).toStrictEqual([
       objectContaining({
         position: deathPosition,
         policy: objectContaining({ avoidFluids: true }),
@@ -554,7 +557,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.entityQueries).toEqual(
+    expect(driver.entityQueries).toStrictEqual(
       arrayContaining([
         {
           origin: position,
@@ -567,7 +570,7 @@ describe("beat-game behavior programs", () => {
         },
       ]),
     );
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: drops[0]?.position,
         radius: 1.25,
@@ -615,13 +618,13 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     expect(driver.actions).toContainEqual({
       type: "set-movement",
       forward: true,
       sprint: false,
     });
-    expect(driver.actions.at(-1)).toEqual({ type: "reset-movement" });
+    expect(driver.actions.at(-1)).toStrictEqual({ type: "reset-movement" });
   });
 
   it("paths to a close drop instead of walking blind beside lava", async () => {
@@ -663,7 +666,7 @@ describe("beat-game behavior programs", () => {
     expect(driver.actions).not.toContainEqual(
       objectContaining({ type: "set-movement", forward: true }),
     );
-    expect(driver.paths).not.toEqual([]);
+    expect(driver.paths).not.toStrictEqual([]);
   });
 
   it("ignores a drop that a full inventory cannot hold", async () => {
@@ -689,7 +692,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(collectNearbyDrops(driver, { settleDelayMs: 0 }));
 
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     expect(driver.actions).not.toContainEqual(
       objectContaining({ type: "set-movement", forward: true }),
     );
@@ -780,7 +783,7 @@ describe("beat-game behavior programs", () => {
       jump: false,
       sneak: false,
     });
-    expect(driver.actions.at(-1)).toEqual({ type: "reset-movement" });
+    expect(driver.actions.at(-1)).toStrictEqual({ type: "reset-movement" });
   });
 
   it("refreshes and prioritizes nearby item entities after each attempt", async () => {
@@ -828,8 +831,8 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.paths).toEqual([]);
-    expect(driver.xzPaths).toEqual([
+    expect(driver.paths).toStrictEqual([]);
+    expect(driver.xzPaths).toStrictEqual([
       objectContaining({
         x: nearDrop.position.x,
         z: nearDrop.position.z,
@@ -880,7 +883,7 @@ describe("beat-game behavior programs", () => {
     );
 
     expect(driver.paths).toHaveLength(0);
-    expect(driver.xzPaths).toEqual([
+    expect(driver.xzPaths).toStrictEqual([
       objectContaining({
         x: drop.position.x,
         z: drop.position.z,
@@ -952,7 +955,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.xzPaths).toEqual([
+    expect(driver.xzPaths).toStrictEqual([
       objectContaining({
         x: 7.5,
         z: -2.5,
@@ -965,7 +968,7 @@ describe("beat-game behavior programs", () => {
       }),
     ]);
     const dive = driver.actions.find((action) => action.type === "look");
-    expect(dive).toEqual(objectContaining({ type: "look" }));
+    expect(dive).toStrictEqual(objectContaining({ type: "look" }));
     expect(dive?.type === "look" ? dive.pitch : 0).toBeGreaterThan(0);
     expect(driver.actions).toContainEqual({
       type: "set-movement",
@@ -974,7 +977,7 @@ describe("beat-game behavior programs", () => {
       jump: false,
       sneak: false,
     });
-    expect(driver.actions.at(-1)).toEqual({ type: "reset-movement" });
+    expect(driver.actions.at(-1)).toStrictEqual({ type: "reset-movement" });
   });
 
   it("clears a shallow cover block to collect a submerged drop", async () => {
@@ -1079,7 +1082,7 @@ describe("beat-game behavior programs", () => {
       jump: false,
       sneak: false,
     });
-    expect(driver.actions.at(-1)).toEqual({ type: "reset-movement" });
+    expect(driver.actions.at(-1)).toStrictEqual({ type: "reset-movement" });
   });
 
   it("limits a drop sweep to requested resource items", async () => {
@@ -1133,7 +1136,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: cobblestonePosition,
         radius: 1.25,
@@ -1186,7 +1189,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: {
           ...surfaceDrop.position,
@@ -1253,7 +1256,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: {
           ...dryDrop.position,
@@ -1314,7 +1317,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       {
         position: {
           ...unreachableDrop.position,
@@ -1342,7 +1345,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.tasks).toEqual([
+    expect(driver.tasks).toStrictEqual([
       {
         type: "collect-blocks",
         blockIds: ["minecraft:oak_log"],
@@ -1355,7 +1358,7 @@ describe("beat-game behavior programs", () => {
       },
     ]);
     expect(driver.activeControlScopes).toBe(0);
-    expect(driver.actions.at(-1)).toEqual({ type: "reset-movement" });
+    expect(driver.actions.at(-1)).toStrictEqual({ type: "reset-movement" });
   });
 
   it("carves and follows each level of a descending staircase", async () => {
@@ -1392,7 +1395,7 @@ describe("beat-game behavior programs", () => {
         position,
         radius,
       })),
-    ).toEqual([
+    ).toStrictEqual([
       { position: feetCenter(from), radius: 0.5 },
       {
         position: feetCenter({ ...from, x: 3, y: 9 }),
@@ -1459,7 +1462,7 @@ describe("beat-game behavior programs", () => {
           action.position.y === water.y - 1 &&
           action.position.z === water.z,
       ),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("delegates staircase tread movement to constrained pathfinding", async () => {
@@ -1481,7 +1484,7 @@ describe("beat-game behavior programs", () => {
     installStaircaseMovementSimulation(driver, from);
     await Effect.runPromise(excavateStaircase(driver, { from, to }));
 
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: feetCenter(from),
         radius: 0.5,
@@ -1592,7 +1595,7 @@ describe("beat-game behavior programs", () => {
       y: 2,
       dimension: "minecraft:overworld",
     });
-    expect(driver.actions.at(-1)).toEqual({ type: "reset-movement" });
+    expect(driver.actions.at(-1)).toStrictEqual({ type: "reset-movement" });
   });
 
   it("reopens a staircase tread that collapses during traversal", async () => {
@@ -1913,8 +1916,8 @@ describe("beat-game behavior programs", () => {
     await Effect.runPromise(excavateStaircase(driver, { from, to }));
 
     expect(driver.paths).toHaveLength(7);
-    expect(driver.paths[0]?.position).toEqual(feetCenter(from));
-    expect(driver.paths.at(-1)?.position).toEqual(feetCenter(to));
+    expect(driver.paths[0]?.position).toStrictEqual(feetCenter(from));
+    expect(driver.paths.at(-1)?.position).toStrictEqual(feetCenter(to));
     expect(
       driver.paths
         .slice(1)
@@ -2445,7 +2448,7 @@ describe("beat-game behavior programs", () => {
         radius: 1,
       }),
     );
-    expect(driver.paths.at(-1)?.position).toEqual(feetCenter(to));
+    expect(driver.paths.at(-1)?.position).toStrictEqual(feetCenter(to));
   });
 
   it("reselects and retries a transient staircase support placement", async () => {
@@ -2708,7 +2711,11 @@ describe("beat-game behavior programs", () => {
     expect(sample.origin.x).toBe(10);
     expect(sample.direction.x).toBeCloseTo(Math.SQRT1_2);
     expect(sample.direction.z).toBeCloseTo(Math.SQRT1_2);
-    expect(driver.actions.map(({ type }) => type)).toEqual(["select-item", "look", "use-item"]);
+    expect(driver.actions.map(({ type }) => type)).toStrictEqual([
+      "select-item",
+      "look",
+      "use-item",
+    ]);
     expect(driver.activeControlScopes).toBe(0);
   });
 
@@ -2786,7 +2793,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.tasks.filter(({ type }) => type === "craft")).toEqual([
+    expect(driver.tasks.filter(({ type }) => type === "craft")).toStrictEqual([
       {
         type: "craft",
         recipeId: "planks",
@@ -2912,7 +2919,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.tasks.filter(({ type }) => type === "craft")).toEqual([
+    expect(driver.tasks.filter(({ type }) => type === "craft")).toStrictEqual([
       { type: "craft", recipeId: "planks", count: 1 },
       { type: "craft", recipeId: "sticks", count: 1 },
       { type: "craft", recipeId: "planks", count: 1 },
@@ -3042,7 +3049,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.tasks.filter(({ type }) => type === "craft")).toEqual([
+    expect(driver.tasks.filter(({ type }) => type === "craft")).toStrictEqual([
       {
         type: "craft",
         recipeId: "minecraft:birch_planks",
@@ -3156,7 +3163,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.tasks.filter(({ type }) => type === "craft")).toEqual([
+    expect(driver.tasks.filter(({ type }) => type === "craft")).toStrictEqual([
       {
         type: "craft",
         recipeId: "planks",
@@ -3233,7 +3240,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.tasks.filter(({ type }) => type === "craft")).toEqual([
+    expect(driver.tasks.filter(({ type }) => type === "craft")).toStrictEqual([
       {
         type: "craft",
         recipeId: "stick",
@@ -3310,7 +3317,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.tasks.filter(({ type }) => type === "craft")).toEqual([
+    expect(driver.tasks.filter(({ type }) => type === "craft")).toStrictEqual([
       {
         type: "craft",
         recipeId: "stick",
@@ -3553,7 +3560,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(buildNetherPortal(driver, { origin }));
 
-    expect(lavaInInteriorAtIgnition).toEqual([false]);
+    expect(lavaInInteriorAtIgnition).toStrictEqual([false]);
     expect(world.blocks.get(world.key(outside))?.blockId).toBe("minecraft:cobblestone");
   });
 
@@ -3678,7 +3685,7 @@ describe("beat-game behavior programs", () => {
     );
     const interiorKeys = new Set(frame.interior.map((cell) => world.key(cell)));
     // The empty interior cells stay empty, so the bot can stand in them.
-    expect(new Set(placedTargets.filter((key) => interiorKeys.has(key)))).toEqual(
+    expect(new Set(placedTargets.filter((key) => interiorKeys.has(key)))).toStrictEqual(
       new Set([world.key(flooded)]),
     );
   });
@@ -3730,7 +3737,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(castNetherPortal(driver, { origin }));
 
-    expect(lavaInInteriorAtIgnition).toEqual([false]);
+    expect(lavaInInteriorAtIgnition).toStrictEqual([false]);
     expect(world.blocks.get(world.key(outside))?.blockId).toBe("minecraft:cobblestone");
   });
 
@@ -3873,7 +3880,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(castNetherPortal(driver, { origin }));
 
-    expect(lavaInInteriorAtIgnition).toEqual([false]);
+    expect(lavaInInteriorAtIgnition).toStrictEqual([false]);
     expect(world.blocks.get(world.key(outside))?.blockId).toBe("minecraft:cobblestone");
   });
 
@@ -3957,7 +3964,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(castNetherPortal(driver, { origin }));
 
-    expect(lavaInInteriorAtIgnition).toEqual([false]);
+    expect(lavaInInteriorAtIgnition).toStrictEqual([false]);
     expect(world.blocks.get(world.key(outside))?.blockId).toBe("minecraft:cobblestone");
   });
 
@@ -4187,7 +4194,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(enterPortal(driver, { portal }));
 
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: {
           x: 11,
@@ -4257,7 +4264,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(enterPortal(driver, { portal }));
 
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: {
           x: 103,
@@ -4380,7 +4387,7 @@ describe("beat-game behavior programs", () => {
       type: "dig-block",
       position: { ...portal, x: 1, y: 48, z: -21 },
     });
-    expect(driver.xzPaths).toEqual([
+    expect(driver.xzPaths).toStrictEqual([
       objectContaining({
         x: 1.5,
         z: -16.5,
@@ -4519,7 +4526,7 @@ describe("beat-game behavior programs", () => {
     });
 
     expect(movementPulses).toBeLessThan(8);
-    expect(driver.actions.at(-1)).toEqual({ type: "reset-movement" });
+    expect(driver.actions.at(-1)).toStrictEqual({ type: "reset-movement" });
   });
 
   it("steps out after spawning inside a Nether portal", async () => {
@@ -4568,7 +4575,7 @@ describe("beat-game behavior programs", () => {
       forward: true,
       sprint: true,
     });
-    expect(driver.actions.at(-1)).toEqual({ type: "reset-movement" });
+    expect(driver.actions.at(-1)).toStrictEqual({ type: "reset-movement" });
   });
 
   it("places a raised portal approach before entering its path", async () => {
@@ -4682,7 +4689,7 @@ describe("beat-game behavior programs", () => {
     });
     const placementIndex = driver.actions.findIndex(({ type }) => type === "place-block");
     expect(placementIndex).toBeGreaterThan(-1);
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: {
           ...portal,
@@ -4741,7 +4748,7 @@ describe("beat-game behavior programs", () => {
       Math.floor(approach?.x ?? 0),
       Math.floor(approach?.y ?? 0),
       Math.floor(approach?.z ?? 0),
-    ]).not.toEqual([blocked.x, blocked.y, blocked.z]);
+    ]).not.toStrictEqual([blocked.x, blocked.y, blocked.z]);
   });
 
   it("defers a distant portal support until it is within reach", async () => {
@@ -4832,7 +4839,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(enterPortal(driver, { portal }));
 
-    expect(operations).toEqual(["pathfind", "place-support"]);
+    expect(operations).toStrictEqual(["pathfind", "place-support"]);
     expect(driver.actions).toContainEqual({
       type: "place-block",
       against: base,
@@ -5044,7 +5051,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(enterPortal(driver, { portal }));
 
-    expect(driver.actions.filter(({ type }) => type === "place-block")).toEqual([
+    expect(driver.actions.filter(({ type }) => type === "place-block")).toStrictEqual([
       {
         type: "place-block",
         against: {
@@ -5136,7 +5143,7 @@ describe("beat-game behavior programs", () => {
 
     await Effect.runPromise(enterPortal(driver, { portal }));
 
-    expect(driver.paths).toEqual([
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: {
           x: 9,
@@ -5568,7 +5575,7 @@ describe("beat-game behavior programs", () => {
         z: target.z + 0.5,
       },
     );
-    expect(lavaLook).toEqual({
+    expect(lavaLook).toStrictEqual({
       type: "look",
       yaw: expectedLavaRotation.yaw,
       pitch: expectedLavaRotation.pitch,
@@ -6532,7 +6539,7 @@ describe("beat-game behavior programs", () => {
     const lavaLook = driver.actions
       .slice(lavaSelectionIndex + 1)
       .find((action) => action.type === "look");
-    expect(lavaLook).toEqual(
+    expect(lavaLook).toStrictEqual(
       objectContaining({
         type: "look",
         pitch: anyInstanceOf(Number),
@@ -6543,7 +6550,7 @@ describe("beat-game behavior programs", () => {
     }
     expect(lavaLook.pitch).toBeGreaterThan(0);
     expect(blocks.get(blockKey(target))?.blockId).toBe("minecraft:obsidian");
-    expect(driver.raycasts).toEqual(
+    expect(driver.raycasts).toStrictEqual(
       arrayContaining([
         objectContaining({ includeFluids: true }),
         objectContaining({ includeFluids: false }),
@@ -6779,7 +6786,7 @@ describe("beat-game behavior programs", () => {
       if (task.type !== "build") {
         return;
       }
-      task.blocks.forEach((block) => {
+      for (const block of task.blocks) {
         const position = {
           x: task.origin.x + block.offset.x,
           y: task.origin.y + block.offset.y,
@@ -6798,7 +6805,7 @@ describe("beat-game behavior programs", () => {
           return observed !== undefined && !observed.replaceable;
         });
         if (!supported) {
-          return;
+          continue;
         }
         blocks.set(
           blockKey(position),
@@ -6806,7 +6813,7 @@ describe("beat-game behavior programs", () => {
             blockId: block.blockId,
           }),
         );
-      });
+      }
     };
     let selectedItemId = "";
     driver.actionObserver = (action) => {
@@ -6877,7 +6884,7 @@ describe("beat-game behavior programs", () => {
         z: origin.z + offset.z,
         dimension: origin.dimension,
       })),
-    ).toEqual([scaffoldBase, castingStandSupport]);
+    ).toStrictEqual([scaffoldBase, castingStandSupport]);
     expect(driver.paths).toContainEqual({
       position: {
         x: safeStand.x + 0.5,
@@ -7110,7 +7117,7 @@ describe("beat-game behavior programs", () => {
     );
 
     expect(activated).toBe(2);
-    expect(driver.actions.map(({ type }) => type)).toEqual([
+    expect(driver.actions.map(({ type }) => type)).toStrictEqual([
       "select-item",
       "interact-block",
       "select-item",
@@ -7337,10 +7344,10 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(results[0]?.digs).toEqual([]);
+    expect(results[0]?.digs).toStrictEqual([]);
     // A live bot walked into a crafting table and a block on its way to a
     // far rim. It walks around the frame to the spot outside that rim first.
-    expect(results[0]?.paths).toEqual([
+    expect(results[0]?.paths).toStrictEqual([
       { x: 5.5, y: 32, z: 2.5, dimension: "minecraft:overworld" },
     ]);
     expect(results[1]?.digs).toContainEqual({
@@ -7445,7 +7452,7 @@ describe("beat-game behavior programs", () => {
     );
 
     expect(driver.actions.filter(({ type }) => type === "place-block")).toHaveLength(2);
-    expect(driver.paths.map(({ position }) => position)).toEqual([
+    expect(driver.paths.map(({ position }) => position)).toStrictEqual([
       {
         x: -1,
         y: 31,
@@ -7675,7 +7682,7 @@ describe("beat-game behavior programs", () => {
       x: closeTo((42.5 * (towerDistance - 20)) / towerDistance, 0.01),
       z: closeTo((0.5 * (towerDistance - 20)) / towerDistance, 0.01),
     });
-    expect(order).toEqual(["crystal", "bed", "bed"]);
+    expect(order).toStrictEqual(["crystal", "bed", "bed"]);
   });
 
   it("waits for a landing dragon to sit before setting off a bed", async () => {
@@ -7806,7 +7813,7 @@ describe("beat-game behavior programs", () => {
           (task.type === "ranged-attack" || task.type === "attack-entity") &&
           task.target.networkId === 42,
       ),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   });
 
   it("digs its dragon shelter away from water on the ground", async () => {
@@ -8252,7 +8259,7 @@ describe("beat-game behavior programs", () => {
       driver.actions
         .filter((action) => action.type === "place-block" && action.face === "west")
         .slice(0, 2),
-    ).toEqual([
+    ).toStrictEqual([
       {
         type: "place-block",
         against: { x: 1, y: 60, z: 11, dimension: "minecraft:the_end" },
@@ -8610,7 +8617,7 @@ describe("beat-game behavior programs", () => {
 
     // It walked back to the spot before it put anything down.
     expect(pathsBeforeFirstPlacement).toBe(2);
-    expect(driver.paths[1]?.position).toEqual({
+    expect(driver.paths[1]?.position).toStrictEqual({
       x: 0.5,
       y: 61,
       z: 10.5,
@@ -8905,7 +8912,7 @@ describe("beat-game behavior programs", () => {
       }).pipe(Effect.result),
     );
 
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
   }, 30_000);
   it("goes for a perch wounded when it has no way to heal", async () => {
     const driver = new FakeBeatGameDriver();
@@ -9081,7 +9088,7 @@ describe("beat-game behavior programs", () => {
       }).pipe(Effect.result),
     );
 
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     expect(driver.actions.some((action) => action.type === "interact-block")).toBe(false);
   }, 30_000);
 
@@ -9268,7 +9275,7 @@ describe("beat-game behavior programs", () => {
         policy: objectContaining({ allowPlacing: true }),
       }),
     );
-    expect(driver.entityResults).toEqual([dragon]);
+    expect(driver.entityResults).toStrictEqual([dragon]);
   });
 
   it("keeps ranged dragon attacks stationary near the void", async () => {
@@ -9613,7 +9620,7 @@ describe("beat-game behavior programs", () => {
       }),
     );
 
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     expect(driver.actions).toContainEqual({
       type: "set-movement",
       forward: true,

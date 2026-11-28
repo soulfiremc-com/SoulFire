@@ -1442,7 +1442,7 @@ describe("SoulFireTasks", () => {
             createClient(BotTaskService, transport),
           );
           const collected = yield* Stream.runCollect(bot.tasks.run(GoToTaskSchema, {}));
-          const updates = Array.from(collected);
+          const updates = [...collected];
           expect(updates).toHaveLength(1);
           expect(started?.disconnectPolicy).toBe(BotTaskDisconnectPolicy.CANCEL_WITH_CALL);
         }),

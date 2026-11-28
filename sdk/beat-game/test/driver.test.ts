@@ -247,7 +247,7 @@ describe("production SoulFire beat-game driver", () => {
 
     const current = await Effect.runPromise(driver.observe);
 
-    expect(current.inventory.counts).toEqual({
+    expect(current.inventory.counts).toStrictEqual({
       "minecraft:spruce_log": 5,
       "minecraft:shield": 1,
     });
@@ -284,7 +284,7 @@ describe("production SoulFire beat-game driver", () => {
       }),
     );
 
-    expect(entities[0]?.sheep).toEqual({ color: "light_blue", sheared: true });
+    expect(entities[0]?.sheep).toStrictEqual({ color: "light_blue", sheared: true });
   });
 
   it("maps semantic creeper fuse metadata", async () => {
@@ -349,7 +349,7 @@ describe("production SoulFire beat-game driver", () => {
 
     const events = await Effect.runPromise(driver.events.pipe(Stream.take(1), Stream.runCollect));
 
-    expect(Array.from(events)).toEqual([
+    expect([...events]).toStrictEqual([
       objectContaining({
         type: "bot-damaged",
         amount: 1,
@@ -379,7 +379,7 @@ describe("production SoulFire beat-game driver", () => {
 
     const events = await Effect.runPromise(driver.events.pipe(Stream.take(1), Stream.runCollect));
 
-    expect(Array.from(events)).toEqual([
+    expect([...events]).toStrictEqual([
       objectContaining({
         type: "game-event",
         event: "win_game",
@@ -422,7 +422,7 @@ describe("production SoulFire beat-game driver", () => {
       ),
     );
 
-    expect(calls.collect).toEqual([
+    expect(calls.collect).toStrictEqual([
       ["minecraft:oak_log"],
       {
         avoidSubmergedTargets: false,
@@ -481,7 +481,7 @@ describe("production SoulFire beat-game driver", () => {
       ),
     );
 
-    expect(calls.eat).toEqual([
+    expect(calls.eat).toStrictEqual([
       ["minecraft:cooked_mutton"],
       objectContaining({
         foodLevel: 18,
@@ -532,7 +532,7 @@ describe("production SoulFire beat-game driver", () => {
     expect(blocks).toHaveLength(1200);
     expect(blocks.at(-1)?.position.x).toBe(1199);
     expect(limited).toHaveLength(700);
-    expect(pageSizes).toEqual([500, 500, 500, 500, 200]);
+    expect(pageSizes).toStrictEqual([500, 500, 500, 500, 200]);
   });
 
   it("preserves exact entity selectors for targeted evasion", async () => {
@@ -557,7 +557,7 @@ describe("production SoulFire beat-game driver", () => {
       ),
     );
 
-    expect(calls.flee).toEqual([
+    expect(calls.flee).toStrictEqual([
       {
         entityTypes: [],
         tags: [],
@@ -598,7 +598,7 @@ describe("production SoulFire beat-game driver", () => {
       ),
     );
 
-    expect(calls.sleep).toEqual(
+    expect(calls.sleep).toStrictEqual(
       objectContaining({
         bed: {
           x: 8,
@@ -850,7 +850,7 @@ describe("production SoulFire beat-game driver", () => {
       }),
     );
 
-    expect(calls.attack).toEqual({
+    expect(calls.attack).toStrictEqual({
       connectionEpoch: "00000000-0000-0000-0000-000000000042",
       entityId: 42,
       sprinting: true,
@@ -869,7 +869,7 @@ describe("production SoulFire beat-game driver", () => {
       }),
     );
 
-    expect(calls.equip).toEqual({
+    expect(calls.equip).toStrictEqual({
       selector: {
         itemIds: ["minecraft:shield"],
         tags: [],
@@ -1014,11 +1014,13 @@ describe("production SoulFire beat-game driver", () => {
     // The fake bot stands at (1, 2), the corner of its block, facing a yaw
     // of 20 degrees. The middle lies south-east, ahead and to its left. The
     // fake never moves, so it keeps walking until the step gives up.
-    expect(movements[0]).toEqual({
+    expect(movements[0]).toStrictEqual({
       set: { forward: true, backward: false, left: true, right: false },
     });
     expect(movements.at(-1)).toBe("reset");
-    expect(movements.filter((movement) => movement !== "reset" && "look" in movement)).toEqual([]);
+    expect(
+      movements.filter((movement) => movement !== "reset" && "look" in movement),
+    ).toStrictEqual([]);
     expect(attempts).toBe(2);
     // The movement keys only steer the bot under the control lease. A live
     // nudge without it left the bot where it stood.

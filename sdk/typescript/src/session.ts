@@ -698,7 +698,7 @@ function reduceScoreboardTeam(
     return;
   }
   const previous = teams.get(event.teamName);
-  const players = new Set(previous?.players ?? []);
+  const players = new Set(previous?.players);
   if (
     event.kind === ScoreboardEventKind.SCOREBOARD_EVENT_TEAM_ADD ||
     event.kind === ScoreboardEventKind.SCOREBOARD_EVENT_TEAM_UPDATE

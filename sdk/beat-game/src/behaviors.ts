@@ -6896,9 +6896,7 @@ function exposePortalBucketSupport(
         y: supportTop.y - eyePosition.y,
         z: supportTop.z - eyePosition.z,
       };
-      const distance = Math.sqrt(
-        direction.x * direction.x + direction.y * direction.y + direction.z * direction.z,
-      );
+      const distance = Math.hypot(direction.x, direction.y, direction.z);
       const rotation = rotationToward(eyePosition, supportTop);
       yield* driver.act({
         type: "look",

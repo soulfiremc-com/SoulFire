@@ -11,7 +11,7 @@ if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u.test(version)) 
 }
 
 async function updateJsonVersion(path: string): Promise<void> {
-  await replaceVersion(path, /^  "version": "[^"]+",$/mu, `  "version": "${version}",`);
+  await replaceVersion(path, /^ {2}"version": "[^"]+",$/mu, `  "version": "${version}",`);
 }
 
 async function replaceVersion(path: string, pattern: RegExp, replacement: string): Promise<void> {
@@ -34,12 +34,12 @@ await updateJsonVersion("sdk/beat-game/package.json");
 await updateJsonVersion("sdk/typescript/jsr.json");
 await replaceVersion(
   "bun.lock",
-  /^    "sdk\/beat-game": \{\n      "name": "@soulfiremc\/beat-game",\n      "version": "[^"]+",$/mu,
+  /^ {4}"sdk\/beat-game": \{\n {6}"name": "@soulfiremc\/beat-game",\n {6}"version": "[^"]+",$/mu,
   `    "sdk/beat-game": {\n      "name": "@soulfiremc/beat-game",\n      "version": "${version}",`,
 );
 await replaceVersion(
   "bun.lock",
-  /^    "sdk\/typescript": \{\n      "name": "@soulfiremc\/sdk",\n      "version": "[^"]+",$/mu,
+  /^ {4}"sdk\/typescript": \{\n {6}"name": "@soulfiremc\/sdk",\n {6}"version": "[^"]+",$/mu,
   `    "sdk/typescript": {\n      "name": "@soulfiremc/sdk",\n      "version": "${version}",`,
 );
 await replaceVersion(

@@ -33,22 +33,6 @@ import {
   selectInventoryDiscard,
   selectRedundantEquipmentDiscard,
 } from "../src/run.js";
-
-// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
-class ScenarioFailure extends Schema.TaggedError<
-  ScenarioFailure,
-  { readonly brand: unique symbol }
->()("ScenarioFailure", {
-  message: Schema.String,
-}) {}
-
-// Polls state that driver callbacks and other fibers update while the run is active.
-const sleepWhile = (condition: () => boolean, intervalMs = 1) =>
-  Effect.gen(function* () {
-    while (condition()) {
-      yield* Effect.sleep(intervalMs);
-    }
-  });
 import {
   blockObservation,
   checkpoint,
@@ -65,6 +49,22 @@ import {
   stringContaining,
   stringMatching,
 } from "./matchers.js";
+
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class ScenarioFailure extends Schema.TaggedError<
+  ScenarioFailure,
+  { readonly brand: unique symbol }
+>()("ScenarioFailure", {
+  message: Schema.String,
+}) {}
+
+// Polls state that driver callbacks and other fibers update while the run is active.
+const sleepWhile = (condition: () => boolean, intervalMs = 1) =>
+  Effect.gen(function* () {
+    while (condition()) {
+      yield* Effect.sleep(intervalMs);
+    }
+  });
 
 function aggressiveSpiderAt(x: number) {
   return {
@@ -118,7 +118,7 @@ describe("direct escape sprint directions", () => {
         8,
         DIRECT_ESCAPE_MINIMUM_LATERAL_HALF_WIDTH,
       ),
-    ).toEqual({ x: 1, z: 0 });
+    ).toStrictEqual({ x: 1, z: 0 });
   });
 });
 
@@ -310,17 +310,17 @@ describe("inventory discards", () => {
         "minecraft:stone_sword": 1,
         "minecraft:cooked_porkchop": 6,
       }),
-    ).toEqual({ itemId: "minecraft:netherrack", count: 64 });
-    expect(selectInventoryDiscard({ "minecraft:netherrack": 100 })).toEqual({
+    ).toStrictEqual({ itemId: "minecraft:netherrack", count: 64 });
+    expect(selectInventoryDiscard({ "minecraft:netherrack": 100 })).toStrictEqual({
       itemId: "minecraft:netherrack",
       count: 36,
     });
   });
 
   it("leaves the hunt drops it would throw away", () => {
-    expect(huntDropItemIds(["minecraft:chicken"])).toEqual(["minecraft:chicken"]);
-    expect(huntDropItemIds(["minecraft:rabbit"])).toEqual(["minecraft:rabbit"]);
-    expect(huntDropItemIds(["minecraft:cow"])).toEqual(["minecraft:beef"]);
+    expect(huntDropItemIds(["minecraft:chicken"])).toStrictEqual(["minecraft:chicken"]);
+    expect(huntDropItemIds(["minecraft:rabbit"])).toStrictEqual(["minecraft:rabbit"]);
+    expect(huntDropItemIds(["minecraft:cow"])).toStrictEqual(["minecraft:beef"]);
   });
 
   it("drops stairs, trapdoors and rabbit leftovers", () => {
@@ -341,7 +341,7 @@ describe("inventory discards", () => {
       counts[discard.itemId] = 0;
       discard = selectInventoryDiscard(counts);
     }
-    expect(dropped).toEqual(
+    expect(dropped).toStrictEqual(
       arrayContaining([
         "minecraft:oak_stairs",
         "minecraft:spruce_trapdoor",
@@ -396,7 +396,7 @@ describe("inventory discards", () => {
       counts[discard.itemId] = 0;
       discard = selectInventoryDiscard(counts);
     }
-    expect(dropped.toSorted()).toEqual([
+    expect(dropped.toSorted()).toStrictEqual([
       "minecraft:chiseled_tuff",
       "minecraft:chiseled_tuff_bricks",
       "minecraft:glow_ink_sac",
@@ -429,7 +429,7 @@ describe("inventory discards", () => {
       counts[discard.itemId] = 0;
       discard = selectInventoryDiscard(counts);
     }
-    expect(dropped).toEqual(
+    expect(dropped).toStrictEqual(
       arrayContaining([
         "minecraft:bone_meal",
         "minecraft:ink_sac",
@@ -451,7 +451,7 @@ describe("inventory discards", () => {
         "minecraft:white_bed": 3,
         "minecraft:arrow": 41,
       }),
-    ).toEqual({ itemId: "minecraft:oak_leaves", count: 45 });
+    ).toStrictEqual({ itemId: "minecraft:oak_leaves", count: 45 });
   });
 
   it("frees slots held by stronghold fittings and a stray wool color", () => {
@@ -474,7 +474,7 @@ describe("inventory discards", () => {
       discard = selectInventoryDiscard(counts);
     }
 
-    expect(discarded.toSorted()).toEqual([
+    expect(discarded.toSorted()).toStrictEqual([
       "minecraft:black_wool",
       "minecraft:iron_door",
       "minecraft:stone_button",
@@ -506,7 +506,7 @@ describe("inventory discards", () => {
       return items.toSorted();
     };
 
-    expect(discarded(BeatGamePhase.ACTIVATE_END_PORTAL)).toEqual([
+    expect(discarded(BeatGamePhase.ACTIVATE_END_PORTAL)).toStrictEqual([
       "minecraft:fire_charge",
       "minecraft:flint",
       "minecraft:flint_and_steel",
@@ -514,7 +514,7 @@ describe("inventory discards", () => {
       "minecraft:rotten_flesh",
     ]);
     // Before the Nether, flint and steel still lights the portal.
-    expect(discarded(BeatGamePhase.PREPARE_OVERWORLD)).toEqual([]);
+    expect(discarded(BeatGamePhase.PREPARE_OVERWORLD)).toStrictEqual([]);
   });
 
   it("frees slots held by stronghold walls and geode blocks", () => {
@@ -537,7 +537,7 @@ describe("inventory discards", () => {
       discard = selectInventoryDiscard(counts);
     }
 
-    expect(discarded.toSorted()).toEqual([
+    expect(discarded.toSorted()).toStrictEqual([
       "minecraft:amethyst_block",
       "minecraft:cobblestone_wall",
     ]);
@@ -570,7 +570,7 @@ describe("inventory discards", () => {
       remaining = rest;
       discard = selectInventoryDiscard(remaining);
     }
-    expect(dropped).toEqual(
+    expect(dropped).toStrictEqual(
       expect.arrayContaining([
         "minecraft:stone_bricks",
         "minecraft:cracked_stone_bricks",
@@ -582,7 +582,7 @@ describe("inventory discards", () => {
         "minecraft:blue_egg",
       ]),
     );
-    expect(Object.keys(remaining)).toEqual(
+    expect(Object.keys(remaining)).toStrictEqual(
       expect.arrayContaining([
         "minecraft:ender_eye",
         "minecraft:white_bed",
@@ -600,13 +600,13 @@ describe("inventory discards", () => {
         "minecraft:cooked_porkchop": 4,
         "minecraft:flint_and_steel": 1,
       }),
-    ).toEqual({ itemId: "minecraft:wildflowers", count: 22 });
+    ).toStrictEqual({ itemId: "minecraft:wildflowers", count: 22 });
     expect(
       selectInventoryDiscard({
         "minecraft:fishing_rod": 1,
         "minecraft:cobblestone": 64,
       }),
-    ).toEqual({ itemId: "minecraft:fishing_rod", count: 1 });
+    ).toStrictEqual({ itemId: "minecraft:fishing_rod", count: 1 });
   });
 
   it("frees slots held by everything a long run picked up on the way", () => {
@@ -635,7 +635,7 @@ describe("inventory discards", () => {
       discard = selectInventoryDiscard(counts);
     }
 
-    expect(discarded.toSorted()).toEqual([
+    expect(discarded.toSorted()).toStrictEqual([
       "minecraft:firefly_bush",
       "minecraft:glowstone_dust",
       "minecraft:music_disc_lava_chicken",
@@ -668,7 +668,7 @@ describe("inventory discards", () => {
       discard = selectInventoryDiscard(counts);
     }
 
-    expect(discarded.toSorted()).toEqual([
+    expect(discarded.toSorted()).toStrictEqual([
       "minecraft:azure_bluet",
       "minecraft:cornflower",
       "minecraft:iron_nugget",
@@ -695,7 +695,10 @@ describe("inventory discards", () => {
     }
 
     // The color with enough for a bed stays.
-    expect(discarded.toSorted()).toEqual(["minecraft:light_gray_wool", "minecraft:white_wool"]);
+    expect(discarded.toSorted()).toStrictEqual([
+      "minecraft:light_gray_wool",
+      "minecraft:white_wool",
+    ]);
   });
 
   it("keeps white wool while no color holds a bed's worth", () => {
@@ -736,7 +739,10 @@ describe("inventory discards", () => {
     }
 
     // The stone tools in hand stay.
-    expect(discarded.toSorted()).toEqual(["minecraft:wooden_pickaxe", "minecraft:wooden_sword"]);
+    expect(discarded.toSorted()).toStrictEqual([
+      "minecraft:wooden_pickaxe",
+      "minecraft:wooden_sword",
+    ]);
   });
 
   it("frees slots held by what a pearl barter run carries", () => {
@@ -761,7 +767,7 @@ describe("inventory discards", () => {
       discard = selectInventoryDiscard(counts);
     }
 
-    expect(discarded.toSorted()).toEqual([
+    expect(discarded.toSorted()).toStrictEqual([
       "minecraft:copper_ingot",
       "minecraft:nether_brick",
       "minecraft:nether_bricks",
@@ -778,11 +784,11 @@ describe("inventory discards", () => {
       "minecraft:netherrack": 64,
       "minecraft:stone_sword": 1,
     };
-    expect(selectInventoryDiscard(counts)).toEqual({
+    expect(selectInventoryDiscard(counts)).toStrictEqual({
       itemId: "minecraft:nether_wart_block",
       count: 12,
     });
-    expect(selectInventoryDiscard({ ...counts, "minecraft:nether_wart_block": 0 })).toEqual({
+    expect(selectInventoryDiscard({ ...counts, "minecraft:nether_wart_block": 0 })).toStrictEqual({
       itemId: "minecraft:magma_block",
       count: 80,
     });
@@ -797,21 +803,21 @@ describe("inventory discards", () => {
         "minecraft:netherrack": 64,
         "minecraft:stone_sword": 1,
       }),
-    ).toEqual({ itemId: "minecraft:basalt", count: 64 });
-    expect(selectInventoryDiscard({ "minecraft:calcite": 15, "minecraft:netherrack": 64 })).toEqual(
-      { itemId: "minecraft:calcite", count: 15 },
-    );
+    ).toStrictEqual({ itemId: "minecraft:basalt", count: 64 });
+    expect(
+      selectInventoryDiscard({ "minecraft:calcite": 15, "minecraft:netherrack": 64 }),
+    ).toStrictEqual({ itemId: "minecraft:calcite", count: 15 });
   });
 
   it("keeps a cobblestone reserve for pickaxes", () => {
     // As in a live run that threw away all its cobblestone and then had no
     // stone for pickaxes in the Nether.
     expect(selectInventoryDiscard({ "minecraft:cobblestone": 40 })).toBeUndefined();
-    expect(selectInventoryDiscard({ "minecraft:cobblestone": 289 })).toEqual({
+    expect(selectInventoryDiscard({ "minecraft:cobblestone": 289 })).toStrictEqual({
       itemId: "minecraft:cobblestone",
       count: 64,
     });
-    expect(selectInventoryDiscard({ "minecraft:cobblestone": 100 })).toEqual({
+    expect(selectInventoryDiscard({ "minecraft:cobblestone": 100 })).toStrictEqual({
       itemId: "minecraft:cobblestone",
       count: 36,
     });
@@ -822,9 +828,9 @@ describe("inventory discards", () => {
   });
 
   it("drops junk before building blocks", () => {
-    expect(selectInventoryDiscard({ "minecraft:netherrack": 726, "minecraft:gravel": 15 })).toEqual(
-      { itemId: "minecraft:gravel", count: 15 },
-    );
+    expect(
+      selectInventoryDiscard({ "minecraft:netherrack": 726, "minecraft:gravel": 15 }),
+    ).toStrictEqual({ itemId: "minecraft:gravel", count: 15 });
   });
 });
 
@@ -836,7 +842,7 @@ describe("inventory equipment retention", () => {
         "minecraft:stone_pickaxe": 1,
         "minecraft:iron_pickaxe": 1,
       }),
-    ).toEqual({
+    ).toStrictEqual({
       itemId: "minecraft:wooden_pickaxe",
       count: 1,
     });
@@ -854,7 +860,7 @@ describe("inventory equipment retention", () => {
         "minecraft:stone_pickaxe": 2,
         "minecraft:iron_pickaxe": 1,
       }),
-    ).toEqual({
+    ).toStrictEqual({
       itemId: "minecraft:stone_pickaxe",
       count: 1,
     });
@@ -866,7 +872,7 @@ describe("inventory equipment retention", () => {
         "minecraft:shield": 3,
         "minecraft:flint_and_steel": 2,
       }),
-    ).toEqual({
+    ).toStrictEqual({
       itemId: "minecraft:shield",
       count: 2,
     });
@@ -3413,7 +3419,7 @@ describe("beat-game run lifecycle", () => {
     // The six open cells beside the bridge get a floor.
     const built = driver.tasks[build];
     assert(built?.type === "build");
-    expect(built.blocks.map(({ offset }) => offset)).toEqual(
+    expect(built.blocks.map(({ offset }) => offset)).toStrictEqual(
       expect.arrayContaining([
         { x: -1, y: -1, z: -1 },
         { x: -1, y: -1, z: 1 },
@@ -4544,7 +4550,7 @@ describe("beat-game run lifecycle", () => {
 
     const index = driver.tasks.findIndex(({ type }) => type === "attack-entity" || type === "flee");
     expect(index).toBeGreaterThanOrEqual(0);
-    expect(driver.taskPolicies[index]).toEqual(objectContaining({ avoidFluids: true }));
+    expect(driver.taskPolicies[index]).toStrictEqual(objectContaining({ avoidFluids: true }));
   });
 
   it("does not build its escape route in the Nether", async () => {
@@ -4613,7 +4619,7 @@ describe("beat-game run lifecycle", () => {
 
     const index = driver.tasks.findIndex(({ type }) => type === "flee");
     expect(index).toBeGreaterThanOrEqual(0);
-    expect(driver.taskPolicies[index]).toEqual(objectContaining({ allowPlacing: false }));
+    expect(driver.taskPolicies[index]).toStrictEqual(objectContaining({ allowPlacing: false }));
   });
 
   it("hunts endermen for pearls when it has no gold to trade", async () => {
@@ -5185,7 +5191,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(driver.tasks).not.toContainEqual(objectContaining({ type: "attack-entity" }));
     // A walled-in Nether ledge needs digging to leave.
-    expect(driver.xzPaths[0]?.policy).toEqual(objectContaining({ allowMining: true }));
+    expect(driver.xzPaths[0]?.policy).toStrictEqual(objectContaining({ allowMining: true }));
   });
 
   it("moves away from piglins before mining gold for boots", async () => {
@@ -6348,9 +6354,9 @@ describe("beat-game run lifecycle", () => {
 
     // The two made before the inventory filled are kept, and only the last is
     // crafted again once there is room.
-    expect(driver.tasks.filter((task) => task.type === "craft").map((task) => task.count)).toEqual([
-      3, 1,
-    ]);
+    expect(
+      driver.tasks.filter((task) => task.type === "craft").map((task) => task.count),
+    ).toStrictEqual([3, 1]);
   });
 
   it("replans a Nether search as soon as its last pickaxe breaks", async () => {
@@ -6709,7 +6715,7 @@ describe("beat-game run lifecycle", () => {
     // A crafting table, two more sticks and two wooden pickaxes need 12
     // planks, and the bot carries the wood for 5. It takes four spare stems
     // for the next pickaxes.
-    expect(driver.tasks).toEqual([
+    expect(driver.tasks).toStrictEqual([
       objectContaining({
         type: "collect-blocks",
         blockIds: ["minecraft:crimson_stem", "minecraft:warped_stem"],
@@ -6770,7 +6776,9 @@ describe("beat-game run lifecycle", () => {
     );
 
     const saved = await Effect.runPromise(store.load(runId));
-    expect(saved?.memory.portals.map(({ value }) => value.position)).toEqual([portal.position]);
+    expect(saved?.memory.portals.map(({ value }) => value.position)).toStrictEqual([
+      portal.position,
+    ]);
   });
 
   it("walks to the Nether position linked to a remembered Overworld portal", async () => {
@@ -7075,7 +7083,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(failures).toEqual([]);
+    expect(failures).toStrictEqual([]);
   });
 
   it("recognizes equipped protection while a container is open", async () => {
@@ -7140,7 +7148,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(failures).toEqual([]);
+    expect(failures).toStrictEqual([]);
   });
 
   it("keeps working at night while safely below the surface", async () => {
@@ -7200,8 +7208,8 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(failures).toEqual([]);
-    expect(driver.surfaceQueries).toEqual(
+    expect(failures).toStrictEqual([]);
+    expect(driver.surfaceQueries).toStrictEqual(
       arrayContaining([
         objectContaining({
           center: objectContaining({ x: 0.5, y: 40, z: 0.5 }),
@@ -7210,7 +7218,7 @@ describe("beat-game run lifecycle", () => {
         }),
       ]),
     );
-    expect(driver.actions).not.toEqual(
+    expect(driver.actions).not.toStrictEqual(
       arrayContaining([
         objectContaining({ type: "dig-block" }),
         objectContaining({ type: "place-block" }),
@@ -7387,7 +7395,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(failures).toEqual([]);
+    expect(failures).toStrictEqual([]);
   });
 
   it("keeps working in a deep cave below a tree canopy", async () => {
@@ -7455,8 +7463,8 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(failures).toEqual([]);
-    expect(driver.actions).not.toEqual(
+    expect(failures).toStrictEqual([]);
+    expect(driver.actions).not.toStrictEqual(
       arrayContaining([
         objectContaining({ type: "dig-block" }),
         objectContaining({ type: "place-block" }),
@@ -7547,7 +7555,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(actionStarted).toBe(true);
     // The night interrupt shelters right away instead of returning to work.
-    expect(failures).toEqual(["survive:night-shelter"]);
+    expect(failures).toStrictEqual(["survive:night-shelter"]);
   });
 
   it("judges night by the day clock, not the game time", async () => {
@@ -7649,7 +7657,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.actions).toEqual(
+    expect(driver.actions).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "select-item",
@@ -7670,7 +7678,7 @@ describe("beat-game run lifecycle", () => {
       }),
     );
     // The bed replaces a dug shelter, and the bot takes it along after waking.
-    expect(driver.actions.filter(({ type }) => type === "dig-block")).toEqual([
+    expect(driver.actions.filter(({ type }) => type === "dig-block")).toStrictEqual([
       objectContaining({ position: objectContaining({ x: 0, y: 64, z: 1 }) }),
     ]);
   });
@@ -7747,7 +7755,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.tasks).toContainEqual(objectContaining({ type: "sleep" }));
-    expect(driver.actions.filter(({ type }) => type === "dig-block")).toEqual([]);
+    expect(driver.actions.filter(({ type }) => type === "dig-block")).toStrictEqual([]);
   });
 
   it("keeps its respawn bed by not sleeping in another one", async () => {
@@ -8276,7 +8284,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks).toEqual(
+    expect(driver.tasks).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "craft",
@@ -8292,7 +8300,7 @@ describe("beat-game run lifecycle", () => {
       ]),
     );
     const sleep = driver.tasks.find((task) => task.type === "sleep");
-    expect(driver.actions.filter(({ type }) => type === "dig-block")).toEqual([
+    expect(driver.actions.filter(({ type }) => type === "dig-block")).toStrictEqual([
       objectContaining({ position: sleep?.type === "sleep" ? sleep.bed : undefined }),
     ]);
   });
@@ -8408,9 +8416,11 @@ describe("beat-game run lifecycle", () => {
     );
 
     const placeIndex = driver.actions.findIndex((action) => action.type === "place-block");
-    expect(driver.tasks).toEqual(arrayContaining([objectContaining({ type: "collect-blocks" })]));
+    expect(driver.tasks).toStrictEqual(
+      arrayContaining([objectContaining({ type: "collect-blocks" })]),
+    );
     expect(placeIndex).toBeGreaterThan(2);
-    expect(driver.actions.slice(0, placeIndex)).toEqual(
+    expect(driver.actions.slice(0, placeIndex)).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "dig-block",
@@ -8426,7 +8436,7 @@ describe("beat-game run lifecycle", () => {
         }),
       ]),
     );
-    expect(driver.actions[placeIndex]).toEqual({
+    expect(driver.actions[placeIndex]).toStrictEqual({
       type: "place-block",
       against: {
         x: 1,
@@ -8538,7 +8548,7 @@ describe("beat-game run lifecycle", () => {
         allowPlacing: true,
       },
     });
-    expect(driver.actions).toEqual(
+    expect(driver.actions).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "select-item",
@@ -8630,7 +8640,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(
       driver.tasks.filter((task) => task.type === "attack-entity").map((task) => task.target),
-    ).toEqual(sheep.map(({ networkId }) => objectContaining({ networkId })));
+    ).toStrictEqual(sheep.map(({ networkId }) => objectContaining({ networkId })));
     expect(driver.currentObservation.inventory.counts["minecraft:white_wool"]).toBe(3);
   });
 
@@ -8801,7 +8811,9 @@ describe("beat-game run lifecycle", () => {
 
     expect(sheared()).toBe(true);
     // It walked to where the sheep went before trying again.
-    expect(driver.paths.map((path) => path.position.x)).toEqual(arrayContaining([-369, -362]));
+    expect(driver.paths.map((path) => path.position.x)).toStrictEqual(
+      arrayContaining([-369, -362]),
+    );
   });
 
   it("shears sheep for dragon beds back at the portal room", async () => {
@@ -8879,7 +8891,7 @@ describe("beat-game run lifecycle", () => {
     const shear = driver.actions.findIndex(
       (action) => action.type === "interact-entity" && action.networkId === sheep.networkId,
     );
-    expect(driver.actions[shear - 1]).toEqual({
+    expect(driver.actions[shear - 1]).toStrictEqual({
       type: "select-item",
       selector: { itemIds: ["minecraft:shears"] },
     });
@@ -9209,8 +9221,8 @@ describe("beat-game run lifecycle", () => {
       driver.tasks
         .filter((task) => task.type === "attack-entity")
         .map((task) => task.target.networkId),
-    ).toEqual([403, 404]);
-    expect(wool).toEqual({ "minecraft:white_wool": 3 });
+    ).toStrictEqual([403, 404]);
+    expect(wool).toStrictEqual({ "minecraft:white_wool": 3 });
   });
 
   it("digs out of a pocket when log exploration finds no route", async () => {
@@ -9344,7 +9356,7 @@ describe("beat-game run lifecycle", () => {
     expect(diagnostics).toContain(
       "Leaving the night shelter because the night outlasted its maximum length",
     );
-    expect(driver.actions).toEqual(
+    expect(driver.actions).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "dig-block",
@@ -9485,7 +9497,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual(
+    expect(driver.paths[0]).toStrictEqual(
       objectContaining({
         position: {
           x: 4.5,
@@ -9501,7 +9513,7 @@ describe("beat-game run lifecycle", () => {
         }),
       }),
     );
-    expect(driver.actions).not.toEqual(
+    expect(driver.actions).not.toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "dig-block",
@@ -9509,7 +9521,7 @@ describe("beat-game run lifecycle", () => {
         }),
       ]),
     );
-    expect(driver.actions).toEqual(
+    expect(driver.actions).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "dig-block",
@@ -9648,7 +9660,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual(
+    expect(driver.paths[0]).toStrictEqual(
       objectContaining({
         position: {
           x: 4.5,
@@ -9664,7 +9676,7 @@ describe("beat-game run lifecycle", () => {
         }),
       }),
     );
-    expect(driver.actions).not.toEqual(
+    expect(driver.actions).not.toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "dig-block",
@@ -9672,7 +9684,7 @@ describe("beat-game run lifecycle", () => {
         }),
       ]),
     );
-    expect(driver.actions).toEqual(
+    expect(driver.actions).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "dig-block",
@@ -9828,7 +9840,7 @@ describe("beat-game run lifecycle", () => {
         avoidFluids: true,
       },
     });
-    expect(driver.actions).not.toEqual(
+    expect(driver.actions).not.toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "dig-block",
@@ -10036,9 +10048,9 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(dug).toEqual(new Set(["0:63:0", "0:62:0", "0:61:0"]));
+    expect(dug).toStrictEqual(new Set(["0:63:0", "0:62:0", "0:61:0"]));
     // The seal sits right above the head, placed against a shaft wall.
-    expect(placed).toEqual(new Set(["0:63:0"]));
+    expect(placed).toStrictEqual(new Set(["0:63:0"]));
   });
 
   it("digs in instead of running from an angry enderman away from water", async () => {
@@ -10155,7 +10167,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.tasks.some((task) => task.type === "flee")).toBe(false);
-    expect(placed).toEqual(new Set(["0:63:0"]));
+    expect(placed).toStrictEqual(new Set(["0:63:0"]));
   });
 
   it("digs in from an angry enderman in the Nether instead of pouring water", async () => {
@@ -10528,7 +10540,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(dug).toEqual(new Set());
+    expect(dug).toStrictEqual(new Set());
     expect(placed.size).toBeGreaterThan(0);
   });
 
@@ -10651,7 +10663,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(placed).toEqual(new Set());
+    expect(placed).toStrictEqual(new Set());
   });
 
   it("walls in instead of digging into a cave under skeleton fire", async () => {
@@ -10766,7 +10778,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     // Digging 0:62:0 would drop the bot into the cave.
-    expect(dug).toEqual(new Set(["0:63:0"]));
+    expect(dug).toStrictEqual(new Set(["0:63:0"]));
     expect(placed.size).toBeGreaterThan(0);
   });
 
@@ -10887,9 +10899,9 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(dug).toEqual(new Set(["0:63:0", "0:62:0", "0:61:0"]));
+    expect(dug).toStrictEqual(new Set(["0:63:0", "0:62:0", "0:61:0"]));
     // The seal sits right above the head, placed against a shaft wall.
-    expect(placed).toEqual(new Set(["0:63:0"]));
+    expect(placed).toStrictEqual(new Set(["0:63:0"]));
   });
 
   it("walls itself in when it cannot escape skeleton fire", async () => {
@@ -10997,7 +11009,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(placed).toEqual(
+    expect(placed).toStrictEqual(
       new Set([
         "1:64:0",
         "-1:64:0",
@@ -11121,7 +11133,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(placementOrder.slice(0, 4)).toEqual(["-1:64:0", "-1:65:0", "0:64:1", "0:65:1"]);
+    expect(placementOrder.slice(0, 4)).toStrictEqual(["-1:64:0", "-1:65:0", "0:64:1", "0:65:1"]);
     expect(placed.size).toBe(10);
   });
 
@@ -11728,7 +11740,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(placed).toEqual(
+    expect(placed).toStrictEqual(
       new Set([
         "1:64:0",
         "-1:64:0",
@@ -11860,7 +11872,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(placed).toEqual(
+    expect(placed).toStrictEqual(
       new Set([
         "1:64:0",
         "-1:64:0",
@@ -12469,7 +12481,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(placed).toEqual(
+    expect(placed).toStrictEqual(
       new Set([
         "1:64:0",
         "-1:64:0",
@@ -12594,7 +12606,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(placed).toEqual(
+    expect(placed).toStrictEqual(
       new Set([
         "1:64:0",
         "-1:64:0",
@@ -12704,14 +12716,14 @@ describe("beat-game run lifecycle", () => {
 
     const placements = driver.actions.filter((action) => action.type === "place-block");
     expect(placements).toHaveLength(10);
-    expect(placed).toEqual(
+    expect(placed).toStrictEqual(
       new Set(["-1:64:0", "0:64:1", "0:64:-1", "-1:65:0", "0:65:1", "0:65:-1", "1:66:0", "0:66:0"]),
     );
     expect(
       driver.actions
         .filter((action) => action.type === "dig-block")
         .map(({ position }) => position),
-    ).toEqual([
+    ).toStrictEqual([
       { x: 1, y: 64, z: 0, dimension: "minecraft:overworld" },
       { x: 1, y: 65, z: 0, dimension: "minecraft:overworld" },
     ]);
@@ -13053,14 +13065,14 @@ describe("beat-game run lifecycle", () => {
 
     const placements = driver.actions.filter((action) => action.type === "place-block");
     expect(placements).toHaveLength(10);
-    expect(placed).toEqual(
+    expect(placed).toStrictEqual(
       new Set(["-1:64:0", "0:64:1", "0:64:-1", "-1:65:0", "0:65:1", "0:65:-1", "1:66:0", "0:66:0"]),
     );
     expect(
       driver.actions
         .filter((action) => action.type === "dig-block")
         .map(({ position }) => position),
-    ).toEqual([
+    ).toStrictEqual([
       { x: 1, y: 64, z: 0, dimension: "minecraft:overworld" },
       { x: 1, y: 65, z: 0, dimension: "minecraft:overworld" },
     ]);
@@ -13163,7 +13175,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual(
+    expect(driver.paths[0]).toStrictEqual(
       objectContaining({
         radius: 0.25,
         policy: objectContaining({
@@ -13256,7 +13268,7 @@ describe("beat-game run lifecycle", () => {
       safeDistance: 24,
       completeWhenSafe: true,
     });
-    expect(driver.tasks).not.toEqual(
+    expect(driver.tasks).not.toStrictEqual(
       arrayContaining([objectContaining({ type: "collect-blocks" })]),
     );
   }, 10_000);
@@ -13351,7 +13363,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks).not.toEqual(
+    expect(driver.tasks).not.toStrictEqual(
       arrayContaining([
         objectContaining({ type: "flee" }),
         objectContaining({ type: "attack-entity" }),
@@ -13775,7 +13787,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.tasks.filter(({ type }) => type === "auto-eat")).toHaveLength(2);
-    expect(driver.tasks.filter(({ type }) => type === "auto-eat")).toEqual(
+    expect(driver.tasks.filter(({ type }) => type === "auto-eat")).toStrictEqual(
       arrayContaining([objectContaining({ maximumMeals: 1 })]),
     );
   }, 10_000);
@@ -13962,7 +13974,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual(
+    expect(driver.paths[0]).toStrictEqual(
       objectContaining({
         position: objectContaining({
           y: 64,
@@ -14149,7 +14161,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual(
+    expect(driver.paths[0]).toStrictEqual(
       objectContaining({
         position: objectContaining({
           y: 64,
@@ -15187,7 +15199,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(recoveryPosition).toEqual(deathPosition);
+    expect(recoveryPosition).toStrictEqual(deathPosition);
   });
 
   it("increases the respawn delay after repeated corpse-recovery deaths", async () => {
@@ -16834,7 +16846,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(failures.filter((detail) => detail.includes("environmental damage"))).toEqual([]);
+    expect(failures.filter((detail) => detail.includes("environmental damage"))).toStrictEqual([]);
     expect(driver.tasks).toContainEqual(
       objectContaining({ type: "attack-entity", target: objectContaining({ networkId: 31 }) }),
     );
@@ -16916,7 +16928,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(failures.filter((detail) => detail.includes("environmental damage"))).toEqual([]);
+    expect(failures.filter((detail) => detail.includes("environmental damage"))).toStrictEqual([]);
     // It moves away from the ghast, which hovers to the east.
     expect(driver.xzPaths[0]?.x).toBeLessThan(0);
   });
@@ -17743,7 +17755,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(recoveries).toBe(1);
-    expect(recoveredPosition).toEqual(deathPosition);
+    expect(recoveredPosition).toStrictEqual(deathPosition);
   });
 
   it("fights a ranged corpse-route blocker while healthy and barehanded", async () => {
@@ -18373,7 +18385,7 @@ describe("beat-game run lifecycle", () => {
     );
     const saved = await Effect.runPromise(store.load("cross-dimension-death-run"));
     expect(saved?.planner.phase).toBe(BeatGamePhase.COLLECT_NETHER_RESOURCES);
-    expect(saved?.memory.deathPositions).toEqual([]);
+    expect(saved?.memory.deathPositions).toStrictEqual([]);
     expect(saved?.memory.latestDeath).toBeUndefined();
     expect(driver.paths).toContainEqual(
       objectContaining({
@@ -18475,7 +18487,7 @@ describe("beat-game run lifecycle", () => {
 
     const saved = await Effect.runPromise(store.load("missing-recovery-portal-run"));
     expect(saved?.planner.phase).toBe(BeatGamePhase.PREPARE_OVERWORLD);
-    expect(saved?.memory.deathPositions).toEqual([]);
+    expect(saved?.memory.deathPositions).toStrictEqual([]);
     expect(
       driver.blockQueries.filter(({ selector }) =>
         selector.blockIds?.includes("minecraft:nether_portal"),
@@ -18555,7 +18567,7 @@ describe("beat-game run lifecycle", () => {
       previous: BeatGamePhase.COLLECT_NETHER_RESOURCES,
       current: BeatGamePhase.PREPARE_OVERWORLD,
     });
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     const saved = await Effect.runPromise(store.load("empty-nether-checkpoint-run"));
     expect(saved?.planner.phase).toBe(BeatGamePhase.PREPARE_OVERWORLD);
     expect(saved?.memory.latestDeath).toBeUndefined();
@@ -18755,7 +18767,7 @@ describe("beat-game run lifecycle", () => {
 
     const saved = await Effect.runPromise(store.load("empty-respawn-run"));
     expect(saved?.planner.phase).toBe(BeatGamePhase.PREPARE_OVERWORLD);
-    expect(saved?.planner.completedActions).toEqual(["recover-death"]);
+    expect(saved?.planner.completedActions).toStrictEqual(["recover-death"]);
   });
 
   it("skips a stored corpse containing only trivial mob drops", async () => {
@@ -18834,7 +18846,7 @@ describe("beat-game run lifecycle", () => {
       false,
     );
     const saved = await Effect.runPromise(store.load("trivial-corpse-run"));
-    expect(saved?.memory.deathPositions).toEqual([]);
+    expect(saved?.memory.deathPositions).toStrictEqual([]);
   });
 
   it("abandons a distant renewable corpse and clears its checkpoint", async () => {
@@ -18916,7 +18928,7 @@ describe("beat-game run lifecycle", () => {
       }),
     );
     const saved = await Effect.runPromise(store.load("renewable-corpse-run"));
-    expect(saved?.memory.deathPositions).toEqual([]);
+    expect(saved?.memory.deathPositions).toStrictEqual([]);
   });
 
   it("restarts overworld preparation when no corpse drops remain", async () => {
@@ -18987,7 +18999,7 @@ describe("beat-game run lifecycle", () => {
 
     const saved = await Effect.runPromise(store.load("burned-corpse-run"));
     expect(saved?.planner.phase).toBe(BeatGamePhase.PREPARE_OVERWORLD);
-    expect(saved?.memory.deathPositions).toEqual([]);
+    expect(saved?.memory.deathPositions).toStrictEqual([]);
     expect(driver.paths).not.toContainEqual(
       objectContaining({
         position: deathPosition,
@@ -19467,7 +19479,7 @@ describe("beat-game run lifecycle", () => {
       }),
     );
     const saved = await Effect.runPromise(store.load("far-renewable-corpse-run"));
-    expect(saved?.memory.deathPositions).toEqual([]);
+    expect(saved?.memory.deathPositions).toStrictEqual([]);
   });
 
   it("completes valuable recovery with a prepared travel kit", async () => {
@@ -20525,12 +20537,12 @@ describe("beat-game run lifecycle", () => {
 
   it("digs its item discard pocket into another wall when one has lava behind it", async () => {
     // As in a live run: lava lay behind the first wall the bot picked.
-    expect(await discardPocketDigs(1)).toBeGreaterThan(0);
+    await expect(discardPocketDigs(1)).resolves.toBeGreaterThan(0);
   }, 20_000);
 
   it("does not dig its item discard pocket into a wall with lava behind it", async () => {
-    expect(await discardPocketDigs(0)).toBeGreaterThan(0);
-    expect(await discardPocketDigs(Number.POSITIVE_INFINITY)).toBe(0);
+    await expect(discardPocketDigs(0)).resolves.toBeGreaterThan(0);
+    await expect(discardPocketDigs(Number.POSITIVE_INFINITY)).resolves.toBe(0);
   }, 20_000);
 
   it("frees a slot for each pickaxe before crafting a batch", async () => {
@@ -21709,7 +21721,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.xzPaths[0]).toEqual(
+    expect(driver.xzPaths[0]).toStrictEqual(
       objectContaining({
         x: 444,
         z: 0,
@@ -22156,7 +22168,7 @@ describe("beat-game run lifecycle", () => {
         blockIds: arrayContaining(["minecraft:dirt", "minecraft:grass_block"]),
       }),
     );
-    expect(driver.taskPolicies.at(-1)).toEqual(
+    expect(driver.taskPolicies.at(-1)).toStrictEqual(
       objectContaining({
         avoidFluids: true,
         allowPlacing: false,
@@ -22521,7 +22533,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(driver.xzPaths).toHaveLength(0);
     const attackIndex = driver.tasks.findIndex((task) => task.type === "attack-entity");
-    expect(driver.tasks[attackIndex]).toEqual(
+    expect(driver.tasks[attackIndex]).toStrictEqual(
       objectContaining({
         target: objectContaining({ networkId: salmon.networkId }),
       }),
@@ -23091,7 +23103,7 @@ describe("beat-game run lifecycle", () => {
 
     const attackIndex = driver.tasks.findIndex((task) => task.type === "attack-entity");
     expect(attackIndex).toBeGreaterThanOrEqual(0);
-    expect(driver.taskPolicies[attackIndex]).toEqual(
+    expect(driver.taskPolicies[attackIndex]).toStrictEqual(
       objectContaining({
         allowPlacing: false,
         avoidFluids: true,
@@ -24575,7 +24587,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(recoveryPositions).toEqual([
+    expect(recoveryPositions).toStrictEqual([
       originalDeathPosition,
       secondDeathPosition,
       originalDeathPosition,
@@ -25397,7 +25409,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     const fleeIndex = driver.tasks.findIndex((task) => task.type === "flee");
-    expect(driver.tasks[fleeIndex]).toEqual(
+    expect(driver.tasks[fleeIndex]).toStrictEqual(
       objectContaining({
         type: "flee",
         selector: { categories: [2], alive: true },
@@ -25570,8 +25582,8 @@ describe("beat-game run lifecycle", () => {
       (action) => action.type === "look" && action.pitch === 0,
     );
     expect(escapeLooks).toHaveLength(3);
-    expect(escapeLooks[1]).toEqual(objectContaining({ type: "look" }));
-    expect(escapeLooks[2]).toEqual(objectContaining({ type: "look" }));
+    expect(escapeLooks[1]).toStrictEqual(objectContaining({ type: "look" }));
+    expect(escapeLooks[2]).toStrictEqual(objectContaining({ type: "look" }));
     assert(escapeLooks[1]?.type === "look" && escapeLooks[2]?.type === "look");
     expect(Math.abs(escapeLooks[1].yaw - escapeLooks[2].yaw)).toBeGreaterThanOrEqual(45);
     expect(-Math.sin((escapeLooks[1].yaw * Math.PI) / 180)).toBeLessThan(-0.2);
@@ -26451,7 +26463,7 @@ describe("beat-game run lifecycle", () => {
     expect(driver.actions.filter((action) => action.type === "dig-block")).toHaveLength(6);
     expect(
       driver.paths.filter(({ radius }) => radius === 0.35).map(({ position }) => position),
-    ).toEqual([
+    ).toStrictEqual([
       objectContaining({ x: 1.5, y: 62, z: 0.5 }),
       objectContaining({ x: 2.5, y: 63, z: 0.5 }),
       objectContaining({ x: 3.5, y: 64, z: 0.5 }),
@@ -26467,7 +26479,7 @@ describe("beat-game run lifecycle", () => {
     expect(driver.currentObservation.player.position.y).toBe(65);
     expect(
       driver.paths.filter(({ radius }) => radius === 0.35).map(({ position }) => position),
-    ).toEqual([
+    ).toStrictEqual([
       objectContaining({ x: 1.5, y: 62, z: 0.5 }),
       objectContaining({ x: 2.5, y: 63, z: 0.5 }),
       objectContaining({ x: 3.5, y: 64, z: 0.5 }),
@@ -26970,7 +26982,7 @@ describe("beat-game run lifecycle", () => {
       }),
     );
     const fleeIndex = driver.tasks.findIndex((task) => task.type === "flee");
-    expect(driver.tasks[fleeIndex]).toEqual(
+    expect(driver.tasks[fleeIndex]).toStrictEqual(
       objectContaining({
         type: "flee",
         selector: { categories: [2], alive: true },
@@ -27116,7 +27128,7 @@ describe("beat-game run lifecycle", () => {
     });
     const escapes = driver.tasks.filter((task) => task.type === "flee");
     expect(escapes).toHaveLength(2);
-    expect(escapes).toEqual(
+    expect(escapes).toStrictEqual(
       arrayContaining([
         objectContaining({
           selector: { categories: [2], alive: true },
@@ -27197,7 +27209,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(stateBeforeStop).toEqual({
+    expect(stateBeforeStop).toStrictEqual({
       interruptedEscapes: 1,
       fleeTasks: 2,
     });
@@ -27359,7 +27371,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(interruptedEscapes).toBe(1);
-    expect(driver.tasks.filter((task) => task.type === "flee")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "flee")).toStrictEqual([
       objectContaining({
         selector: { categories: [2], alive: true },
       }),
@@ -27923,7 +27935,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(environmentalFailures).toEqual([]);
+    expect(environmentalFailures).toStrictEqual([]);
   });
 
   it("replans when a retreat target cannot be reached", async () => {
@@ -28053,12 +28065,12 @@ describe("beat-game run lifecycle", () => {
 
     expect(driver.tasks.some((task) => task.type === "auto-eat")).toBe(false);
     const fleeIndex = driver.tasks.findIndex((task) => task.type === "flee");
-    expect(driver.tasks[fleeIndex]).toEqual(
+    expect(driver.tasks[fleeIndex]).toStrictEqual(
       objectContaining({
         type: "flee",
       }),
     );
-    expect(driver.taskPolicies[fleeIndex]).toEqual(
+    expect(driver.taskPolicies[fleeIndex]).toStrictEqual(
       objectContaining({
         sprint: true,
         allowMining: false,
@@ -28309,13 +28321,13 @@ describe("beat-game run lifecycle", () => {
     );
 
     const fleeIndex = driver.tasks.findIndex((task) => task.type === "flee");
-    expect(driver.tasks[fleeIndex]).toEqual(
+    expect(driver.tasks[fleeIndex]).toStrictEqual(
       objectContaining({
         type: "flee",
         selector: { categories: [2], alive: true },
       }),
     );
-    expect(driver.taskPolicies[fleeIndex]).toEqual(
+    expect(driver.taskPolicies[fleeIndex]).toStrictEqual(
       objectContaining({
         allowMining: true,
         allowPlacing: false,
@@ -28398,7 +28410,7 @@ describe("beat-game run lifecycle", () => {
       },
       maximumResults: 8,
     });
-    expect(driver.tasks.filter((task) => task.type === "flee")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "flee")).toStrictEqual([
       objectContaining({
         selector: {
           networkId: 12,
@@ -30437,7 +30449,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.tasks.filter((task) => task.type === "attack-entity")).toHaveLength(1);
-    expect(driver.paths[0]).toEqual({
+    expect(driver.paths[0]).toStrictEqual({
       position: {
         x: -5.5,
         y: 71,
@@ -30697,7 +30709,7 @@ describe("beat-game run lifecycle", () => {
     const eatIndex = driver.tasks.findIndex((task) => task.type === "auto-eat");
     expect(attackIndex).toBeGreaterThanOrEqual(0);
     expect(eatIndex).toBeGreaterThan(attackIndex);
-    expect(driver.tasks[eatIndex]).toEqual(
+    expect(driver.tasks[eatIndex]).toStrictEqual(
       objectContaining({
         type: "auto-eat",
         foodLevel: 20,
@@ -31854,7 +31866,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(fleesAt.length).toBeGreaterThan(0);
     // Once three evasions found it in the same block, the bot stops fleeing.
-    expect(fleesAt.filter((at) => at - startedAt > 6000)).toEqual([]);
+    expect(fleesAt.filter((at) => at - startedAt > 6000)).toStrictEqual([]);
   }, 15_000);
 
   it("fights a spider the first time it catches up with the escape", async () => {
@@ -32112,8 +32124,8 @@ describe("beat-game run lifecycle", () => {
   }, 10_000);
 
   it("leaves a piglin alone while it wears gold", async () => {
-    expect(await piglinFight({})).toBe(true);
-    expect(await piglinFight({ feet: "minecraft:golden_boots" })).toBe(false);
+    await expect(piglinFight({})).resolves.toBe(true);
+    await expect(piglinFight({ feet: "minecraft:golden_boots" })).resolves.toBe(false);
   }, 10_000);
 
   it("turns on an attacking piglin after its first hit", async () => {
@@ -32737,7 +32749,7 @@ describe("beat-game run lifecycle", () => {
       driver.tasks.some((task) => task.type === "attack-nearest" || task.type === "attack-entity"),
     ).toBe(false);
     const fleeIndex = driver.tasks.findIndex((task) => task.type === "flee");
-    expect(driver.tasks[fleeIndex]).toEqual(
+    expect(driver.tasks[fleeIndex]).toStrictEqual(
       objectContaining({
         type: "flee",
         selector: { categories: [2], alive: true },
@@ -32971,7 +32983,7 @@ describe("beat-game run lifecycle", () => {
     const defensiveAttack = driver.tasks.find((task) => task.type === "attack-entity");
     expect(defensiveAttack).not.toHaveProperty("maximumAttacks");
     const attackIndex = driver.tasks.findIndex((task) => task.type === "attack-entity");
-    expect(driver.taskPolicies[attackIndex]).toEqual(
+    expect(driver.taskPolicies[attackIndex]).toStrictEqual(
       objectContaining({
         allowMining: false,
         allowPlacing: false,
@@ -33053,7 +33065,7 @@ describe("beat-game run lifecycle", () => {
       }),
     );
     const fleeIndex = driver.tasks.findIndex((task) => task.type === "flee");
-    expect(driver.taskPolicies[fleeIndex]).toEqual(
+    expect(driver.taskPolicies[fleeIndex]).toStrictEqual(
       objectContaining({
         allowMining: false,
         allowPlacing: false,
@@ -33134,7 +33146,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(interruptedDefensiveAttacks).toBe(1);
     const attackIndex = driver.tasks.findIndex((task) => task.type === "attack-entity");
-    expect(driver.taskPolicies[attackIndex]).toEqual(
+    expect(driver.taskPolicies[attackIndex]).toStrictEqual(
       objectContaining({
         allowMining: false,
         allowPlacing: false,
@@ -35149,7 +35161,7 @@ describe("beat-game run lifecycle", () => {
         pitch: -20,
       }),
     );
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     expect(driver.currentObservation.player.position).toMatchObject({
       x: 4.5,
       y: 65,
@@ -35294,7 +35306,7 @@ describe("beat-game run lifecycle", () => {
         pitch: -20,
       }),
     );
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     expect(driver.currentObservation.player.position).toMatchObject({
       x: 3.5,
       y: 63,
@@ -35863,7 +35875,7 @@ describe("beat-game run lifecycle", () => {
       jump: true,
       sprint: false,
     });
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     expect(driver.currentObservation.player.position).toMatchObject({
       x: 4.5,
       y: 65,
@@ -37012,7 +37024,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(ascentAttempts).toBeGreaterThanOrEqual(2);
-    expect(driver.paths).toEqual([]);
+    expect(driver.paths).toStrictEqual([]);
     expect(driver.actions.some((action) => action.type === "dig-block")).toBe(false);
   });
 
@@ -37379,7 +37391,7 @@ describe("beat-game run lifecycle", () => {
       failures.filter(
         (detail) => detail.includes("could not rise") || detail.includes("remained below"),
       ),
-    ).toEqual([]);
+    ).toStrictEqual([]);
   }, 15_000);
 
   it("swims out from under a ledge without sprinting to breathe", async () => {
@@ -37623,7 +37635,9 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(failures.filter((detail) => detail.includes("below the Overworld surface"))).toEqual([]);
+    expect(
+      failures.filter((detail) => detail.includes("below the Overworld surface")),
+    ).toStrictEqual([]);
     expect(driver.currentObservation.player.position.y).toBeGreaterThanOrEqual(0);
   }, 10_000);
 
@@ -37899,7 +37913,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(driver.paths).toHaveLength(2);
     expect(driver.paths[0]?.policy.avoidFluids).toBe(true);
-    expect(driver.paths[1]).toEqual(
+    expect(driver.paths[1]).toStrictEqual(
       objectContaining({
         position: {
           x: 0.5,
@@ -38300,7 +38314,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.slice(0, 2).map(({ position }) => position)).toEqual([
+    expect(driver.paths.slice(0, 2).map(({ position }) => position)).toStrictEqual([
       blockedSurfaceSource.position,
       reachableSurfaceSource.position,
     ]);
@@ -38393,7 +38407,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.map(({ position }) => position)).toEqual(
+    expect(driver.paths.map(({ position }) => position)).toStrictEqual(
       sources.map(({ position }) => position),
     );
     expect(driver.tasks).toContainEqual(
@@ -38494,7 +38508,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.slice(0, 2).map(({ position }) => position)).toEqual(
+    expect(driver.paths.slice(0, 2).map(({ position }) => position)).toStrictEqual(
       sources.map(({ position }) => position),
     );
     expect(driver.actions).toContainEqual({
@@ -38701,7 +38715,7 @@ describe("beat-game run lifecycle", () => {
       type: "dig-block",
       position: obstruction,
     });
-    expect(driver.actions.slice(-2)).toEqual([
+    expect(driver.actions.slice(-2)).toStrictEqual([
       {
         type: "select-item",
         selector: { itemIds: ["minecraft:bucket"] },
@@ -39152,7 +39166,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.find(({ radius }) => radius === 0.75)).toEqual(
+    expect(driver.paths.find(({ radius }) => radius === 0.75)).toStrictEqual(
       objectContaining({
         position: {
           x: poolStand.x + 0.5,
@@ -39346,7 +39360,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.find(({ radius }) => radius === 0.75)).toEqual(
+    expect(driver.paths.find(({ radius }) => radius === 0.75)).toStrictEqual(
       objectContaining({
         position: {
           x: clearStand.x + 0.5,
@@ -39851,11 +39865,11 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.filter(({ policy }) => !policy.allowMining)).toEqual([
+    expect(driver.paths.filter(({ policy }) => !policy.allowMining)).toStrictEqual([
       objectContaining({ position: stand, radius: 0.75 }),
       objectContaining({ position: stand, radius: 1.1 }),
     ]);
-    expect(driver.paths.filter(({ policy }) => policy.allowMining)).toEqual([
+    expect(driver.paths.filter(({ policy }) => policy.allowMining)).toStrictEqual([
       objectContaining({ position: stand }),
     ]);
   });
@@ -39921,9 +39935,7 @@ describe("beat-game run lifecycle", () => {
       driver.currentObservation.player.position.x > 3
         ? { distance: 0 }
         : {
-            distance: Math.sqrt(
-              query.direction.x ** 2 + query.direction.y ** 2 + query.direction.z ** 2,
-            ),
+            distance: Math.hypot(query.direction.x, query.direction.y, query.direction.z),
             block: blockObservation(source, {
               blockId: "minecraft:lava",
               properties: { level: "0" },
@@ -40294,10 +40306,10 @@ describe("beat-game run lifecycle", () => {
       driver.tasks.map((task) =>
         task.type === "craft" ? `${task.type}:${task.recipeId}` : task.type,
       ),
-    ).toEqual(["craft:minecraft:iron_pickaxe"]);
+    ).toStrictEqual(["craft:minecraft:iron_pickaxe"]);
     expect(
       driver.paths.filter(({ position }) => position.y < 64).map(({ position }) => position.y),
-    ).toEqual([63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52]);
+    ).toStrictEqual([63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52]);
     expect(driver.paths.at(-1)?.policy).toMatchObject({
       allowMining: false,
       allowPlacing: false,
@@ -41234,8 +41246,8 @@ describe("beat-game run lifecycle", () => {
       }),
     });
     expect(floorQueries.length).toBeGreaterThan(1);
-    expect(new Set(floorQueries.map(({ y }) => y))).toEqual(new Set([40.5]));
-    expect(floorQueries.slice(0, 2)).toEqual([
+    expect(new Set(floorQueries.map(({ y }) => y))).toStrictEqual(new Set([40.5]));
+    expect(floorQueries.slice(0, 2)).toStrictEqual([
       { x: 2.5, y: 40.5, z: 2.5 },
       { x: 1.5, y: 40.5, z: 2.5 },
     ]);
@@ -41763,7 +41775,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.xzPaths.map(({ x }) => Math.round(x))).toEqual([
+    expect(driver.xzPaths.map(({ x }) => Math.round(x))).toStrictEqual([
       112, 112, 96, 96, 80, 64, 48, 32, 16,
     ]);
     expect(
@@ -41771,7 +41783,7 @@ describe("beat-game run lifecycle", () => {
         searchMode: policy.searchMode,
         maximumQualityBound: policy.maximumQualityBound,
       })),
-    ).toEqual([
+    ).toStrictEqual([
       { searchMode: "NORMAL", maximumQualityBound: 1.5 },
       { searchMode: "URGENT", maximumQualityBound: 3 },
       { searchMode: "NORMAL", maximumQualityBound: 1.5 },
@@ -41797,7 +41809,7 @@ describe("beat-game run lifecycle", () => {
       },
     });
     const saved = await Effect.runPromise(store.load(runId));
-    expect(saved?.planner.requirements.map(({ key }) => key)).not.toEqual(
+    expect(saved?.planner.requirements.map(({ key }) => key)).not.toStrictEqual(
       arrayContaining(["iron", "water-bucket", "lava-bucket", "ignition"]),
     );
   });
@@ -42026,7 +42038,7 @@ describe("beat-game run lifecycle", () => {
         driver.paths
           .filter(({ policy }) => !missesQualityBound || policy.searchMode === "URGENT")
           .map(({ position }) => position.y),
-      ).toEqual([47, 23, -1, -25, -49, -53]);
+      ).toStrictEqual([47, 23, -1, -25, -49, -53]);
     },
   );
 
@@ -44053,7 +44065,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.paths).toHaveLength(0);
-    expect(driver.xzPaths[0]).toEqual(
+    expect(driver.xzPaths[0]).toStrictEqual(
       objectContaining({
         x: 24.5,
         z: 0.5,
@@ -44177,7 +44189,7 @@ describe("beat-game run lifecycle", () => {
       driver.entityQueries.find(
         ({ selector }) => selector.entityTypes?.includes("minecraft:chicken") === true,
       )?.selector.entityTypes,
-    ).toEqual([
+    ).toStrictEqual([
       "minecraft:cow",
       "minecraft:mooshroom",
       "minecraft:pig",
@@ -44751,7 +44763,7 @@ describe("beat-game run lifecycle", () => {
         .filter((task) => task.type === "attack-entity")
         .slice(0, 2)
         .map((task) => task.target.networkId),
-    ).toEqual([salmon.networkId, salmon.networkId]);
+    ).toStrictEqual([salmon.networkId, salmon.networkId]);
     expect(driver.paths).toContainEqual(
       objectContaining({
         position: {
@@ -44897,7 +44909,7 @@ describe("beat-game run lifecycle", () => {
         .filter((task) => task.type === "attack-entity")
         .slice(0, 2)
         .map((task) => task.target.networkId),
-    ).toEqual([salmon.networkId, salmon.networkId]);
+    ).toStrictEqual([salmon.networkId, salmon.networkId]);
     expect(driver.surfaceQueries).not.toHaveLength(0);
     expect(driver.surfaceQueries.every(({ radius }) => radius === 4)).toBe(true);
     expect(airAtAscentRelease).toBeGreaterThan(airAtAscentStart ?? 300);
@@ -45068,7 +45080,7 @@ describe("beat-game run lifecycle", () => {
         .filter((task) => task.type === "attack-entity")
         .slice(0, 2)
         .map((task) => task.target.networkId),
-    ).toEqual([salmon.networkId, salmon.networkId]);
+    ).toStrictEqual([salmon.networkId, salmon.networkId]);
     expect(driver.surfaceQueries).not.toHaveLength(0);
     expect(driver.surfaceQueries.every(({ radius }) => radius === 4)).toBe(true);
     expect(airAtAscentRelease).toBeGreaterThan(airAtAscentStart ?? 300);
@@ -45916,7 +45928,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(driver.xzPaths).toHaveLength(0);
     const attackIndex = driver.tasks.findIndex((task) => task.type === "attack-entity");
-    expect(driver.tasks[attackIndex]).toEqual(
+    expect(driver.tasks[attackIndex]).toStrictEqual(
       objectContaining({
         target: objectContaining({
           connectionEpoch: salmon.connectionEpoch,
@@ -46061,7 +46073,7 @@ describe("beat-game run lifecycle", () => {
     });
     expect(driver.surfaceQueries.length).toBeGreaterThan(0);
     const attackIndex = driver.tasks.findIndex((task) => task.type === "attack-entity");
-    expect(driver.tasks[attackIndex]).toEqual(
+    expect(driver.tasks[attackIndex]).toStrictEqual(
       objectContaining({
         target: objectContaining({
           connectionEpoch: salmon.connectionEpoch,
@@ -46213,7 +46225,7 @@ describe("beat-game run lifecycle", () => {
     expect(driver.xzPaths).toHaveLength(0);
     expect(driver.paths).toHaveLength(0);
     const attackIndex = driver.tasks.findIndex((task) => task.type === "attack-entity");
-    expect(driver.tasks[attackIndex]).toEqual(
+    expect(driver.tasks[attackIndex]).toStrictEqual(
       objectContaining({
         target: objectContaining({
           connectionEpoch: salmon.connectionEpoch,
@@ -46805,7 +46817,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(interruptedPaths).toBeGreaterThanOrEqual(1);
-    expect(driver.xzPaths.slice(0, 2).map(({ x, z }) => ({ x, z }))).toEqual([
+    expect(driver.xzPaths.slice(0, 2).map(({ x, z }) => ({ x, z }))).toStrictEqual([
       { x: 16, z: 0 },
       { x: 0, z: 12 },
     ]);
@@ -46864,7 +46876,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.xzPaths.slice(0, 2).map(({ x, z }) => ({ x, z }))).toEqual([
+    expect(driver.xzPaths.slice(0, 2).map(({ x, z }) => ({ x, z }))).toStrictEqual([
       { x: 24, z: 0 },
       { x: 0, z: 24 },
     ]);
@@ -47227,7 +47239,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.xzPaths.slice(0, 2).map(({ x, z }) => ({ x, z }))).toEqual([
+    expect(driver.xzPaths.slice(0, 2).map(({ x, z }) => ({ x, z }))).toStrictEqual([
       { x: 24, z: 0 },
       { x: 124, z: 0 },
     ]);
@@ -47488,7 +47500,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual({
+    expect(driver.paths[0]).toStrictEqual({
       position: {
         x: 12.5,
         y: 87,
@@ -47570,7 +47582,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual({
+    expect(driver.paths[0]).toStrictEqual({
       position: {
         x: 11.5,
         y: 71,
@@ -47818,7 +47830,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.paths).toHaveLength(0);
-    expect(driver.xzPaths[0]).toEqual(
+    expect(driver.xzPaths[0]).toStrictEqual(
       objectContaining({
         x: 48.5,
         z: 0.5,
@@ -47879,7 +47891,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.tasks.some((task) => task.type === "collect-blocks")).toBe(true);
-    expect(driver.paths[0]).toEqual({
+    expect(driver.paths[0]).toStrictEqual({
       position: {
         x: 247.5,
         y: 90,
@@ -47940,7 +47952,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual({
+    expect(driver.paths[0]).toStrictEqual({
       position: {
         x: 400.5,
         y: 63,
@@ -48003,7 +48015,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.xzPaths).toHaveLength(0);
-    expect(driver.paths[0]).toEqual({
+    expect(driver.paths[0]).toStrictEqual({
       position: {
         x: 58.5,
         y: 73,
@@ -48093,7 +48105,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual({
+    expect(driver.paths[0]).toStrictEqual({
       position: {
         x: 18.5,
         y: 71,
@@ -48315,7 +48327,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.slice(0, 2)).toEqual([
+    expect(driver.paths.slice(0, 2)).toStrictEqual([
       objectContaining({
         position: objectContaining({ x: 0.5, y: 65, z: 0.5 }),
       }),
@@ -48372,7 +48384,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(driver.paths).toHaveLength(0);
     expect(driver.xzPaths).toHaveLength(1);
-    expect(driver.xzPaths[0]).toEqual(
+    expect(driver.xzPaths[0]).toStrictEqual(
       objectContaining({
         x: 131.5,
         z: 39.5,
@@ -48542,7 +48554,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks.filter((task) => task.type === "attack-entity")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "attack-entity")).toStrictEqual([
       objectContaining({
         target: objectContaining({ position: cow.position }),
       }),
@@ -50250,7 +50262,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual(
+    expect(driver.paths[0]).toStrictEqual(
       objectContaining({
         position: {
           x: 2100,
@@ -50351,7 +50363,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.slice(0, 2).map(({ position }) => position)).toEqual([
+    expect(driver.paths.slice(0, 2).map(({ position }) => position)).toStrictEqual([
       {
         x: 2100,
         y: 70,
@@ -50446,7 +50458,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(await Effect.runPromise(savedFrames())).toBe(0);
+    await expect(Effect.runPromise(savedFrames())).resolves.toBe(0);
   }, 10_000);
 
   it("steps into the open portal past swarming silverfish", async () => {
@@ -50612,7 +50624,7 @@ describe("beat-game run lifecycle", () => {
 
     // The first leg heads over the surface toward the room. It does not dig
     // down from 1,850 blocks away.
-    expect(driver.paths.filter(({ position }) => position.y < 30)).toEqual([]);
+    expect(driver.paths.filter(({ position }) => position.y < 30)).toStrictEqual([]);
     const [leg] = driver.xzPaths;
     expect(leg?.radius).toBe(16);
     expect(leg?.policy.avoidFluids).toBe(true);
@@ -51301,7 +51313,7 @@ describe("beat-game run lifecycle", () => {
     // None of the frames it saw held an eye, so it plans to fill all twelve.
     const saved = await Effect.runPromise(store.load("flooded-staircase-run"));
     expect(saved?.memory.emptyPortalFrames).toBe(12);
-    expect(saved?.memory.portalRoomCenter).toEqual({
+    expect(saved?.memory.portalRoomCenter).toStrictEqual({
       x: 12.5,
       y: 4,
       z: 22.5,
@@ -51397,7 +51409,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]?.position).toEqual({
+    expect(driver.paths[0]?.position).toStrictEqual({
       ...currentPosition,
       x: currentPosition.x + 0.5,
       z: currentPosition.z + 0.5,
@@ -51820,11 +51832,11 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(attackOrder).toEqual([1, 3, 2]);
+    expect(attackOrder).toStrictEqual([1, 3, 2]);
     const huntQueries = driver.entityQueries.filter(
       ({ selector }) => selector.entityTypes?.includes("minecraft:cow") === true,
     );
-    expect(huntQueries.slice(0, 3).map(({ origin }) => origin?.x)).toEqual([0, 10, 20]);
+    expect(huntQueries.slice(0, 3).map(({ origin }) => origin?.x)).toStrictEqual([0, 10, 20]);
   });
 
   it("does not let ineligible aquatic mobs crowd land animals out of a hunt", async () => {
@@ -52161,7 +52173,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.xzPaths).toHaveLength(3);
-    expect(driver.xzPaths[0]).toEqual(
+    expect(driver.xzPaths[0]).toStrictEqual(
       objectContaining({
         radius: 2,
         policy: objectContaining({
@@ -52173,7 +52185,7 @@ describe("beat-game run lifecycle", () => {
     );
     expect(driver.xzPaths[0]?.x).toBeCloseTo(33.941);
     expect(driver.xzPaths[0]?.z).toBeCloseTo(33.941);
-    expect(driver.xzPaths[1]).toEqual(
+    expect(driver.xzPaths[1]).toStrictEqual(
       objectContaining({
         radius: 2,
         policy: objectContaining({
@@ -52185,7 +52197,7 @@ describe("beat-game run lifecycle", () => {
     );
     expect(driver.xzPaths[1]?.x).toBeCloseTo(67.882);
     expect(driver.xzPaths[1]?.z).toBeCloseTo(67.882);
-    expect(driver.xzPaths[2]).toEqual(
+    expect(driver.xzPaths[2]).toStrictEqual(
       objectContaining({
         radius: 2,
         policy: objectContaining({
@@ -52200,13 +52212,13 @@ describe("beat-game run lifecycle", () => {
     const huntQueries = driver.entityQueries.filter(
       ({ selector }) => selector.entityTypes?.includes("minecraft:cow") === true,
     );
-    expect(huntQueries.slice(0, 4).map(({ origin }) => origin?.x)).toEqual([
+    expect(huntQueries.slice(0, 4).map(({ origin }) => origin?.x)).toStrictEqual([
       0,
       closeTo(33.941),
       closeTo(67.882),
       closeTo(85.858),
     ]);
-    expect(huntQueries.slice(0, 4).map(({ origin }) => origin?.z)).toEqual([
+    expect(huntQueries.slice(0, 4).map(({ origin }) => origin?.z)).toStrictEqual([
       0,
       closeTo(33.941),
       closeTo(67.882),
@@ -52267,7 +52279,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.xzPaths[0]).toEqual(
+    expect(driver.xzPaths[0]).toStrictEqual(
       objectContaining({
         x: 12,
         z: 0,
@@ -52364,7 +52376,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.xzPaths[0]).toEqual(
+    expect(driver.xzPaths[0]).toStrictEqual(
       objectContaining({
         x: 12,
         z: 0,
@@ -52441,7 +52453,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.xzPaths).toHaveLength(1);
-    expect(driver.xzPaths[0]).toEqual(
+    expect(driver.xzPaths[0]).toStrictEqual(
       objectContaining({
         x: 5.5,
         z: 0.5,
@@ -52548,7 +52560,7 @@ describe("beat-game run lifecycle", () => {
     );
 
     expect(driver.xzPaths).toHaveLength(1);
-    expect(driver.paths[0]).toEqual({
+    expect(driver.paths[0]).toStrictEqual({
       position: {
         x: 12.5,
         y: 65,
@@ -52694,7 +52706,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual(
+    expect(driver.paths[0]).toStrictEqual(
       objectContaining({
         position: {
           x: 0.5,
@@ -52884,7 +52896,7 @@ describe("beat-game run lifecycle", () => {
         }),
       ),
     );
-    expect(driver.currentObservation.player.position).toEqual({
+    expect(driver.currentObservation.player.position).toStrictEqual({
       x: 2.5,
       y: 62,
       z: 0.5,
@@ -53164,7 +53176,7 @@ describe("beat-game run lifecycle", () => {
         radius,
         policy,
       })),
-    ).toEqual([
+    ).toStrictEqual([
       objectContaining({
         position: objectContaining({ x: 3.5, y: 63, z: 0.5 }),
         radius: 1.5,
@@ -53192,7 +53204,7 @@ describe("beat-game run lifecycle", () => {
         radius: 0.35,
       }),
     ]);
-    expect(driver.actions).toEqual(
+    expect(driver.actions).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "dig-block",
@@ -53328,7 +53340,7 @@ describe("beat-game run lifecycle", () => {
 
     const recoverySteps = driver.paths.filter(({ radius }) => radius === 0.35);
     expect(recoverySteps).toHaveLength(36);
-    expect(recoverySteps.map(({ position }) => position.y)).toEqual(
+    expect(recoverySteps.map(({ position }) => position.y)).toStrictEqual(
       Array.from({ length: 36 }, (_, index) => index + 1),
     );
     expect(driver.paths[0]).toMatchObject({
@@ -53522,7 +53534,9 @@ describe("beat-game run lifecycle", () => {
         maxSearchTimeMs: 2000,
       },
     });
-    expect(placedBlocks).toEqual(new Set(["1:-1:0", "1:0:0", "2:0:0", "2:1:0", "3:1:0", "3:2:0"]));
+    expect(placedBlocks).toStrictEqual(
+      new Set(["1:-1:0", "1:0:0", "2:0:0", "2:1:0", "3:1:0", "3:2:0"]),
+    );
   });
 
   it("sneaks to the edge before placing a stair anchor against its own block", async () => {
@@ -53715,7 +53729,9 @@ describe("beat-game run lifecycle", () => {
         maxSearchTimeMs: 2000,
       },
     });
-    expect(placedBlocks).toEqual(new Set(["1:-1:0", "1:0:0", "2:0:0", "2:1:0", "3:1:0", "3:2:0"]));
+    expect(placedBlocks).toStrictEqual(
+      new Set(["1:-1:0", "1:0:0", "2:0:0", "2:1:0", "3:1:0", "3:2:0"]),
+    );
   });
 
   it("turns a recovery stair when the current corridor becomes unsafe", async () => {
@@ -53840,7 +53856,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(
       driver.paths.filter(({ radius }) => radius === 0.35).map(({ position }) => position),
-    ).toEqual([
+    ).toStrictEqual([
       objectContaining({ x: 1.5, y: 1, z: 0.5 }),
       objectContaining({ x: 2.5, y: 2, z: 0.5 }),
       objectContaining({ x: 2.5, y: 3, z: 1.5 }),
@@ -53933,7 +53949,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]).toEqual(
+    expect(driver.paths[0]).toStrictEqual(
       objectContaining({
         position: {
           x: 0.5,
@@ -53971,7 +53987,7 @@ describe("beat-game run lifecycle", () => {
       (task) => task.type === "collect-blocks" && task.blockIds.includes("minecraft:oak_log"),
     );
     expect(logCollectionIndex).toBeGreaterThanOrEqual(0);
-    expect(driver.tasks[logCollectionIndex]).toEqual(
+    expect(driver.tasks[logCollectionIndex]).toStrictEqual(
       objectContaining({
         type: "collect-blocks",
         avoidSubmergedTargets: true,
@@ -54041,7 +54057,7 @@ describe("beat-game run lifecycle", () => {
       (task) => task.type === "collect-blocks" && task.blockIds.includes("minecraft:oak_log"),
     );
     expect(logCollectionIndex).toBeGreaterThanOrEqual(0);
-    expect(driver.tasks[logCollectionIndex]).toEqual(
+    expect(driver.tasks[logCollectionIndex]).toStrictEqual(
       objectContaining({
         type: "collect-blocks",
         avoidSubmergedTargets: true,
@@ -54233,7 +54249,7 @@ describe("beat-game run lifecycle", () => {
       driver.tasks.map((task) =>
         task.type === "craft" ? `${task.type}:${task.recipeId}` : task.type,
       ),
-    ).toEqual([
+    ).toStrictEqual([
       "craft:minecraft:crafting_table",
       "build",
       "craft:minecraft:wooden_sword",
@@ -54458,7 +54474,7 @@ describe("beat-game run lifecycle", () => {
       driver.tasks.map((task) =>
         task.type === "craft" ? `${task.type}:${task.recipeId}` : task.type,
       ),
-    ).toEqual(["collect-blocks", "craft:minecraft:wooden_pickaxe", "collect-blocks"]);
+    ).toStrictEqual(["collect-blocks", "craft:minecraft:wooden_pickaxe", "collect-blocks"]);
     // The cobblestone it collects is the stone for its next pickaxes, so it
     // keeps it and frees slots with junk.
     expect(
@@ -54467,7 +54483,7 @@ describe("beat-game run lifecycle", () => {
           action.type === "toss-items" &&
           action.selector.itemIds?.includes("minecraft:cobblestone") === true,
       ),
-    ).toEqual([]);
+    ).toStrictEqual([]);
     expect(
       driver.actions.filter(
         (action) =>
@@ -54492,7 +54508,7 @@ describe("beat-game run lifecycle", () => {
         (action) => action.type === "look" && Math.abs(Math.abs(action.yaw) - 180) < 0.001,
       ),
     ).toHaveLength(1);
-    expect(discardTimeline.slice(0, 8)).toEqual([
+    expect(discardTimeline.slice(0, 8)).toStrictEqual([
       "path:discard-site",
       "dig:-6:65:-1",
       "dig:-6:64:-1",
@@ -55034,7 +55050,9 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths.find(({ radius, policy }) => radius === 2 && policy.allowMining)).toEqual({
+    expect(
+      driver.paths.find(({ radius, policy }) => radius === 2 && policy.allowMining),
+    ).toStrictEqual({
       position: objectContaining({ y: miningPosition.y }),
       radius: 2,
       policy: objectContaining({
@@ -55047,7 +55065,7 @@ describe("beat-game run lifecycle", () => {
       driver.tasks.map((task) =>
         task.type === "craft" ? `${task.type}:${task.recipeId}` : task.type,
       ),
-    ).toEqual(["collect-blocks", "craft:minecraft:stone_pickaxe"]);
+    ).toStrictEqual(["collect-blocks", "craft:minecraft:stone_pickaxe"]);
   });
 
   it("keeps collecting cobblestone until the requested buffer is full", async () => {
@@ -55209,13 +55227,13 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(ironCollectionStart).toEqual({ avoidSubmergedTargets: true, avoidFluids: true });
+    expect(ironCollectionStart).toStrictEqual({ avoidSubmergedTargets: true, avoidFluids: true });
 
     expect(
       driver.tasks.map((task) =>
         task.type === "craft" ? `${task.type}:${task.recipeId}` : task.type,
       ),
-    ).toEqual(["craft:minecraft:stone_pickaxe", "collect-blocks"]);
+    ).toStrictEqual(["craft:minecraft:stone_pickaxe", "collect-blocks"]);
   });
 
   it("replaces a remembered workstation that cannot be reached", async () => {
@@ -55360,7 +55378,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.paths[0]?.position).toEqual({
+    expect(driver.paths[0]?.position).toStrictEqual({
       x: 8.5,
       y: 54,
       z: 0.5,
@@ -55385,7 +55403,7 @@ describe("beat-game run lifecycle", () => {
       driver.tasks.map((task) =>
         task.type === "craft" ? `${task.type}:${task.recipeId}` : task.type,
       ),
-    ).toEqual(["craft:minecraft:crafting_table", "build", "craft:minecraft:wooden_sword"]);
+    ).toStrictEqual(["craft:minecraft:crafting_table", "build", "craft:minecraft:wooden_sword"]);
     expect(driver.tasks.at(-1)).toMatchObject({
       station: localTable.position,
     });
@@ -55551,7 +55569,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.surfaceQueries).toEqual([]);
+    expect(driver.surfaceQueries).toStrictEqual([]);
   });
 
   it("reaches actual dry ground before resuming iron smelting", async () => {
@@ -56736,7 +56754,7 @@ describe("beat-game run lifecycle", () => {
         ({ selector }) => selector.entityTypes?.includes("minecraft:cow") === true,
       ),
     ).toBe(false);
-    expect(driver.tasks.filter((task) => task.type === "smelt")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "smelt")).toStrictEqual([
       objectContaining({
         input: { itemIds: ["minecraft:porkchop"] },
         count: 1,
@@ -56921,7 +56939,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks.slice(0, 2)).toEqual([
+    expect(driver.tasks.slice(0, 2)).toStrictEqual([
       {
         type: "transfer-container",
         direction: "withdraw",
@@ -57653,7 +57671,7 @@ describe("beat-game run lifecycle", () => {
         .filter((task) => task.type === "attack-entity")
         .slice(0, 2)
         .map((task) => task.target.networkId),
-    ).toEqual([rabbit.networkId, cow.networkId]);
+    ).toStrictEqual([rabbit.networkId, cow.networkId]);
   });
 
   it("eats raw food for emergency recovery when no furnace is available", async () => {
@@ -57683,7 +57701,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks.filter((task) => task.type === "auto-eat")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "auto-eat")).toStrictEqual([
       objectContaining({
         foodItemIds: ["minecraft:mutton"],
         foodLevel: 18,
@@ -57914,7 +57932,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks.filter((task) => task.type === "auto-eat")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "auto-eat")).toStrictEqual([
       objectContaining({
         foodItemIds: ["minecraft:rotten_flesh"],
         foodLevel: 14,
@@ -58244,7 +58262,7 @@ describe("beat-game run lifecycle", () => {
           yield* Effect.sleep(200);
           expect(interruptedTrips).toBe(0);
           expect(driver.xzPaths).toHaveLength(1);
-          expect(new Set(startedActions)).toEqual(new Set(["return-through-portal"]));
+          expect(new Set(startedActions)).toStrictEqual(new Set(["return-through-portal"]));
           yield* run.stop;
         }).pipe(
           Effect.timeoutOrElse({
@@ -58416,7 +58434,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks.filter((task) => task.type === "smelt")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "smelt")).toStrictEqual([
       objectContaining({
         input: {
           itemIds: arrayContaining(["minecraft:oak_log"]),
@@ -58583,7 +58601,7 @@ describe("beat-game run lifecycle", () => {
     const resourceTasks = driver.tasks.filter(
       (task) => task.type === "collect-blocks" || task.type === "smelt",
     );
-    expect(resourceTasks).toEqual([
+    expect(resourceTasks).toStrictEqual([
       objectContaining({
         type: "collect-blocks",
         blockIds: arrayContaining(["minecraft:oak_log"]),
@@ -58681,7 +58699,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks.filter((task) => task.type === "smelt")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "smelt")).toStrictEqual([
       objectContaining({
         input: {
           itemIds: arrayContaining(["minecraft:oak_log"]),
@@ -58758,7 +58776,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks.filter((task) => task.type === "smelt")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "smelt")).toStrictEqual([
       objectContaining({
         input: { itemIds: ["minecraft:porkchop"] },
         count: 8,
@@ -58825,7 +58843,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(driver.tasks.filter((task) => task.type === "smelt")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "smelt")).toStrictEqual([
       objectContaining({
         input: { itemIds: ["minecraft:cod"] },
         count: 1,
@@ -58947,7 +58965,7 @@ describe("beat-game run lifecycle", () => {
     expect(driver.taskPolicies[coalTaskIndex]).toMatchObject({
       avoidFluids: true,
     });
-    expect(driver.tasks.filter((task) => task.type === "smelt")).toEqual([
+    expect(driver.tasks.filter((task) => task.type === "smelt")).toStrictEqual([
       objectContaining({
         input: { itemIds: ["minecraft:cod"] },
         count: 1,
@@ -59389,7 +59407,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(fight.started).toBe(true);
     expect(diagnostics).toContain("Leaving dragon breath");
-    expect(escapes[0]).toEqual({ avoidFluids: false });
+    expect(escapes[0]).toStrictEqual({ avoidFluids: false });
   });
 
   it("walks out of dragon breath instead of answering a nearby enderman", async () => {
@@ -59892,7 +59910,7 @@ describe("beat-game run lifecycle", () => {
 
     // It walks to the source two blocks from where it poured, instead of
     // looking straight down into the flowing water at its feet.
-    expect(driver.paths.map((path) => path.position)).toEqual([
+    expect(driver.paths.map((path) => path.position)).toStrictEqual([
       { ...source, x: 14.5, y: 64.5, z: -1.5 },
     ]);
   }, 15_000);
@@ -60152,7 +60170,7 @@ describe("beat-game run lifecycle", () => {
 
     expect(fight.started).toBe(true);
     expect(diagnostics).toContain("Poured water against an attacking enderman");
-    expect(driver.actions).toEqual(
+    expect(driver.actions).toStrictEqual(
       arrayContaining([
         objectContaining({
           type: "select-item",
@@ -60260,7 +60278,7 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    expect(results.map(({ botId }) => botId).toSorted()).toEqual(["bot-a", "bot-b"]);
+    expect(results.map(({ botId }) => botId).toSorted()).toStrictEqual(["bot-a", "bot-b"]);
     expect(
       results.every(
         ({ finalCheckpoint }) => finalCheckpoint.planner.status === BeatGameRunStatus.COMPLETED,

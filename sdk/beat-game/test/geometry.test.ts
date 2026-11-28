@@ -53,7 +53,7 @@ describe("beat-game geometry", () => {
       dimension: "minecraft:overworld",
     });
 
-    expect(candidates[0]).toEqual({
+    expect(candidates[0]).toStrictEqual({
       frame: createNetherPortalFrame(origin),
       matchingBlocks: 3,
     });
@@ -146,6 +146,6 @@ describe("beat-game geometry", () => {
         { x: 0, y: 64, z: 0, dimension: "minecraft:overworld" },
         { x: -10, y: 74, z: 0 },
       ),
-    ).toEqual({ yaw: 90, pitch: -45 });
+    ).toStrictEqual({ yaw: 90, pitch: -45 });
   });
 });

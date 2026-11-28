@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 
 import {
   ContainerSnapshotSchema,
@@ -88,7 +88,7 @@ describe("SoulFireContainer", () => {
         const container = yield* inventory.open({ x: 1, y: 64, z: 2 });
         yield* container.deposit({ itemIds: ["minecraft:cobblestone"] }, 32);
         yield* container.withdraw({ itemIds: ["minecraft:bread"] }, 4);
-        expect(transfers.map((t) => [t.menuId, t.expectedRevision])).toEqual([
+        expect(transfers.map((t) => [t.menuId, t.expectedRevision])).toStrictEqual([
           [7n, 0n],
           [7n, 0n],
         ]);
@@ -196,7 +196,7 @@ function response(containerId: number, revision: bigint, menuId = 0n) {
   });
 }
 
-it("normalizes item IDs and tags and rejects malformed selectors before sending", async () => {
+test("normalizes item IDs and tags and rejects malformed selectors before sending", async () => {
   const requests: CountItemsRequest[] = [];
   const transport = createRouterTransport(({ service }) => {
     service(InventoryService, {
@@ -223,6 +223,6 @@ it("normalizes item IDs and tags and rejects malformed selectors before sending"
     }),
   );
   expect(requests).toHaveLength(2);
-  expect(requests[0]?.selector?.itemIds).toEqual(["minecraft:oak_log"]);
-  expect(requests[1]?.selector?.tags).toEqual(["minecraft:logs"]);
+  expect(requests[0]?.selector?.itemIds).toStrictEqual(["minecraft:oak_log"]);
+  expect(requests[1]?.selector?.tags).toStrictEqual(["minecraft:logs"]);
 });

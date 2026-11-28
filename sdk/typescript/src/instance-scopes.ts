@@ -10,7 +10,7 @@ interface InstanceState {
 export interface InstanceScope {
   readonly deleted: boolean;
   readonly awaitPendingDeletion: Effect.Effect<void>;
-  release(): void;
+  release: () => void;
 }
 
 // Share confirmed deletions across handles without retaining inactive instances.
@@ -31,7 +31,7 @@ export class InstanceScopes {
       this.#states.delete(id);
   }
 
-  acquire(id: string): InstanceScope {
+  public acquire(id: string): InstanceScope {
     const state = this.#state(id);
     state.references++;
     let active = true;
@@ -51,7 +51,7 @@ export class InstanceScopes {
     };
   }
 
-  beginDeletion(id: string): (deleted: boolean) => void {
+  public beginDeletion(id: string): (deleted: boolean) => void {
     const state = this.#state(id);
     state.deletions++;
     let pending = true;

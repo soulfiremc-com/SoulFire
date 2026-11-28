@@ -35,7 +35,7 @@ describe("plugin events", () => {
               afterSequence: 40n,
             }),
           );
-          const events = Array.from(collected);
+          const events = [...collected];
           expect(request).toMatchObject({
             pluginIds: ["example"],
             typeUrls: [tickTypeUrl],
@@ -64,7 +64,7 @@ describe("plugin events", () => {
             transport,
           );
           const collected1 = yield* Stream.runCollect(plugin.events());
-          const events = Array.from(collected1);
+          const events = [...collected1];
           expect(events[1]?.message).toMatchObject({
             typeName: "soulfire.plugin.example.v1.Tick",
             json: { sequence: 42 },

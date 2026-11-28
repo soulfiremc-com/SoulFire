@@ -32,7 +32,7 @@ describe("pruneArtifactRuns", () => {
       maximumRuns: 2,
     });
 
-    expect(removed).toEqual([oldDirectory]);
+    expect(removed).toStrictEqual([oldDirectory]);
     await expect(stat(currentDirectory)).resolves.toBeDefined();
     await expect(stat(recentDirectory)).resolves.toBeDefined();
     await expect(stat(oldDirectory)).rejects.toMatchObject({ code: "ENOENT" });

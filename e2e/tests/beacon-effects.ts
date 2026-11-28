@@ -119,7 +119,7 @@ export default {
                 .filter((button) => button.selected)
                 .map((button) => button.buttonId)
                 .toSorted((a, b) => a - b)
-                .join() === "-2,0",
+                .join(",") === "-2,0",
               "The reopened beacon lost its primary and secondary selection",
             ),
           ),
