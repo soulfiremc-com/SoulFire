@@ -1854,9 +1854,14 @@ function runNightShelterAction(
     // stray shot it from 11 health to 5, and died before the next step
     // looked for hostiles. A hit ends the attempt, and the next one deals
     // with the attacker first.
+    //
+    // Air runs out the same way. A live bot's shelter route stalled under
+    // water for half a minute, and it drowned with no check of its air.
     const shelterStartedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-    const reachedMorning = yield* Effect.raceFirst(
-      shelterUntilMorning(state, observation),
+    const outcome = yield* Effect.raceAllFirst([
+      shelterUntilMorning(state, observation).pipe(
+        Effect.map((morning) => (morning ? ("morning" as const) : ("ended" as const))),
+      ),
       waitForShelterAttackSince(state, shelterStartedAt).pipe(
         Effect.tap((damage) =>
           emit(state, {
@@ -1865,9 +1870,24 @@ function runNightShelterAction(
             data: { damageType: damage.damageType, health: damage.health },
           }),
         ),
-        Effect.as(false),
+        Effect.as("ended" as const),
       ),
-    );
+      // Swims to dry ground run under the usual margin, so only critical air
+      // breaks the shelter off.
+      waitForUnsafeAir(state, AIR_ESCAPE_CRITICAL_AIR_TICKS).pipe(
+        Effect.map((reason) => (reason === "unsafe-air" ? reason : ("ended" as const))),
+      ),
+    ]);
+    if (outcome === "unsafe-air") {
+      const drowning = yield* state.driver.observe;
+      yield* emit(state, {
+        type: "diagnostic",
+        message: "Air ran low during the night shelter",
+        data: { position: drowning.player.position, air: drowning.player.air },
+      });
+      yield* emergencyAirAscent(state, drowning.player.position);
+    }
+    const reachedMorning = outcome === "morning";
     if (!reachedMorning) {
       const failedAtMs = yield* Clock.currentTimeMillis;
       yield* Ref.set(state.nightShelterFailedAtMs, failedAtMs);

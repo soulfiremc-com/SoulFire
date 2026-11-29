@@ -14309,6 +14309,53 @@ describe("beat-game run lifecycle", () => {
     );
   }, 10_000);
 
+  it("breaks off a night shelter when its air runs low", async () => {
+    const driver = new FakeBeatGameDriver();
+    driver.currentEnvironment = { gameTime: 14_000n };
+    const counts = { "minecraft:cooked_beef": 8, "minecraft:wooden_sword": 1 };
+    driver.currentObservation = observation({ counts, food: 20 });
+    // As in the live run: the route to the shelter stalled under water and
+    // never ended.
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+      }).pipe(Effect.andThen(Effect.never));
+    driver.pathResolver = () => Effect.never;
+    driver.xzPathResolver = () => Effect.never;
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            strategy: { observationPollMs: 1 },
+          });
+          const diagnostics: string[] = [];
+          yield* run.events.pipe(
+            Stream.runForEach((event) =>
+              event.type === "action-started" || event.type === "diagnostic"
+                ? Effect.sync(() => {
+                    diagnostics.push(event.type === "diagnostic" ? event.message : event.action);
+                  })
+                : Effect.void,
+            ),
+            Effect.forkScoped,
+          );
+          yield* sleepWhile(() => !diagnostics.includes("survive:night-shelter")).pipe(
+            Effect.timeout("3 seconds"),
+            Effect.ignore,
+          );
+          driver.currentObservation = observation({ counts, food: 20, air: 40 });
+          yield* sleepWhile(
+            () => !diagnostics.includes("Air ran low during the night shelter"),
+          ).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* run.stop;
+          expect(diagnostics).toContain("survive:night-shelter");
+          expect(diagnostics).toContain("Air ran low during the night shelter");
+        }),
+      ),
+    );
+  }, 15_000);
+
   it("eats available food before building a night shelter", async () => {
     const driver = new FakeBeatGameDriver();
     driver.currentEnvironment = { gameTime: 14_000n };
