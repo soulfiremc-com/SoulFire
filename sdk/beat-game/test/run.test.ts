@@ -6637,6 +6637,148 @@ describe("beat-game run lifecycle", () => {
     expect(counts["minecraft:stone_pickaxe"]).toBeGreaterThan(0);
   }, 10_000);
 
+  it("takes cover when a flee from a blaze ends still in its sight", async () => {
+    const driver = new FakeBeatGameDriver();
+    // As in the live run: the blaze it turned on was out of reach, so the
+    // bot fled it, and the flee ended at once because the blaze was already
+    // past the flee's trigger radius.
+    let actionStarted = false;
+    let health = 18;
+    const current = () =>
+      observation({
+        position: { x: 0.5, y: 64, z: 0.5 },
+        health,
+        food: 20,
+        counts: { "minecraft:stone_sword": 1, "minecraft:cobblestone": 64 },
+      });
+    driver.currentObservation = current();
+    driver.observationResolver = () =>
+      Effect.sync(() => {
+        if (actionStarted && health === 18) {
+          health = 15;
+        }
+        driver.currentObservation = current();
+        return driver.currentObservation;
+      });
+    const blaze = {
+      connectionEpoch: "epoch-1",
+      networkId: 31,
+      entityType: "minecraft:blaze",
+      position: { x: 14.5, y: 66, z: 0.5, dimension: "minecraft:overworld" },
+      velocity: { x: 0, y: 0, z: 0 },
+      alive: true,
+      health: 20,
+      observedAt: "2026-01-01T00:00:00.000Z",
+    };
+    driver.entityQueryResolver = ({ origin, radius, selector }) =>
+      origin !== undefined &&
+      (selector.entityTypes === undefined || selector.entityTypes.includes(blaze.entityType)) &&
+      (selector.networkId === undefined || selector.networkId === blaze.networkId) &&
+      distanceSquared(origin, blaze.position) <= radius ** 2
+        ? [blaze]
+        : [];
+    driver.events = Stream.make({
+      type: "bot-damaged",
+      observedAt: "2026-01-01T00:00:00.000Z",
+      amount: 3.5,
+      health: 15,
+      damageType: "minecraft:fireball",
+    } as const).pipe(Stream.concat(Stream.never));
+    const placed = new Set<string>();
+    driver.blockQueryResolver = ({ center, selector }) => {
+      if (selector.blockIds !== undefined) {
+        return [];
+      }
+      const position = {
+        x: Math.floor(center.x),
+        y: Math.floor(center.y),
+        z: Math.floor(center.z),
+        dimension: center.dimension,
+      };
+      if (position.y === 63) {
+        return [blockObservation(position, { blockId: "minecraft:bedrock", diggable: false })];
+      }
+      if (placed.has(blockKey(position))) {
+        return [blockObservation(position, { blockId: "minecraft:cobblestone" })];
+      }
+      return [
+        blockObservation(position, {
+          blockId: "minecraft:air",
+          diggable: false,
+          replaceable: true,
+          solid: false,
+        }),
+      ];
+    };
+    const faceOffsets = {
+      up: { x: 0, y: 1, z: 0 },
+      down: { x: 0, y: -1, z: 0 },
+      north: { x: 0, y: 0, z: -1 },
+      south: { x: 0, y: 0, z: 1 },
+      west: { x: -1, y: 0, z: 0 },
+      east: { x: 1, y: 0, z: 0 },
+    } as const;
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+      }).pipe(
+        Effect.andThen(
+          task.type === "attack-entity"
+            ? Effect.fail(
+                new BeatGameDriverError({
+                  operation: "task.attack-entity",
+                  code: "unreachable",
+                  retryable: true,
+                  message: "Unable to reach the target entity after 3 path attempts",
+                }),
+              )
+            : Effect.void,
+        ),
+      );
+    let fleesBeforeCover: number | undefined;
+    driver.actionObserver = (action) => {
+      if (action.type === "place-block") {
+        fleesBeforeCover ??= driver.tasks.filter(({ type }) => type === "flee").length;
+        const offset = faceOffsets[action.face];
+        placed.add(
+          blockKey({
+            x: action.against.x + offset.x,
+            y: action.against.y + offset.y,
+            z: action.against.z + offset.z,
+          }),
+        );
+      }
+    };
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            strategy: {
+              observationPollMs: 1,
+              riskProfile: BeatGameRiskProfile.FAST,
+              minimumHealth: 12,
+            },
+            hooks: {
+              satisfyRequirement: () =>
+                Effect.sync(() => {
+                  actionStarted = true;
+                }).pipe(Effect.andThen(Effect.never)),
+            },
+          });
+          yield* sleepWhile(() => placed.size === 0).pipe(
+            Effect.timeout("5 seconds"),
+            Effect.ignore,
+          );
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    // The first flee that ends in the blaze's sight goes into cover.
+    expect(fleesBeforeCover).toBe(1);
+  }, 15_000);
+
   it("takes cover from a blaze in sight before it eats to heal for the hunt", async () => {
     const driver = new FakeBeatGameDriver();
     const store = new InMemoryBeatGameCheckpointStore();

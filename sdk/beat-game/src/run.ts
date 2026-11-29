@@ -6635,6 +6635,17 @@ function escapeFromTarget(
     }
     if (outcome.type === "escaped") {
       yield* Ref.set(state.failedEscapes, { count: 0, atMs: 0 });
+      // A flee ends once the bot is far enough away, and a blaze fires from
+      // farther than that. A live bot's flee ended at once ten times in a
+      // row while it stood in sight of a blaze, which burned it to death.
+      // A blaze still in sight after the escape means cover.
+      if (target.entityType === "minecraft:blaze") {
+        const escaped = yield* state.driver.observe;
+        const blaze = yield* findBlazeInSight(state, escaped);
+        if (blaze !== undefined && (yield* takeCoverFromRangedFire(state, escaped, blaze))) {
+          return;
+        }
+      }
     }
     if (outcome.type === "escape-route-failed") {
       if (yield* fightAfterRepeatedFailedEscapes(state, target)) {
