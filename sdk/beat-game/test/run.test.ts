@@ -5714,6 +5714,78 @@ describe("beat-game run lifecycle", () => {
     expect(Math.abs((routes[0]?.z ?? 99) - origin.z)).toBeLessThan(2);
   }, 10_000);
 
+  it("keeps its food search spiral after chasing an animal off it", async () => {
+    const driver = new FakeBeatGameDriver();
+    const store = new InMemoryBeatGameCheckpointStore();
+    const runId = "food-spiral-detour-run";
+    const teamId = "food-spiral-detour-team";
+    const origin = { x: 0.5, y: 64, z: 0.5, dimension: "minecraft:overworld" };
+    const initial = checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, { runId, teamId });
+    await Effect.runPromise(
+      store.save(
+        {
+          ...initial,
+          memory: {
+            ...initial.memory,
+            explorationFrontiers: {
+              "minecraft:overworld:find-food-animals": {
+                progressVersion: 2,
+                origin,
+                nextIndex: 5,
+                targetAttempts: 0,
+                totalAdvances: 5,
+                originAdvances: 5,
+                lastPosition: origin,
+              },
+            },
+          },
+        },
+        undefined,
+      ),
+    );
+    // As in the live run: a chase took the bot 40 blocks off its search.
+    driver.currentObservation = observation({
+      position: { ...origin, x: 40.5 },
+      counts: {
+        "minecraft:golden_boots": 1,
+        "minecraft:oak_log": 8,
+        "minecraft:cobblestone": 64,
+        "minecraft:stone_sword": 1,
+        "minecraft:iron_pickaxe": 1,
+        "minecraft:shield": 1,
+      },
+    });
+    let routes = 0;
+    driver.pathResolver = () =>
+      Effect.sync(() => {
+        routes += 1;
+      }).pipe(Effect.andThen(Effect.never));
+    driver.xzPathResolver = () =>
+      Effect.sync(() => {
+        routes += 1;
+      }).pipe(Effect.andThen(Effect.never));
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            runId,
+            team: { teamId },
+            checkpointStore: store,
+            strategy: { observationPollMs: 1 },
+          });
+          yield* sleepWhile(() => routes === 0).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    const saved = await Effect.runPromise(store.load(runId));
+    expect(
+      saved?.memory.explorationFrontiers?.["minecraft:overworld:find-food-animals"],
+    ).toMatchObject({ origin: { x: 0.5, z: 0.5 }, nextIndex: 5 });
+  }, 10_000);
+
   it("keeps its fortress search spiral after a detour", async () => {
     const driver = new FakeBeatGameDriver();
     const store = new InMemoryBeatGameCheckpointStore();

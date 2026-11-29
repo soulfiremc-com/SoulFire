@@ -13039,6 +13039,7 @@ function satisfyFoodRequirement(
 /// spiral grew by one short leg per hunt and only salmon under ice turned up.
 /// After this many legs around one origin, the search moves to new ground.
 const FOOD_SEARCH_RELOCATION_ADVANCES = 60;
+const FOOD_SEARCH_PURPOSE = "find-food-animals";
 const FOOD_SEARCH_RELOCATION_DISTANCE = 384;
 
 /// Where a long fruitless food search goes next: well away from its origin,
@@ -13073,7 +13074,7 @@ function huntForFoodRequirement(
         observation,
         maximumTargets,
         foodSearchRelocationTarget(
-          frontiers[`${observation.player.position.dimension}:find-food-animals`],
+          frontiers[`${observation.player.position.dimension}:${FOOD_SEARCH_PURPOSE}`],
         ),
       ),
     ),
@@ -13097,7 +13098,7 @@ function huntForFoodAround(
       alive: true,
     },
     maximumTargets,
-    "find-food-animals",
+    FOOD_SEARCH_PURPOSE,
     {
       preferredEntityTypes: HIGH_YIELD_FOOD_ANIMAL_TYPES,
       preferredRadius: HIGH_YIELD_FOOD_PREFERENCE_RADIUS,
@@ -18217,8 +18218,14 @@ function advanceExplorationFrontier(
       // A wide search keeps its spiral through detours. A live fortress
       // search restarted its spiral around the bot after every fight and
       // pickaxe trip, and circled one area for an hour.
+      //
+      // A food search is cut short by every animal and fish it chases. A
+      // live bot's food spiral restarted around it 381 times on a frozen
+      // ocean and never grew past one patch of sea.
       const reanchorDistance =
-        maximumHop > DISCOVERY_MAXIMUM_HOP ? 2 * hop : EXPLORATION_REANCHOR_DISTANCE;
+        maximumHop > DISCOVERY_MAXIMUM_HOP || purpose === FOOD_SEARCH_PURPOSE
+          ? 2 * hop
+          : EXPLORATION_REANCHOR_DISTANCE;
       const wasExternallyDisplaced =
         current?.lastPosition !== undefined &&
         horizontalDistanceSquared(current.lastPosition, position) > reanchorDistance ** 2;
