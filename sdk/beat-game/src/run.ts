@@ -8820,10 +8820,9 @@ function recoverFromFluid(
   // frozen ocean and jumped into the ice on every attempt until it
   // drowned, with open water a few blocks away. Under any ceiling, on any
   // attempt, it first swims sideways to a column that opens to the air.
-  const [, aboveHead] = overheadEscapeBlocks(observation.player.position);
-  const pocketUnderCeiling = queryExactBlock(state.driver, aboveHead).pipe(
-    Effect.flatMap((block) =>
-      block !== undefined && block.solid && !block.replaceable
+  const pocketUnderCeiling = hasSubmergedCeiling(state, observation.player.position).pipe(
+    Effect.flatMap((ceiling) =>
+      ceiling
         ? escapeNearbyOpenAirColumn(state, observation).pipe(
             Effect.filterOrElse(
               (escaped) => escaped || attemptsRemaining !== AIR_ESCAPE_MAXIMUM_RECOVERY_ATTEMPTS,
@@ -8923,6 +8922,46 @@ function recoverFromFluid(
     ),
   );
   return pocketUnderCeiling.pipe(Effect.flatMap((breathing) => (breathing ? Effect.void : ascend)));
+}
+
+/// Whether rock or ice closes the water over the bot's head, in any column
+/// its body overlaps. A live bot drowned under a stone overhang two blocks
+/// above its head, with water between, after jumping straight up into it
+/// three times. Its body also reached under a lower ledge beside it.
+function hasSubmergedCeiling(
+  state: RunState,
+  position: BeatGamePosition,
+): Effect.Effect<boolean, BeatGameDriverError> {
+  return Effect.gen(function* () {
+    const [, aboveHead] = overheadEscapeBlocks(position);
+    const columns = new Map<string, { x: number; z: number }>();
+    // A body edge exactly on a block boundary only touches the next column.
+    const reach = PLAYER_HALF_WIDTH - 0.001;
+    for (const dx of [-reach, reach]) {
+      for (const dz of [-reach, reach]) {
+        const x = Math.floor(position.x + dx);
+        const z = Math.floor(position.z + dz);
+        columns.set(`${x}:${z}`, { x, z });
+      }
+    }
+    for (const column of columns.values()) {
+      for (let rise = 0; rise < AIR_ESCAPE_OPEN_COLUMN_MAXIMUM_RISE; rise += 1) {
+        const block = yield* queryExactBlock(state.driver, {
+          ...aboveHead,
+          x: column.x,
+          y: aboveHead.y + rise,
+          z: column.z,
+        });
+        if (block === undefined || isAirBlock(block.blockId)) {
+          break;
+        }
+        if (block.solid && !block.replaceable) {
+          return true;
+        }
+      }
+    }
+    return false;
+  });
 }
 
 function escapeNearbyBreathingPocket(
