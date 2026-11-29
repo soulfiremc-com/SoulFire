@@ -18765,6 +18765,9 @@ function wearCarriedArmor(
 /// Tools, armor and the like do not stack, so each one crafted takes its own
 /// slot. A live run crafted three stone pickaxes with one slot free, and the
 /// craft failed with no room for the result and ended the run.
+// Room for the planks and the sticks a tool recipe crafts on the way.
+const CRAFT_INTERMEDIATE_SLOTS = 2;
+
 function craftResultSlots(resultItemId: string, count: number): number {
   return UNSTACKABLE_CRAFT_RESULT_PATTERN.test(resultItemId) ? count : 1;
 }
@@ -18887,34 +18890,38 @@ function craftWithTableUncached(
       station: workstation.position,
       path: state.strategy.path,
     }).pipe(
-      Effect.catchIf(
-        (error) => error.code?.toLowerCase() === "resource_exhausted",
-        () =>
-          Effect.gen(function* () {
-            const latest = yield* state.driver.observe;
-            const made = (latest.inventory.counts[resultItemId] ?? 0) - countBefore;
-            const remaining = count - Math.max(0, made);
-            if (remaining <= 0) {
-              return;
-            }
-            yield* ensureInventorySpace(
-              state,
-              latest,
-              craftResultSlots(resultItemId, remaining) + 1,
-            );
-            const afterCleanup = yield* state.driver.observe;
-            const station = yield* ensureWorkstation(
-              state,
-              afterCleanup,
-              "minecraft:crafting_table",
-            );
-            yield* craftItem(state.driver, {
-              resultItemId,
-              count: remaining,
-              station: station.position,
-              path: state.strategy.path,
-            });
-          }),
+      // The planks and sticks a recipe needs first each take a slot too. A
+      // live bot with one slot free made planks, had no room for the sticks,
+      // and reported the pickaxe short of sticks it held the wood for.
+      Effect.catchIf(isResourceExhausted, (error) =>
+        Effect.gen(function* () {
+          const latest = yield* state.driver.observe;
+          const roomShort =
+            error.code?.toLowerCase() === "resource_exhausted" ||
+            (latest.inventory.emptyPlayerSlots ?? Number.POSITIVE_INFINITY) <
+              CRAFT_INTERMEDIATE_SLOTS;
+          if (!roomShort) {
+            return yield* error;
+          }
+          const made = (latest.inventory.counts[resultItemId] ?? 0) - countBefore;
+          const remaining = count - Math.max(0, made);
+          if (remaining <= 0) {
+            return undefined;
+          }
+          yield* ensureInventorySpace(
+            state,
+            latest,
+            craftResultSlots(resultItemId, remaining) + CRAFT_INTERMEDIATE_SLOTS,
+          );
+          const afterCleanup = yield* state.driver.observe;
+          const station = yield* ensureWorkstation(state, afterCleanup, "minecraft:crafting_table");
+          return yield* craftItem(state.driver, {
+            resultItemId,
+            count: remaining,
+            station: station.position,
+            path: state.strategy.path,
+          });
+        }),
       ),
     );
   });

@@ -66,6 +66,25 @@ final class CraftTaskProviderTest {
   }
 
   @Test
+  void findsNoRoomForAResultInAFullInventory() {
+    var full = List.of(stack(Items.COBBLESTONE, 64), stack(Items.STICK, 62));
+    assertFalse(CraftTaskProvider.hasRoomFor(full, stack(Items.STICK, 4)));
+  }
+
+  @Test
+  void spreadsAResultOverPartialStacksAndEmptySlots() {
+    var sticks = stack(Items.STICK, 4);
+    assertTrue(CraftTaskProvider.hasRoomFor(
+      List.of(stack(Items.STICK, 62), stack(Items.STICK, 62)),
+      sticks
+    ));
+    assertTrue(CraftTaskProvider.hasRoomFor(
+      List.of(stack(Items.COBBLESTONE, 64), ItemStack.EMPTY),
+      sticks
+    ));
+  }
+
+  @Test
   void reconcilesStoredOutputExactlyOnceAcrossExecutions() {
     var output = Items.OAK_PLANKS.getDescriptionId();
     var input = Items.OAK_LOG.getDescriptionId();
@@ -352,6 +371,11 @@ final class CraftTaskProviderTest {
       category,
       Optional.empty()
     );
+  }
+
+  private static ItemStack stack(Item item, int count) {
+    var components = DataComponentMap.builder().set(DataComponents.MAX_STACK_SIZE, 64).build();
+    return new ItemStack(Holder.direct(item, components), count);
   }
 
   private static ItemStack itemStack(Item item) {

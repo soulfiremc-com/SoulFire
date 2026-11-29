@@ -45,6 +45,7 @@ import net.minecraft.world.inventory.AbstractCraftingMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.display.RecipeDisplayEntry;
@@ -778,6 +779,20 @@ public final class CraftTaskProvider implements BotTaskProvider<CraftTask> {
     private void takeResult() {
       var player = requirePlayer();
       var menu = requireCraftingMenu(player.containerMenu);
+      // A result lifted with nowhere to store it stays on the cursor, and
+      // every craft after it fails until the cursor clears. A live bot with a
+      // full inventory lifted sticks this way and could not craft a pickaxe.
+      var result = menu.getSlot(0).getItem();
+      var storage = SFInventoryHelpers.playerInventorySlots(menu)
+        .mapToObj(menu::getSlot)
+        .filter(slot -> slot.mayPlace(result))
+        .map(Slot::getItem)
+        .toList();
+      if (!result.isEmpty() && !hasRoomFor(storage, result)) {
+        throw Status.RESOURCE_EXHAUSTED
+          .withDescription("Inventory has no room for the crafted result")
+          .asRuntimeException();
+      }
       var ingredients = new HashMap<String, Integer>();
       for (var slot : craftingMenu(menu).getInputGridSlots()) {
         if (!slot.getItem().isEmpty()) {
@@ -1055,6 +1070,23 @@ public final class CraftTaskProvider implements BotTaskProvider<CraftTask> {
     public String description() {
       return "Craft recipe";
     }
+  }
+
+  /// Whether the given inventory stacks can take all of a crafted result,
+  /// spread over empty slots and partial stacks of the same item.
+  static boolean hasRoomFor(List<ItemStack> storage, ItemStack result) {
+    var room = 0;
+    for (var existing : storage) {
+      if (existing.isEmpty()) {
+        room += result.getMaxStackSize();
+      } else if (ItemStack.isSameItemSameComponents(existing, result)) {
+        room += Math.max(0, existing.getMaxStackSize() - existing.getCount());
+      }
+      if (room >= result.getCount()) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /// The durable task keeps only values, not a connection's recipe or control.

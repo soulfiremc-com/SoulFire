@@ -6359,6 +6359,166 @@ describe("beat-game run lifecycle", () => {
     ).toStrictEqual([3, 1]);
   });
 
+  it("makes room and crafts again when a full inventory leaves a tool short of sticks", async () => {
+    const driver = new FakeBeatGameDriver();
+    const nether = "minecraft:the_nether";
+    const runId = "full-sticks-pickaxe-run";
+    const teamId = "full-sticks-pickaxe-team";
+    const store = new InMemoryBeatGameCheckpointStore();
+    const slots = { empty: 1 };
+    const counts: Record<string, number> = {
+      "minecraft:golden_boots": 1,
+      "minecraft:cooked_beef": 16,
+      "minecraft:cobblestone": 64,
+      "minecraft:oak_log": 8,
+      "minecraft:crafting_table": 1,
+      "minecraft:stone_sword": 1,
+      "minecraft:shield": 1,
+      "minecraft:ender_pearl": 14,
+      "minecraft:leaf_litter": 64,
+      "minecraft:sand": 32,
+      "minecraft:gravel": 32,
+    };
+    const observe = (position = driver.currentObservation.player.position) =>
+      observation({
+        dimension: nether,
+        position,
+        pathBuildingBlockCount: 64,
+        counts: { ...counts },
+        emptyPlayerSlots: slots.empty,
+        rotation: driver.currentObservation.player.rotation,
+      });
+    driver.currentObservation = observation({
+      dimension: nether,
+      position: { x: 0.5, y: 64, z: 0.5, dimension: nether },
+      pathBuildingBlockCount: 64,
+      counts: { ...counts },
+      emptyPlayerSlots: slots.empty,
+    });
+    driver.recipeResolver = (resultItemId) =>
+      resultItemId === "minecraft:stone_pickaxe"
+        ? [
+            {
+              recipeId: "stone-pickaxe",
+              recipeType: "minecraft:crafting_shaped",
+              resultItemId,
+              resultCount: 1,
+              ingredients: [],
+            },
+          ]
+        : [];
+    driver.craftabilityResolver = () => ({
+      canCraft: true,
+      maximumCraftCount: 3,
+      requiredStation: "minecraft:crafting_table",
+      missing: [],
+    });
+    const table = blockObservation(
+      { x: 1, y: 64, z: 0, dimension: nether },
+      { blockId: "minecraft:crafting_table", solid: true },
+    );
+    driver.blockQueryResolver = ({ center, selector }) =>
+      selector.blockIds?.includes("minecraft:crafting_table") === true
+        ? [table]
+        : selector.diggable === true
+          ? [
+              blockObservation({
+                x: Math.floor(center.x),
+                y: Math.floor(center.y),
+                z: Math.floor(center.z),
+                dimension: center.dimension,
+              }),
+            ]
+          : [];
+    driver.pathResolver = (position) =>
+      Effect.sync(() => {
+        driver.currentObservation = observe(position);
+      });
+    driver.actionResolver = (action) =>
+      Effect.sync(() => {
+        if (action.type === "look") {
+          driver.currentObservation = {
+            ...driver.currentObservation,
+            player: {
+              ...driver.currentObservation.player,
+              rotation: { yaw: action.yaw, pitch: action.pitch },
+            },
+          };
+        }
+        if (action.type === "toss-items") {
+          const [itemId] = action.selector.itemIds ?? [];
+          if (itemId !== undefined && (counts[itemId] ?? 0) > 0) {
+            counts[itemId] = 0;
+            slots.empty += 1;
+          }
+          driver.currentObservation = observe();
+        }
+        return {};
+      });
+    // As in the live run: the planks fill the last free slot, the sticks
+    // find no room, and the pickaxe reports them missing.
+    const crafts: number[] = [];
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+        if (task.type === "craft") {
+          crafts.push(slots.empty);
+          if (crafts.length === 1) {
+            slots.empty = 0;
+            Object.assign(counts, {
+              "minecraft:leaf_litter": 64,
+              "minecraft:sand": 32,
+              "minecraft:gravel": 32,
+            });
+          } else {
+            counts["minecraft:stone_pickaxe"] =
+              (counts["minecraft:stone_pickaxe"] ?? 0) + task.count;
+          }
+          driver.currentObservation = observe();
+        }
+      }).pipe(
+        Effect.andThen(
+          Effect.suspend(() =>
+            task.type === "craft" && crafts.length === 1
+              ? Effect.fail(
+                  new BeatGameDriverError({
+                    operation: "behavior",
+                    code: "resource-exhausted",
+                    retryable: true,
+                    message: "Missing 2 of minecraft:stick while producing minecraft:stone_pickaxe",
+                  }),
+                )
+              : Effect.void,
+          ),
+        ),
+      );
+    await Effect.runPromise(
+      store.save(checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, { runId, teamId }), undefined),
+    );
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            runId,
+            team: { teamId },
+            checkpointStore: store,
+            strategy: { observationPollMs: 1 },
+          });
+          yield* Effect.gen(function* () {
+            while ((counts["minecraft:stone_pickaxe"] ?? 0) === 0) {
+              yield* Effect.sleep(1);
+            }
+          }).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    expect(crafts.length).toBeGreaterThan(1);
+    expect(counts["minecraft:stone_pickaxe"]).toBeGreaterThan(0);
+  }, 10_000);
+
   it("replans a Nether search as soon as its last pickaxe breaks", async () => {
     const driver = new FakeBeatGameDriver();
     const store = new InMemoryBeatGameCheckpointStore();
