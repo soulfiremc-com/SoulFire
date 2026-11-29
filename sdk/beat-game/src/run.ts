@@ -19833,6 +19833,13 @@ export function selectInventoryDiscard(
           // digs through on its way out. Nothing it makes needs either.
           TRIAL_CHAMBER_BLOCK_PATTERN.test(itemId) ||
           itemId.endsWith("_stairs") ||
+          // A live bot in a fortress held sandstone, slabs of two woods and
+          // stones, a wall block and sugar cane, and failed its blaze hunt
+          // thirty times for want of three empty slots.
+          itemId.endsWith("_slab") ||
+          itemId.endsWith("_wall") ||
+          itemId === "minecraft:sandstone" ||
+          itemId === "minecraft:sugar_cane" ||
           itemId.endsWith("_trapdoor") ||
           itemId.endsWith("_fence") ||
           itemId.endsWith("_pressure_plate")) &&

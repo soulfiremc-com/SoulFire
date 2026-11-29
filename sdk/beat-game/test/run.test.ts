@@ -402,6 +402,7 @@ describe("inventory discards", () => {
       "minecraft:glow_ink_sac",
       "minecraft:polished_tuff",
       "minecraft:snowball",
+      "minecraft:sugar_cane",
       "minecraft:tuff_bricks",
       "minecraft:waxed_chiseled_copper",
       "minecraft:waxed_copper_block",
@@ -589,6 +590,36 @@ describe("inventory discards", () => {
         "minecraft:cooked_beef",
       ]),
     );
+  });
+
+  it("frees slots held by building debris picked up on the way", () => {
+    // Part of the inventory a live bot held in a fortress when its blaze
+    // hunt could not free three slots.
+    const counts: Record<string, number> = {
+      "minecraft:netherrack": 64,
+      "minecraft:cobblestone": 57,
+      "minecraft:sandstone": 14,
+      "minecraft:spruce_slab": 11,
+      "minecraft:diorite_slab": 6,
+      "minecraft:diorite_wall": 1,
+      "minecraft:sugar_cane": 2,
+      "minecraft:stone_sword": 1,
+      "minecraft:shield": 1,
+    };
+    const discarded: string[] = [];
+    for (let discard = selectInventoryDiscard(counts); discard !== undefined;) {
+      discarded.push(discard.itemId);
+      counts[discard.itemId] = 0;
+      discard = selectInventoryDiscard(counts);
+    }
+
+    expect(discarded.toSorted()).toStrictEqual([
+      "minecraft:diorite_slab",
+      "minecraft:diorite_wall",
+      "minecraft:sandstone",
+      "minecraft:spruce_slab",
+      "minecraft:sugar_cane",
+    ]);
   });
 
   it("frees slots held by Overworld pickups that nothing uses", () => {
