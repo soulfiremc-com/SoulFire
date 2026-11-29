@@ -151,17 +151,35 @@ jobs:
         run: |
           # The release step creates the real tag. A local tag lets communique find the release range now.
           git update-ref "refs/tags/$RELEASE_TAG" HEAD
-          # Generate again when the notes break the length limits. The last attempt trims them instead.
+          # Generate again when the notes break the length limits or the model
+          # stops early, which happens on releases with hundreds of commits. The
+          # last attempt asks for concise notes, and the result is trimmed if needed.
+          highlights_ready=false
           for attempt in 1 2 3; do
-            communique generate "$RELEASE_TAG" --tag-pattern '[0-9]*' --output "$RUNNER_TEMP/communique.md"
+            concise=()
             if [ "$attempt" = 3 ]; then
-              python3 .github/scripts/release_notes.py highlights --trim "$RUNNER_TEMP/communique.md" > "$RUNNER_TEMP/release-highlights.md"
-            elif python3 .github/scripts/release_notes.py highlights "$RUNNER_TEMP/communique.md" > "$RUNNER_TEMP/release-highlights.md"; then
-              break
-            else
-              echo "::notice::Release notes attempt $attempt is over the length limits. Generating again."
+              concise=(--concise)
             fi
+            if ! communique generate "$RELEASE_TAG" --tag-pattern '[0-9]*' "${concise[@]}" --output "$RUNNER_TEMP/communique-$attempt.md"; then
+              echo "::warning::Release notes attempt $attempt failed. Generating again."
+              continue
+            fi
+            cp "$RUNNER_TEMP/communique-$attempt.md" "$RUNNER_TEMP/communique.md"
+            if python3 .github/scripts/release_notes.py highlights "$RUNNER_TEMP/communique.md" > "$RUNNER_TEMP/release-highlights.md"; then
+              highlights_ready=true
+              break
+            fi
+            echo "::notice::Release notes attempt $attempt is over the length limits. Generating again."
           done
+          if [ "$highlights_ready" != true ]; then
+            if [ -f "$RUNNER_TEMP/communique.md" ]; then
+              python3 .github/scripts/release_notes.py highlights --trim "$RUNNER_TEMP/communique.md" > "$RUNNER_TEMP/release-highlights.md"
+            else
+              # Without generated notes, the release still ships with the commit list below.
+              echo "::warning::Could not generate release notes. Publishing the commit list only."
+              echo "See all commits in this release below." > "$RUNNER_TEMP/release-highlights.md"
+            fi
+          fi
           printf '\n\n<details>\n<summary>All commits</summary>\n\n%s\n\n</details>\n' "$COMMIT_CHANGELOG" | cat "$RUNNER_TEMP/release-highlights.md" - > "$RUNNER_TEMP/release-notes.md"
           python3 .github/scripts/release_notes.py discord "$RUNNER_TEMP/release-highlights.md" > "$RUNNER_TEMP/discord.md"
           delimiter="EOF_$(openssl rand -hex 16)"
