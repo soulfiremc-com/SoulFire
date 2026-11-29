@@ -6984,6 +6984,51 @@ function takeCoverInPlace(
   );
 }
 
+/// A live bot fleeing blazes stood on the rim of a one-block hole down to
+/// the lava, with its middle over the hole. Its cover tried to dig down
+/// there, found nothing to dig, and gave up five times until a fireball
+/// knocked it in. The hole under the bot is filled first, against a solid
+/// neighbor, and the cover then walls the bot in rather than digging down.
+/// Returns whether it filled a hole.
+function fillOpenFloorUnderfoot(
+  state: RunState,
+  observation: BeatGameObservation,
+): Effect.Effect<boolean, BeatGameDriverError> {
+  return Effect.gen(function* () {
+    const position = observation.player.position;
+    const below = {
+      x: Math.floor(position.x),
+      y: Math.floor(position.y) - 1,
+      z: Math.floor(position.z),
+      dimension: position.dimension,
+    };
+    const floor = yield* queryExactBlock(state.driver, below);
+    if (floor === undefined || !floor.replaceable) {
+      return false;
+    }
+    for (const side of ENCLOSURE_SIDES) {
+      const support = { ...below, x: below.x + side.x, z: below.z + side.z };
+      const supportBlock = yield* queryExactBlock(state.driver, support);
+      if (!isStableDryShaftSupport(supportBlock)) {
+        continue;
+      }
+      yield* state.driver
+        .withControl(
+          placeDryShaftRecoveryBlock(
+            state.driver,
+            support,
+            horizontalPlacementFace(support, below),
+            below,
+          ),
+        )
+        .pipe(Effect.ignore);
+      const filled = yield* queryExactBlock(state.driver, below);
+      return isStableDryShaftSupport(filled);
+    }
+    return false;
+  });
+}
+
 function buildCoverInPlace(
   state: RunState,
   options: CoverInPlaceOptions,
@@ -6991,7 +7036,10 @@ function buildCoverInPlace(
   return state.driver.act({ type: "reset-movement" }).pipe(
     Effect.andThen(state.driver.observe),
     Effect.flatMap((current) =>
-      (options.allowShaft === false
+      fillOpenFloorUnderfoot(state, current).pipe(Effect.map((filled) => ({ current, filled }))),
+    ),
+    Effect.flatMap(({ current, filled }) =>
+      (options.allowShaft === false || filled
         ? Effect.undefined
         : digAndSealNightShelter(state, current)
       ).pipe(
