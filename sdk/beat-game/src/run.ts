@@ -1013,6 +1013,7 @@ const SHIELD_BLOCKING_HOSTILE_ENTITY_TYPES = new Set([
   "minecraft:pillager",
   "minecraft:skeleton",
   "minecraft:stray",
+  "minecraft:wither_skeleton",
   "minecraft:zoglin",
   "minecraft:zombified_piglin",
 ]);
@@ -1189,6 +1190,10 @@ const MAXIMUM_KNOCKBACK_ESCAPES = 2;
 const UNOUTRUNNABLE_MELEE_ENTITY_TYPES: ReadonlySet<string> = new Set([
   "minecraft:spider",
   "minecraft:cave_spider",
+  // A wither skeleton keeps pace in fortress corridors. A live bot fled two
+  // of them three times and was hit from 20 health to death in three
+  // seconds without striking back.
+  "minecraft:wither_skeleton",
 ]);
 const THREAT_ESCAPE_SAFE_DISTANCE = 24;
 const SINGLE_THREAT_MAXIMUM_ESCAPES = 4;
