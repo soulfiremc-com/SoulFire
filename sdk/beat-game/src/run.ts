@@ -13035,10 +13035,56 @@ function satisfyFoodRequirement(
   return cookRawFoodBatch(state, observation, batch);
 }
 
+/// A live bot searched a frozen ocean for food from one spot for hours. Its
+/// spiral grew by one short leg per hunt and only salmon under ice turned up.
+/// After this many legs around one origin, the search moves to new ground.
+const FOOD_SEARCH_RELOCATION_ADVANCES = 60;
+const FOOD_SEARCH_RELOCATION_DISTANCE = 384;
+
+/// Where a long fruitless food search goes next: well away from its origin,
+/// in the direction away from the world origin, where the bot started.
+function foodSearchRelocationTarget(
+  frontier: BeatGameExplorationFrontier | undefined,
+): BeatGamePosition | undefined {
+  if (
+    frontier?.origin.dimension !== "minecraft:overworld" ||
+    (frontier.originAdvances ?? frontier.totalAdvances ?? 0) < FOOD_SEARCH_RELOCATION_ADVANCES
+  ) {
+    return undefined;
+  }
+  const angle = Math.atan2(frontier.origin.z, frontier.origin.x);
+  return {
+    x: Math.round(frontier.origin.x + Math.cos(angle) * FOOD_SEARCH_RELOCATION_DISTANCE) + 0.5,
+    y: frontier.origin.y,
+    z: Math.round(frontier.origin.z + Math.sin(angle) * FOOD_SEARCH_RELOCATION_DISTANCE) + 0.5,
+    dimension: frontier.origin.dimension,
+  };
+}
+
 function huntForFoodRequirement(
   state: RunState,
   observation: BeatGameObservation,
   maximumTargets: number,
+): Effect.Effect<void, BeatGameError | BeatGameDriverError> {
+  return Ref.get(state.explorationFrontiers).pipe(
+    Effect.flatMap((frontiers) =>
+      huntForFoodAround(
+        state,
+        observation,
+        maximumTargets,
+        foodSearchRelocationTarget(
+          frontiers[`${observation.player.position.dimension}:find-food-animals`],
+        ),
+      ),
+    ),
+  );
+}
+
+function huntForFoodAround(
+  state: RunState,
+  observation: BeatGameObservation,
+  maximumTargets: number,
+  explorationTarget: BeatGamePosition | undefined,
 ): Effect.Effect<void, BeatGameError | BeatGameDriverError> {
   return huntOrExplore(
     state,
@@ -13063,6 +13109,7 @@ function huntForFoodRequirement(
       requireHealthRecoveryForSafeAquaticTargets: true,
       safeAquaticFallbackAfterExplorationLegs: SAFE_AQUATIC_FALLBACK_EXPLORATION_LEGS,
       maximumLandVerticalRise: FOOD_LAND_HUNT_MAXIMUM_VERTICAL_RISE,
+      ...(explorationTarget === undefined ? {} : { explorationTarget }),
       allowFluidFallback: observation.player.health >= state.strategy.minimumHealth,
       path: {
         ...state.strategy.path,

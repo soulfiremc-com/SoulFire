@@ -5638,6 +5638,82 @@ describe("beat-game run lifecycle", () => {
     expect(frontier?.target).toMatchObject({ x: 0.5, z: 192.5 });
   });
 
+  it("moves its food search to new ground after a long fruitless spiral", async () => {
+    const driver = new FakeBeatGameDriver();
+    const store = new InMemoryBeatGameCheckpointStore();
+    const runId = "food-search-relocation-run";
+    const teamId = "food-search-relocation-team";
+    const origin = { x: 100.5, y: 64, z: 0.5, dimension: "minecraft:overworld" };
+    const initial = checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, { runId, teamId });
+    // As in the live run: the food search had spiraled around one spot on a
+    // frozen ocean for hours and found only salmon under ice.
+    await Effect.runPromise(
+      store.save(
+        {
+          ...initial,
+          memory: {
+            ...initial.memory,
+            explorationFrontiers: {
+              "minecraft:overworld:find-food-animals": {
+                progressVersion: 2,
+                origin,
+                nextIndex: 61,
+                targetAttempts: 0,
+                totalAdvances: 60,
+                originAdvances: 60,
+                lastPosition: origin,
+              },
+            },
+          },
+        },
+        undefined,
+      ),
+    );
+    driver.currentObservation = observation({
+      position: origin,
+      counts: {
+        "minecraft:golden_boots": 1,
+        "minecraft:oak_log": 8,
+        "minecraft:cobblestone": 64,
+        "minecraft:stone_sword": 1,
+        "minecraft:iron_pickaxe": 1,
+        "minecraft:shield": 1,
+      },
+    });
+    const routes: { x: number; z: number }[] = [];
+    driver.pathResolver = (position) =>
+      Effect.sync(() => {
+        routes.push({ x: position.x, z: position.z });
+      }).pipe(Effect.andThen(Effect.never));
+    driver.xzPathResolver = (x, z) =>
+      Effect.sync(() => {
+        routes.push({ x, z });
+      }).pipe(Effect.andThen(Effect.never));
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            runId,
+            team: { teamId },
+            checkpointStore: store,
+            strategy: { observationPollMs: 1 },
+          });
+          yield* sleepWhile(() => routes.length === 0).pipe(
+            Effect.timeout("4 seconds"),
+            Effect.ignore,
+          );
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    // It heads straight away from the world origin, along +x here, instead of
+    // taking the next spiral leg around the same spot.
+    expect(routes[0]?.x).toBeGreaterThan(origin.x + 8);
+    expect(Math.abs((routes[0]?.z ?? 99) - origin.z)).toBeLessThan(2);
+  }, 10_000);
+
   it("keeps its fortress search spiral after a detour", async () => {
     const driver = new FakeBeatGameDriver();
     const store = new InMemoryBeatGameCheckpointStore();
