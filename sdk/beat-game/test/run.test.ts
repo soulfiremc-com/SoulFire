@@ -6637,6 +6637,160 @@ describe("beat-game run lifecycle", () => {
     expect(counts["minecraft:stone_pickaxe"]).toBeGreaterThan(0);
   }, 10_000);
 
+  it("does not dig its cover shaft beside lava", async () => {
+    const driver = new FakeBeatGameDriver();
+    // As in the live run: the bot took cover on a fortress floor at the level
+    // of the lava sea, with lava beside the block under it.
+    let actionStarted = false;
+    let health = 18;
+    const current = () =>
+      observation({
+        position: { x: 0.5, y: 64, z: 0.5 },
+        health,
+        food: 20,
+        counts: { "minecraft:stone_sword": 1, "minecraft:cobblestone": 64 },
+      });
+    driver.currentObservation = current();
+    driver.observationResolver = () =>
+      Effect.sync(() => {
+        if (actionStarted && health === 18) {
+          health = 15;
+        }
+        driver.currentObservation = current();
+        return driver.currentObservation;
+      });
+    const blaze = {
+      connectionEpoch: "epoch-1",
+      networkId: 31,
+      entityType: "minecraft:blaze",
+      position: { x: 14.5, y: 66, z: 0.5, dimension: "minecraft:overworld" },
+      velocity: { x: 0, y: 0, z: 0 },
+      alive: true,
+      health: 20,
+      observedAt: "2026-01-01T00:00:00.000Z",
+    };
+    driver.entityQueryResolver = ({ origin, radius, selector }) =>
+      origin !== undefined &&
+      (selector.entityTypes === undefined || selector.entityTypes.includes(blaze.entityType)) &&
+      (selector.networkId === undefined || selector.networkId === blaze.networkId) &&
+      distanceSquared(origin, blaze.position) <= radius ** 2
+        ? [blaze]
+        : [];
+    driver.events = Stream.make({
+      type: "bot-damaged",
+      observedAt: "2026-01-01T00:00:00.000Z",
+      amount: 3.5,
+      health: 15,
+      damageType: "minecraft:fireball",
+    } as const).pipe(Stream.concat(Stream.never));
+    const placed = new Set<string>();
+    driver.blockQueryResolver = ({ center, selector }) => {
+      if (selector.blockIds !== undefined) {
+        return [];
+      }
+      const position = {
+        x: Math.floor(center.x),
+        y: Math.floor(center.y),
+        z: Math.floor(center.z),
+        dimension: center.dimension,
+      };
+      if (position.x === 0 && position.y === 63 && position.z === -1) {
+        return [
+          blockObservation(position, {
+            blockId: "minecraft:lava",
+            diggable: false,
+            replaceable: true,
+            solid: false,
+          }),
+        ];
+      }
+      if (position.y <= 63) {
+        return [blockObservation(position, { blockId: "minecraft:netherrack" })];
+      }
+      if (placed.has(blockKey(position))) {
+        return [blockObservation(position, { blockId: "minecraft:cobblestone" })];
+      }
+      return [
+        blockObservation(position, {
+          blockId: "minecraft:air",
+          diggable: false,
+          replaceable: true,
+          solid: false,
+        }),
+      ];
+    };
+    const faceOffsets = {
+      up: { x: 0, y: 1, z: 0 },
+      down: { x: 0, y: -1, z: 0 },
+      north: { x: 0, y: 0, z: -1 },
+      south: { x: 0, y: 0, z: 1 },
+      west: { x: -1, y: 0, z: 0 },
+      east: { x: 1, y: 0, z: 0 },
+    } as const;
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+      }).pipe(
+        Effect.andThen(
+          task.type === "attack-entity"
+            ? Effect.fail(
+                new BeatGameDriverError({
+                  operation: "task.attack-entity",
+                  code: "unreachable",
+                  retryable: true,
+                  message: "Unable to reach the target entity after 3 path attempts",
+                }),
+              )
+            : Effect.void,
+        ),
+      );
+    const dug: string[] = [];
+    driver.actionObserver = (action) => {
+      if (action.type === "dig-block") {
+        dug.push(blockKey(action.position));
+      }
+      if (action.type === "place-block") {
+        const offset = faceOffsets[action.face];
+        placed.add(
+          blockKey({
+            x: action.against.x + offset.x,
+            y: action.against.y + offset.y,
+            z: action.against.z + offset.z,
+          }),
+        );
+      }
+    };
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            strategy: {
+              observationPollMs: 1,
+              riskProfile: BeatGameRiskProfile.FAST,
+              minimumHealth: 12,
+            },
+            hooks: {
+              satisfyRequirement: () =>
+                Effect.sync(() => {
+                  actionStarted = true;
+                }).pipe(Effect.andThen(Effect.never)),
+            },
+          });
+          yield* sleepWhile(() => placed.size === 0 && !dug.includes("0:63:0")).pipe(
+            Effect.timeout("5 seconds"),
+            Effect.ignore,
+          );
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    // It walls itself in instead.
+    expect(dug).not.toContain("0:63:0");
+    expect(placed.size).toBeGreaterThan(0);
+  }, 15_000);
+
   it("fills the hole under it before taking cover on its rim", async () => {
     const driver = new FakeBeatGameDriver();
     // As in the live run: the bot stood on the rim of a one-block hole down

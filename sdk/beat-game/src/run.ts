@@ -3183,6 +3183,19 @@ function digAndSealNightShelter(
             if (!isSolid(support)) {
               return undefined;
             }
+            // A live bot dug in on a fortress floor at the level of the lava
+            // sea. Lava beside its shaft flowed in, and it burned to death.
+            // A shaft stops before any block with lava beside it.
+            for (const side of ENCLOSURE_SIDES) {
+              const beside = yield* queryExactBlock(state.driver, {
+                ...floor,
+                x: floor.x + side.x,
+                z: floor.z + side.z,
+              });
+              if (beside?.blockId === "minecraft:lava") {
+                return undefined;
+              }
+            }
             yield* state.driver.act({ type: "dig-block", position: floor });
             const expectedY = startingY - depth;
             let descended = false;
