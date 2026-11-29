@@ -57524,6 +57524,105 @@ describe("beat-game run lifecycle", () => {
     );
   });
 
+  it("makes room before it cooks with a full inventory", async () => {
+    const driver = new FakeBeatGameDriver();
+    const slots = { empty: 0 };
+    const counts: Record<string, number> = {
+      "minecraft:white_bed": 1,
+      "minecraft:cooked_mutton": 4,
+      "minecraft:mutton": 6,
+      "minecraft:coal": 1,
+      "minecraft:furnace": 1,
+      "minecraft:oak_log": 8,
+      "minecraft:cobblestone": 20,
+      "minecraft:stone_sword": 1,
+      "minecraft:leaf_litter": 64,
+      "minecraft:sand": 32,
+      "minecraft:gravel": 32,
+    };
+    const observe = (position = driver.currentObservation.player.position) =>
+      observation({
+        food: defaultBeatGameStrategy.eatBelowFood + 1,
+        position,
+        counts: { ...counts },
+        emptyPlayerSlots: slots.empty,
+        rotation: driver.currentObservation.player.rotation,
+      });
+    driver.currentObservation = observation({
+      food: defaultBeatGameStrategy.eatBelowFood + 1,
+      counts: { ...counts },
+      emptyPlayerSlots: slots.empty,
+    });
+    const furnace = blockObservation(
+      { x: 1, y: 64, z: 0, dimension: "minecraft:overworld" },
+      { blockId: "minecraft:furnace" },
+    );
+    driver.blockQueryResolver = ({ center, selector }) =>
+      selector.blockIds?.includes("minecraft:furnace") === true
+        ? [furnace]
+        : selector.diggable === true
+          ? [
+              blockObservation({
+                x: Math.floor(center.x),
+                y: Math.floor(center.y),
+                z: Math.floor(center.z),
+                dimension: center.dimension,
+              }),
+            ]
+          : [];
+    driver.pathResolver = (position) =>
+      Effect.sync(() => {
+        driver.currentObservation = observe(position);
+      });
+    const timeline: string[] = [];
+    driver.actionResolver = (action) =>
+      Effect.sync(() => {
+        if (action.type === "look") {
+          driver.currentObservation = {
+            ...driver.currentObservation,
+            player: {
+              ...driver.currentObservation.player,
+              rotation: { yaw: action.yaw, pitch: action.pitch },
+            },
+          };
+        }
+        if (action.type === "toss-items") {
+          timeline.push("toss");
+          const [itemId] = action.selector.itemIds ?? [];
+          if (itemId !== undefined && (counts[itemId] ?? 0) > 0) {
+            counts[itemId] = 0;
+            slots.empty += 1;
+          }
+          driver.currentObservation = observe();
+        }
+        return {};
+      });
+    // As in the live run: the furnace has nowhere to put the cooked meat.
+    driver.taskObserver = (task) => {
+      if (task.type === "smelt") {
+        timeline.push(`smelt with ${slots.empty} empty`);
+      }
+    };
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            strategy: { observationPollMs: 1 },
+          });
+          yield* sleepWhile(() => !timeline.some((step) => step.startsWith("smelt"))).pipe(
+            Effect.timeout("5 seconds"),
+            Effect.ignore,
+          );
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    const smelt = timeline.find((step) => step.startsWith("smelt"));
+    expect(smelt).toBeDefined();
+    expect(smelt).not.toBe("smelt with 0 empty");
+  }, 15_000);
+
   it("cooks a full existing raw-food batch without exploring for a buffer", async () => {
     const driver = new FakeBeatGameDriver();
     driver.currentObservation = observation({

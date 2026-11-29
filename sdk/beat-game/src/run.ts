@@ -13454,6 +13454,12 @@ function cookRawFoodBatch(
       Ref.make(workstation).pipe(
         Effect.flatMap((activeWorkstation) =>
           drainFurnaceContents(state, workstation.position).pipe(
+            // A live bot cooked mutton with every slot full, the furnace had
+            // nowhere to put the cooked meat, and the failed smelt ended the
+            // run. Room comes first, as it does for a craft.
+            Effect.flatMap((drained) =>
+              ensureInventorySpace(state, drained, 1).pipe(Effect.andThen(state.driver.observe)),
+            ),
             Effect.flatMap((current) => {
               const currentRawFoodCount = current.inventory.counts[batch.rawItemId] ?? 0;
               const currentBatchCount = Math.min(currentRawFoodCount, batch.count);
