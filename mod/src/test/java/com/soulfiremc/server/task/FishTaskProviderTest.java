@@ -163,7 +163,9 @@ class FishTaskProviderTest {
   }
 
   private static final class Fixture {
-    final LocalPlayer player = mock(LocalPlayer.class);
+    // Tests tick these mocks tens of thousands of times. Mocks that are never
+    // verified skip recording calls, so the history does not fill the heap.
+    final LocalPlayer player = mock(LocalPlayer.class, withSettings().stubOnly());
     final Inventory inventory = mock(Inventory.class);
     final MultiPlayerGameMode gameMode = mock(MultiPlayerGameMode.class);
     final BotTaskExecution execution;
@@ -174,18 +176,19 @@ class FishTaskProviderTest {
     }
 
     Fixture(FishTask input) {
-      var minecraft = mock(Minecraft.class);
+      var minecraft = mock(Minecraft.class, withSettings().stubOnly());
       minecraft.player = player;
       minecraft.gameMode = gameMode;
-      var hook = mock(FishingHook.class, withSettings().extraInterfaces(FishingHookAccessor.class));
+      var hook = mock(FishingHook.class, withSettings().stubOnly()
+        .extraInterfaces(FishingHookAccessor.class));
       when(hook.isInWater()).thenReturn(true);
       player.fishing = hook;
       when(player.getInventory()).thenReturn(inventory);
-      var rod = mock(ItemStack.class);
+      var rod = mock(ItemStack.class, withSettings().stubOnly());
       when(rod.getItem()).thenReturn(Items.FISHING_ROD);
       when(player.getMainHandItem()).thenReturn(rod);
       when(gameMode.useItem(player, InteractionHand.MAIN_HAND)).thenReturn(InteractionResult.SUCCESS);
-      var bot = mock(BotConnection.class);
+      var bot = mock(BotConnection.class, withSettings().stubOnly());
       when(bot.minecraft()).thenReturn(minecraft);
       var context = new BotTaskContext(null, bot, null, UUID.randomUUID(),
         UUID.randomUUID(), UUID.randomUUID(), Optional.empty(), value -> progress = value);
