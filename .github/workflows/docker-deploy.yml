@@ -65,7 +65,7 @@ jobs:
             ghcr.io/soulfiremc-com/soulfire:${{ steps.get-version.outputs.version }}
           annotations: |
             index:org.opencontainers.image.source=https://github.com/soulfiremc-com/SoulFire
-            index:org.opencontainers.image.description=Advanced Minecraft Bot Tool. Deploy bots for testing, automation, and server development.
+            index:org.opencontainers.image.description=Minecraft bots that run the real game client. Automate gameplay, stress test servers, and build bots from an app, CLI, SDK, or API.
             index:org.opencontainers.image.licenses=AGPL-3.0-only
             index:org.opencontainers.image.title=SoulFire
             index:org.opencontainers.image.vendor=AlexProgrammerDE
@@ -77,5 +77,5 @@ jobs:
         with:
           destination_container_repo: alexprogrammerde/soulfire
           provider: dockerhub
-          short_description: "Advanced Minecraft Bot Tool. Deploy bots for testing, automation, and server development."
+          short_description: "Minecraft bots that run the real game client."
           readme_file: "README.md"

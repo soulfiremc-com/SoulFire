@@ -1,10 +1,14 @@
 # SoulFire TypeScript SDK
 
+`@soulfiremc/sdk` is the TypeScript SDK for SoulFire, a Minecraft bot platform
+whose bots run the real game client. Use it to automate bots, run tests against
+your own servers, and build integrations.
+
 Projects hold bots, configuration, scripts, files, access, and metadata.
 The SDK and protocol keep their existing `instance` names for compatibility.
 A project ID is the same ID used by `instanceId` and `instance_id`.
 
-`@soulfiremc/sdk` is the Effect SDK for SoulFire. It provides typed
+The SDK is built on Effect. It provides typed
 operations, streams, scopes, task handles, capability negotiation, and plugin
 RPC discovery over gRPC-Web.
 

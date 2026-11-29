@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "soulfire"
 version = "2.10.8"
-description = "Python SDK for automating SoulFire bots over gRPC-Web."
+description = "Python SDK for SoulFire, Minecraft bots that run the real game client. Connects over gRPC-Web."
 readme = "README.md"
 requires-python = ">=3.14"
 license = "AGPL-3.0-only"

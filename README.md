@@ -4,13 +4,15 @@
 
 # SoulFire
 
-Advanced Minecraft Bot Tool. Deploy automated bots for server testing, automation, and development.
+SoulFire is a Minecraft bot platform. Its bots run Minecraft's own client code, so they move and connect like real players.
+Use them to automate tasks on servers that allow bots, or to stress test your own servers with many clients at once.
+Control them from the desktop, web, or mobile app, the CLI, visual scripts, the TypeScript and Python SDKs, or the API.
 
-This repository only contains the CLI and server implementation. The official GUI client is in [another repository](https://github.com/soulfiremc-com/SoulFireClient).
+This repository contains the SoulFire server and CLI. The SoulFire app for desktop, web, and mobile lives in the [SoulFireClient repository](https://github.com/soulfiremc-com/SoulFireClient).
 
 > [!WARNING]
-> Use this tool only on servers that you own or have permission to test. Make sure that your hosting provider allows
-> automated bot testing. You are responsible for unauthorized use. The SoulFire developers are not responsible for your actions.
+> Follow the rules of every server you join. Use bots only where the server allows them.
+> Run stress tests only on servers you own or have permission to test. You are responsible for how you use SoulFire.
 
 ---
 
@@ -26,16 +28,34 @@ Check it out: [https://enderdash.com](https://enderdash.com/?utm_source=github&u
 
 ## 🚀 Features
 
-* GUI (Multiple themes) & CLI
-* Configurable options for every session like the number of bots, join delay and more
-* Load and save profiles for quick access
-* Support for online and offline mode servers
-* Supports [almost every Minecraft version](#-version-support)
-* Use `Microsoft` (Credentials & Device Code supported) and `Offline` accounts for both Java Edition and Bedrock Edition
-* Use `HTTP`, `SOCKS4` and `SOCKS5` proxies
-* Multiple [built-in plugins](#-plugins) like `AutoRespawn`, `AutoJump`, `ClientSettings` and more
-* Console command support
-* A* Pathfinding (Diagonal moves, parkour, mining blocks, placing blocks)
+### Automate
+
+- Bots run Minecraft's client through Fabric, so movement, physics, and networking match the game
+- A* pathfinding with diagonal moves, parkour, block breaking, and block placing
+- Multiple [built-in plugins](#-plugins) like `AutoRespawn`, `AutoJump`, `ClientSettings` and more
+- Visual scripts for node-based automation
+- Console command support
+
+### Test
+
+- Configurable options for every session like the number of bots, join delay and more
+- Load and save profiles for quick access
+
+### Build
+
+- [TypeScript and Python SDKs](sdk/README.md) for your own bot logic and integrations
+- gRPC and gRPC-Web API
+- MCP server for connecting AI agents
+- [Plugin API](#-developer-api) for server extensions written as Fabric mods
+
+### Connect and control
+
+- Supports [almost every Minecraft version](#-version-support), from Java Edition Classic to the latest release, plus Bedrock Edition
+- Support for online and offline mode servers
+- Use `Microsoft` (Credentials & Device Code supported) and `Offline` accounts for both Java Edition and Bedrock Edition
+- Use `HTTP`, `SOCKS4` and `SOCKS5` proxies
+- The SoulFire app for desktop, web, and mobile, with multiple themes, and the SoulFire CLI
+- The app, CLI, visual scripts, SDKs, API, and plugins all control the same bots
 
 ## 🖥 Installation
 
@@ -58,7 +78,7 @@ the [documentation](https://soulfiremc.com/docs/usage/versions).
 ## ⌨ Commands
 
 For a list of all available commands, look at the [documentation](https://soulfiremc.com/docs/usage/commands)
-or run `help` in the GUI or CLI.
+or run `help` in the SoulFire app or CLI.
 
 ## 📻 Plugins
 
@@ -84,7 +104,7 @@ If you want to use the CLI of SoulFire, please refer to the [CLI Mode Guide](htt
 
 ## 🧵 Demo
 
-SoulFire has a built-in GUI for easy usage. Try a SoulFire demo yourself at the [demo page](https://demo.soulfiremc.com).
+Try the SoulFire app yourself at the [demo page](https://demo.soulfiremc.com).
 
 https://github.com/user-attachments/assets/6244d54c-a1e5-4467-a705-c929b9de2b57
 

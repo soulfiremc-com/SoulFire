@@ -1,10 +1,15 @@
 # SoulFire Python SDK
 
+`soulfire` is the official Python SDK for SoulFire, a Minecraft bot platform
+whose bots run the real game client. Use it to automate bots, run tests against
+your own servers, and build integrations. It connects to a SoulFire server over
+gRPC-Web.
+
 Projects hold bots, configuration, scripts, files, access, and metadata.
 The SDK and protocol keep their existing `instance` names for compatibility.
 A project ID is the same ID used by `instanceId` and `instance_id`.
 
-`soulfire` is the official Python SDK for SoulFire. Its high-level API uses
+The high-level API uses
 [effect-py](https://github.com/dev-ankit/effect-py) for lazy operations,
 typed failures, services, and scoped resources. It requires CPython 3.14 or newer.
 

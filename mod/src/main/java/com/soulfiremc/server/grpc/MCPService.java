@@ -798,7 +798,8 @@ public final class MCPService {
     McpServer.async(transportProvider)
       .serverInfo("SoulFire", BuildData.VERSION)
       .instructions("""
-        SoulFire is a Minecraft bot automation tool. You can use these tools to:
+        SoulFire is a Minecraft bot platform. Its bots run Minecraft's own client code, so they move and connect like real players.
+        You can use these tools to:
         - Manage instances (create, delete, start, stop, pause, configure)
         - Control bots (movement, rotation, inventory, hotbar)
         - Execute commands (Brigadier command format)

@@ -1,11 +1,15 @@
 # SoulFire SDKs
 
+SoulFire is a Minecraft bot platform. Its bots run Minecraft's own client code,
+so they move and connect like real players. The SoulFire SDKs are the
+TypeScript and Python libraries for building your own bot logic and
+integrations.
+
 Projects hold bots, configuration, scripts, files, access, and metadata.
 The SDK and protocol keep their existing `instance` names for compatibility.
 A project ID is the same ID used by `instanceId` and `instance_id`.
 
-The SoulFire SDKs provide typed gRPC-Web clients for scripting bots managed by
-a SoulFire server.
+Both SDKs provide typed gRPC-Web clients for bots managed by a SoulFire server.
 
 Scripts can create a ready offline bot by Minecraft server address and username.
 Managed installation downloads Java and SoulFire automatically and reuses named

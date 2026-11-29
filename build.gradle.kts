@@ -9,7 +9,7 @@ tasks.named<UpdateDaemonJvm>("updateDaemonJvm") {
 allprojects {
   group = "com.soulfiremc"
   version = property("maven_version")!!
-  description = "Advanced Minecraft Server-Stresser Tool."
+  description = "Minecraft bots that run the real game client. Automate gameplay, stress test servers, and build bots from an app, CLI, SDK, or API."
 
   repositories {
     exclusiveContent {

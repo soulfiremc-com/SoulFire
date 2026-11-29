@@ -18,7 +18,7 @@ If you find the same problem, add new reproduction details to that issue.
 Otherwise, use the [issue chooser](https://github.com/soulfiremc-com/SoulFire/issues/new/choose).
 
 Report server, CLI, SDK, and repository documentation problems here.
-Report desktop GUI problems in [SoulFireClient](https://github.com/soulfiremc-com/SoulFireClient/issues).
+Report SoulFire app problems in [SoulFireClient](https://github.com/soulfiremc-com/SoulFireClient/issues).
 If you cannot identify the affected component, ask in Discord for help.
 
 ## Security and contributions

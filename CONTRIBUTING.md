@@ -18,9 +18,9 @@ Small fixes and documentation corrections can go directly to a pull request. You
 If you want to work on an existing issue, leave a comment with your approach to avoid duplicate work.
 
 This repository contains the server, CLI, SDKs, and supporting tools.
-The desktop GUI lives in [SoulFireClient](https://github.com/soulfiremc-com/SoulFireClient).
+The SoulFire app for desktop, web, and mobile lives in [SoulFireClient](https://github.com/soulfiremc-com/SoulFireClient).
 Contributors must follow the [code of conduct](CODE_OF_CONDUCT.md).
-Use bots only on servers that you own or have permission to test.
+Use bots only on servers whose rules allow bots. Run stress tests only on servers you own or have permission to test.
 
 ## Prepare your environment
 
