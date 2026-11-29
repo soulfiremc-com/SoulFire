@@ -3741,6 +3741,124 @@ describe("beat-game run lifecycle", () => {
     expect(driver.tasks).not.toContainEqual(objectContaining({ type: "build" }));
   });
 
+  it("sneaks and fills the drop beside it in place before a blaze fight", async () => {
+    const driver = new FakeBeatGameDriver();
+    const nether = "minecraft:the_nether";
+    const counts = {
+      "minecraft:golden_boots": 1,
+      "minecraft:cooked_beef": 16,
+      "minecraft:netherrack": 64,
+      "minecraft:shield": 1,
+      "minecraft:stone_sword": 1,
+      "minecraft:iron_pickaxe": 1,
+    };
+    driver.currentObservation = observation({
+      dimension: nether,
+      position: { x: 0.5, y: 64, z: 0.5, dimension: nether },
+      pathBuildingBlockCount: 64,
+      counts,
+    });
+    // As in the live run: the floor ends one block west, over a long drop
+    // into lava, and the blaze is east of the bot.
+    const placed = new Set<string>();
+    const solidAt = (x: number, z: number) => x >= 0 || placed.has(`${x}:${z}`);
+    driver.blockQueryResolver = ({ center, radius, selector }) => {
+      if (Object.keys(selector).length > 0) {
+        return [];
+      }
+      const cells = [];
+      for (let x = Math.floor(center.x - radius); x <= Math.floor(center.x + radius); x += 1) {
+        for (let z = Math.floor(center.z - radius); z <= Math.floor(center.z + radius); z += 1) {
+          for (let y = Math.floor(center.y - radius); y <= Math.floor(center.y + radius); y += 1) {
+            const position = { x, y, z, dimension: nether };
+            cells.push(
+              y === 63 && solidAt(x, z)
+                ? blockObservation(position, { blockId: "minecraft:netherrack", solid: true })
+                : blockObservation(position, {
+                    blockId: "minecraft:air",
+                    solid: false,
+                    replaceable: true,
+                  }),
+            );
+          }
+        }
+      }
+      return cells;
+    };
+    const placements: { against: BeatGameBlockPosition; face: string }[] = [];
+    const sneaked: boolean[] = [];
+    driver.actionObserver = (action) => {
+      if (action.type === "set-movement" && action.sneak === true) {
+        sneaked.push(true);
+      }
+      if (action.type === "place-block") {
+        placements.push({ against: action.against, face: action.face });
+        if (action.face === "west") {
+          placed.add(`${action.against.x - 1}:${action.against.z}`);
+        }
+      }
+    };
+    const blaze = {
+      connectionEpoch: "epoch-1",
+      networkId: 41,
+      entityType: "minecraft:blaze",
+      position: { x: 2.5, y: 64, z: 0.5, dimension: nether },
+      velocity: { x: 0, y: 0, z: 0 },
+      alive: true,
+      aggressive: true,
+      health: 20,
+      target: { connectionEpoch: "epoch-1", networkId: 99 },
+      observedAt: "2026-01-01T00:00:00.000Z",
+    };
+    driver.entityQueryResolver = ({ selector }) =>
+      (selector.networkId === undefined || selector.networkId === blaze.networkId) &&
+      (selector.entityTypes === undefined || selector.entityTypes.includes(blaze.entityType))
+        ? [blaze]
+        : [];
+    const store = new InMemoryBeatGameCheckpointStore();
+    await Effect.runPromise(
+      store.save(
+        checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, {
+          runId: "edge-blaze-run",
+          teamId: "edge-blaze-team",
+        }),
+        undefined,
+      ),
+    );
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            runId: "edge-blaze-run",
+            team: { teamId: "edge-blaze-team" },
+            checkpointStore: store,
+            strategy: { observationPollMs: 1 },
+          });
+          yield* Effect.gen(function* () {
+            while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
+              yield* Effect.sleep(1);
+            }
+          }).pipe(Effect.timeout("6 seconds"), Effect.ignore);
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    // The cell straight west is placed against the block underfoot while
+    // sneaking, and no build task walks the bot toward it.
+    expect(sneaked.length).toBeGreaterThan(0);
+    expect(placements).toContainEqual({
+      against: { x: 0, y: 63, z: 0, dimension: nether },
+      face: "west",
+    });
+    for (const build of driver.tasks.filter(({ type }) => type === "build")) {
+      expect(build).not.toMatchObject({
+        blocks: arrayContaining([objectContaining({ offset: { x: -1, y: -1, z: 0 } })]),
+      });
+    }
+  }, 15_000);
+
   it("fills only the drop behind it before fighting a blaze from a bridge", async () => {
     const driver = new FakeBeatGameDriver();
     const nether = "minecraft:the_nether";
@@ -11470,6 +11588,8 @@ describe("beat-game run lifecycle", () => {
             ),
             Stream.runHead,
           );
+          // Footing comes first, so the attack follows the decision.
+          yield* sleepWhile(() => !driver.tasks.some(({ type }) => type === "attack-entity"));
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }).pipe(

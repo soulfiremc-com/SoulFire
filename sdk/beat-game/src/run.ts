@@ -10358,7 +10358,7 @@ const NARROW_FOOTING_FILL_TIMEOUT_MS = 4000;
 // Cells within 60 degrees of the push direction: the one straight behind and
 // the two beside it.
 const KNOCKBACK_EDGE_MINIMUM_ALIGNMENT = 0.5;
-const KNOCKBACK_EDGE_FILL_TIMEOUT_MS = 2000;
+const KNOCKBACK_EDGE_FILL_TIMEOUT_MS = 3000;
 const NARROW_FOOTING_RECENT_HIT_MS = 2000;
 // A live run spent 35 and then 48 seconds trying to climb a pillar beside a
 // hoglin, which hit it the whole time until it died.
@@ -10987,17 +10987,46 @@ function guardKnockbackEdge(
       message: "Filling the drop behind the bot before a ranged fight",
       data: { position: observation.player.position, openCells: openCells.length },
     });
-    yield* buildStructure(state.driver, {
-      origin: feet,
-      blocks: openCells.map((offset) => ({ offset, blockId })),
-      path: { ...state.strategy.path, allowMining: false, allowPlacing: true },
-    }).pipe(
-      Effect.timeoutOrElse({
-        duration: KNOCKBACK_EDGE_FILL_TIMEOUT_MS,
-        orElse: () => Effect.void,
-      }),
-      Effect.ignore,
-    );
+    // A live bot walking a route took a fireball, and the build task walked
+    // it on toward the cell it was to fill. It went over that edge into the
+    // lava below. The bot stops and sneaks at once, since a sneaking player
+    // is not pushed off an edge, and fills the cells beside it in place, as
+    // a player bridges. A diagonal cell left open is built as before.
+    const standing = { ...feet, y: feet.y - 1 };
+    const diagonalCells = openCells.filter(({ x, z }) => x !== 0 && z !== 0);
+    yield* state.driver
+      .withControl(
+        Effect.gen(function* () {
+          yield* state.driver.act({ type: "reset-movement" });
+          yield* state.driver.act({ type: "set-movement", sneak: true });
+          for (const cell of openCells.filter(({ x, z }) => x === 0 || z === 0)) {
+            const target = { ...standing, x: standing.x + cell.x, z: standing.z + cell.z };
+            yield* sneakPastSupportEdge(state, standing, target);
+            yield* placeDryShaftRecoveryBlock(
+              state.driver,
+              standing,
+              horizontalPlacementFace(standing, target),
+              target,
+            ).pipe(Effect.ignore);
+          }
+        }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+      )
+      .pipe(
+        Effect.andThen(
+          diagonalCells.length === 0
+            ? Effect.void
+            : buildStructure(state.driver, {
+                origin: feet,
+                blocks: diagonalCells.map((offset) => ({ offset, blockId })),
+                path: { ...state.strategy.path, allowMining: false, allowPlacing: true },
+              }),
+        ),
+        Effect.timeoutOrElse({
+          duration: KNOCKBACK_EDGE_FILL_TIMEOUT_MS,
+          orElse: () => Effect.void,
+        }),
+        Effect.ignore,
+      );
   });
 }
 
