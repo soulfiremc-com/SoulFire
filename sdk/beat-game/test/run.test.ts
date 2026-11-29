@@ -37228,6 +37228,76 @@ describe("beat-game run lifecycle", () => {
     expect(sideways?.yaw).toBeCloseTo(-90);
   });
 
+  it("finds a hole in the ice off the straight lines from the bot", async () => {
+    // As in a live run: the bot drowned under a frozen ocean beside the hole
+    // it had come in by, two blocks east and one south.
+    const driver = new FakeBeatGameDriver();
+    driver.surfaceQueryResolver = () => [];
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+      }).pipe(Effect.andThen(Effect.never));
+    driver.blockQueryResolver = (query) => {
+      const position = {
+        x: Math.floor(query.center.x),
+        y: Math.floor(query.center.y),
+        z: Math.floor(query.center.z),
+        dimension: query.center.dimension,
+      };
+      const blockId =
+        position.y >= 63
+          ? "minecraft:air"
+          : position.y === 62 && !(position.x === 2 && position.z === 1)
+            ? "minecraft:ice"
+            : "minecraft:water";
+      if (query.selector.blockIds !== undefined) {
+        return query.selector.blockIds.includes(blockId) && blockId !== "minecraft:air"
+          ? [blockObservation(position, { blockId, diggable: false, replaceable: true })]
+          : [];
+      }
+      return [
+        blockObservation(
+          position,
+          blockId === "minecraft:ice"
+            ? { blockId }
+            : { blockId, diggable: false, replaceable: true },
+        ),
+      ];
+    };
+    const lookedToward: { yaw: number; pitch: number }[] = [];
+    driver.actionObserver = (action) => {
+      if (action.type === "look") {
+        lookedToward.push({ yaw: action.yaw, pitch: action.pitch });
+      }
+    };
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            strategy: { observationPollMs: 1 },
+          });
+          while (!driver.tasks.some((task) => task.type === "collect-blocks")) {
+            yield* Effect.sleep(1);
+          }
+          driver.currentObservation = observation({
+            air: 60,
+            position: { x: 0.5, y: 60, z: 0.5 },
+          });
+          yield* sleepWhile(() => !lookedToward.some(({ pitch }) => pitch === -20)).pipe(
+            Effect.timeout("4 seconds"),
+            Effect.ignore,
+          );
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    // It turns toward the hole in the ice rather than up.
+    const sideways = lookedToward.find(({ pitch }) => pitch === -20);
+    expect(sideways?.yaw).toBeCloseTo((-Math.atan2(2, 1) * 180) / Math.PI);
+  });
+
   it("does not spend critical air on breathing-pocket path searches", async () => {
     const driver = new FakeBeatGameDriver();
     driver.surfaceQueryResolver = () => [];

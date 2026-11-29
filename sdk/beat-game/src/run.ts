@@ -9742,66 +9742,92 @@ function escapeNearbyOpenAirColumn(
     const blockX = Math.floor(origin.x);
     const blockY = Math.floor(origin.y);
     const blockZ = Math.floor(origin.z);
-    const directions = [
-      { x: 1, z: 0 },
-      { x: -1, z: 0 },
-      { x: 0, z: 1 },
-      { x: 0, z: -1 },
-    ] as const;
-    for (let distance = 1; distance <= AIR_ESCAPE_OPEN_COLUMN_SEARCH_RADIUS; distance += 1) {
-      for (const direction of directions) {
-        let corridorOpen = true;
-        for (let step = 1; step <= distance; step += 1) {
-          for (const y of [blockY, blockY + 1]) {
-            const block = yield* queryExactBlock(state.driver, {
-              x: blockX + direction.x * step,
-              y,
-              z: blockZ + direction.z * step,
-              dimension: origin.dimension,
-            });
-            if (block !== undefined && !block.replaceable) {
-              corridorOpen = false;
-              break;
-            }
-          }
-          if (!corridorOpen) {
+    const blocks = new Map<string, BeatGameBlockObservation | undefined>();
+    const blockAt = (x: number, y: number, z: number) =>
+      Effect.gen(function* () {
+        const key = `${x}:${y}:${z}`;
+        if (blocks.has(key)) {
+          return blocks.get(key);
+        }
+        const block = yield* queryExactBlock(state.driver, {
+          x,
+          y,
+          z,
+          dimension: origin.dimension,
+        });
+        blocks.set(key, block);
+        return block;
+      });
+    // A live bot under a frozen ocean drowned a block and a half from the
+    // hole it had come in by. The hole lay off the four straight lines the
+    // search used to follow, so every column nearby is tried, nearest first.
+    const offsets = Array.from(
+      { length: (2 * AIR_ESCAPE_OPEN_COLUMN_SEARCH_RADIUS + 1) ** 2 },
+      (_, index) => ({
+        x:
+          (index % (2 * AIR_ESCAPE_OPEN_COLUMN_SEARCH_RADIUS + 1)) -
+          AIR_ESCAPE_OPEN_COLUMN_SEARCH_RADIUS,
+        z:
+          Math.floor(index / (2 * AIR_ESCAPE_OPEN_COLUMN_SEARCH_RADIUS + 1)) -
+          AIR_ESCAPE_OPEN_COLUMN_SEARCH_RADIUS,
+      }),
+    )
+      .filter(
+        ({ x, z }) =>
+          (x !== 0 || z !== 0) && x * x + z * z <= AIR_ESCAPE_OPEN_COLUMN_SEARCH_RADIUS ** 2,
+      )
+      .toSorted((left, right) => left.x ** 2 + left.z ** 2 - (right.x ** 2 + right.z ** 2));
+    for (const offset of offsets) {
+      // The swim goes in a straight line, so every block it passes through
+      // at the feet and the head must let it through.
+      const steps = Math.ceil(Math.hypot(offset.x, offset.z) * 2);
+      const corridor = new Map<string, { x: number; z: number }>();
+      for (let step = 1; step <= steps; step += 1) {
+        const x = blockX + Math.floor(0.5 + (offset.x * step) / steps);
+        const z = blockZ + Math.floor(0.5 + (offset.z * step) / steps);
+        corridor.set(`${x}:${z}`, { x, z });
+      }
+      let corridorOpen = true;
+      for (const cell of corridor.values()) {
+        for (const y of [blockY, blockY + 1]) {
+          const block = yield* blockAt(cell.x, y, cell.z);
+          if (block !== undefined && !block.replaceable) {
+            corridorOpen = false;
             break;
           }
         }
         if (!corridorOpen) {
-          continue;
+          break;
         }
-        // Under ice the water goes on above the bot's head, so a column
-        // is open where only water lies between the head and the air.
-        let openAir: BeatGameBlockObservation | undefined;
-        for (let rise = 2; rise <= AIR_ESCAPE_OPEN_COLUMN_MAXIMUM_RISE; rise += 1) {
-          const block = yield* queryExactBlock(state.driver, {
-            x: blockX + direction.x * distance,
-            y: blockY + rise,
-            z: blockZ + direction.z * distance,
-            dimension: origin.dimension,
-          });
-          if (
-            block === undefined ||
-            !(isAirBlock(block.blockId) || isPlayerFluidBlock(block.blockId))
-          ) {
-            break;
-          }
-          if (isAirBlock(block.blockId)) {
-            openAir = block;
-            break;
-          }
-        }
-        if (openAir === undefined) {
-          continue;
-        }
-        return yield* swimTowardOpenAirColumn(state, observation, {
-          x: openAir.position.x + 0.5,
-          y: origin.y,
-          z: openAir.position.z + 0.5,
-          dimension: origin.dimension,
-        });
       }
+      if (!corridorOpen) {
+        continue;
+      }
+      // Under ice the water goes on above the bot's head, so a column
+      // is open where only water lies between the head and the air.
+      let openAir: BeatGameBlockObservation | undefined;
+      for (let rise = 2; rise <= AIR_ESCAPE_OPEN_COLUMN_MAXIMUM_RISE; rise += 1) {
+        const block = yield* blockAt(blockX + offset.x, blockY + rise, blockZ + offset.z);
+        if (
+          block === undefined ||
+          !(isAirBlock(block.blockId) || isPlayerFluidBlock(block.blockId))
+        ) {
+          break;
+        }
+        if (isAirBlock(block.blockId)) {
+          openAir = block;
+          break;
+        }
+      }
+      if (openAir === undefined) {
+        continue;
+      }
+      return yield* swimTowardOpenAirColumn(state, observation, {
+        x: openAir.position.x + 0.5,
+        y: origin.y,
+        z: openAir.position.z + 0.5,
+        dimension: origin.dimension,
+      });
     }
     return false;
   });
