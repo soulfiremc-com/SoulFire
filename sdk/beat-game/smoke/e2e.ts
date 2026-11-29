@@ -561,7 +561,7 @@ const program = Effect.scoped(
               z: center.z + zOffset - 3,
             })),
           ),
-        ).flat(2),
+        ).flat(/* merge the y and z layers of the 7x7x7 cube */ 2),
         (position) =>
           bot.world
             .block({
@@ -2104,7 +2104,7 @@ async function matchesSoulFireProcess(
     const jarFlag = processArguments.lastIndexOf("-jar");
     const jarArgument = processArguments[jarFlag + 1];
     return (
-      jarFlag >= 0 && jarArgument !== undefined && (await realpath(jarArgument)) === expectedJar
+      jarFlag !== -1 && jarArgument !== undefined && (await realpath(jarArgument)) === expectedJar
     );
   } catch (cause) {
     if (

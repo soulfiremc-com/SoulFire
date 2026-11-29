@@ -344,7 +344,7 @@ describe("SoulFireBot", () => {
           yield* bot.sendChat("leased");
           yield* lease.release();
           yield* bot.sendChat("unleased");
-          expect(actionTokens).toEqual(["lease-token", null]);
+          expect(actionTokens).toStrictEqual(["lease-token", null]);
         }),
       ),
     ));
@@ -389,7 +389,7 @@ describe("SoulFireBot", () => {
             { instanceId: "instance-id", botId: "bot-id", buttonId: 2 },
             { instanceId: "instance-id", botId: "bot-id", buttonId: 3 },
           ]);
-          expect(tokens).toEqual([null, "lease-token", "lease-token"]);
+          expect(tokens).toStrictEqual([null, "lease-token", "lease-token"]);
           expect(error).toMatchObject({
             operation: "SoulFireBot.clickContainerButton",
             message: "Invalid button ID for this container type",

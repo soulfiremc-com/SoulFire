@@ -35,7 +35,7 @@ describe("smoke debug server", () => {
           );
           expect(response.status).toBe(200);
           const body: unknown = yield* Effect.promise(() => response.json());
-          expect(body).toEqual({
+          expect(body).toStrictEqual({
             ok: true,
             result: { revision: "42" },
           });
@@ -75,7 +75,7 @@ describe("smoke debug server", () => {
             }),
           );
           const acceptedBody: unknown = yield* Effect.promise(() => accepted.json());
-          expect(acceptedBody).toEqual({
+          expect(acceptedBody).toStrictEqual({
             ok: true,
             result: { radius: 8 },
           });
@@ -108,7 +108,7 @@ describe("smoke debug server", () => {
     timeline.append({ kind: "pathfind-failed", id: 3 });
     timeline.append({ kind: "pathfind-started", id: 4 });
 
-    expect(timeline.query()).toEqual([
+    expect(timeline.query()).toStrictEqual([
       { kind: "primitive-started", id: 2 },
       { kind: "pathfind-failed", id: 3 },
       { kind: "pathfind-started", id: 4 },
@@ -118,7 +118,7 @@ describe("smoke debug server", () => {
         kinds: ["pathfind-started", "pathfind-failed"],
         limit: 2,
       }),
-    ).toEqual([
+    ).toStrictEqual([
       { kind: "pathfind-failed", id: 3 },
       { kind: "pathfind-started", id: 4 },
     ]);

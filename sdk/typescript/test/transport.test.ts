@@ -68,7 +68,7 @@ describe("RPC interruption", () => {
           const fiber = yield* source.pipe(Stream.runDrain, Effect.forkScoped);
           yield* Effect.promise(() => reading);
           yield* Fiber.interrupt(fiber).pipe(Effect.timeout("1 second"));
-          expect(cleanup).toEqual(["abort", "return"]);
+          expect(cleanup).toStrictEqual(["abort", "return"]);
         }),
       ),
     ));
@@ -90,11 +90,11 @@ describe("RPC interruption", () => {
           })(),
         );
         const result = yield* source.pipe(Stream.take(1), Stream.runCollect);
-        const first = Array.from(result);
+        const first = [...result];
         const result1 = yield* source.pipe(Stream.take(1), Stream.runCollect);
-        const second = Array.from(result1);
-        expect(first).toEqual([1]);
-        expect(second).toEqual([2]);
+        const second = [...result1];
+        expect(first).toStrictEqual([1]);
+        expect(second).toStrictEqual([2]);
         expect(closed).toBe(2);
       }),
     ));

@@ -86,7 +86,7 @@ describe("lava interaction positioning", () => {
       }),
     );
 
-    expect(selected.position).toEqual(source.position);
+    expect(selected.position).toStrictEqual(source.position);
     expect(driver.paths).toHaveLength(0);
     expect(driver.raycasts).toHaveLength(1);
   });
@@ -137,9 +137,9 @@ describe("lava interaction positioning", () => {
       }),
     );
 
-    expect(selected.position).toEqual(source.position);
+    expect(selected.position).toStrictEqual(source.position);
     expect(driver.paths).toHaveLength(0);
-    expect(driver.raycasts.map(({ includeFluids }) => includeFluids)).toEqual([true, false]);
+    expect(driver.raycasts.map(({ includeFluids }) => includeFluids)).toStrictEqual([true, false]);
   });
 
   it("skips stands whose sampled sightline is already obstructed", async () => {
@@ -234,8 +234,8 @@ describe("lava interaction positioning", () => {
       ),
     );
 
-    expect(selected.position).toEqual(clearSource.position);
-    expect(driver.paths).toEqual([
+    expect(selected.position).toStrictEqual(clearSource.position);
+    expect(driver.paths).toStrictEqual([
       {
         position: {
           x: clearStand.x + 0.5,
@@ -345,7 +345,7 @@ describe("lava interaction positioning", () => {
       ),
     );
 
-    expect(selected.position).toEqual(exposedSource.position);
+    expect(selected.position).toStrictEqual(exposedSource.position);
     expect(driver.paths).toHaveLength(1);
   });
 
@@ -448,8 +448,8 @@ describe("lava interaction positioning", () => {
       ),
     );
 
-    expect(selected.position).toEqual(exposedSource.position);
-    expect(driver.paths).toEqual([
+    expect(selected.position).toStrictEqual(exposedSource.position);
+    expect(driver.paths).toStrictEqual([
       objectContaining({
         position: {
           ...exposedStand,
@@ -551,7 +551,7 @@ describe("lava interaction positioning", () => {
       }),
     );
 
-    expect(selected.position).toEqual(source.position);
+    expect(selected.position).toStrictEqual(source.position);
     expect(driver.actions).toContainEqual({
       type: "dig-block",
       position: roof.position,
@@ -623,8 +623,8 @@ describe("lava interaction positioning", () => {
       }),
     );
 
-    expect(selected.position).toEqual(source.position);
-    expect(driver.paths.at(-1)).toEqual({
+    expect(selected.position).toStrictEqual(source.position);
+    expect(driver.paths.at(-1)).toStrictEqual({
       position: {
         x: stand.x + 0.5,
         y: stand.y,
@@ -744,8 +744,8 @@ describe("lava interaction positioning", () => {
       }),
     );
 
-    expect(selected.position).toEqual(secondSource.position);
-    expect(driver.paths).toEqual([
+    expect(selected.position).toStrictEqual(secondSource.position);
+    expect(driver.paths).toStrictEqual([
       {
         position: {
           x: safeStand.x + 0.5,
@@ -833,8 +833,8 @@ describe("lava interaction positioning", () => {
       }),
     );
 
-    expect(selected.position).toEqual(source.position);
-    expect(driver.paths.map(({ radius }) => radius)).toEqual([0.75, 1.1]);
+    expect(selected.position).toStrictEqual(source.position);
+    expect(driver.paths.map(({ radius }) => radius)).toStrictEqual([0.75, 1.1]);
   });
 
   it("approaches a distant source through bounded local path goals", async () => {
@@ -917,9 +917,9 @@ describe("lava interaction positioning", () => {
       }),
     );
 
-    expect(selected.position).toEqual(source.position);
+    expect(selected.position).toStrictEqual(source.position);
     expect(driver.paths).toHaveLength(4);
-    expect(driver.paths.slice(0, 3)).toEqual([
+    expect(driver.paths.slice(0, 3)).toStrictEqual([
       objectContaining({
         position: objectContaining({ x: 12.5 }),
         radius: 2,
@@ -938,7 +938,7 @@ describe("lava interaction positioning", () => {
         radius: 2,
       }),
     ]);
-    expect(driver.paths.at(-1)).toEqual({
+    expect(driver.paths.at(-1)).toStrictEqual({
       position: {
         x: stand.x + 0.5,
         y: stand.y,
@@ -1030,9 +1030,9 @@ describe("lava interaction positioning", () => {
       }),
     );
 
-    expect(selected.position).toEqual(source.position);
+    expect(selected.position).toStrictEqual(source.position);
     // Stone takes seconds per block by hand, so no leg may plan to dig.
-    expect(driver.paths.slice(0, 3)).toEqual(
+    expect(driver.paths.slice(0, 3)).toStrictEqual(
       Array.from({ length: 3 }, () =>
         objectContaining({ policy: objectContaining({ allowMining: false }) }),
       ),

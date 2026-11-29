@@ -124,7 +124,7 @@ describe("smoke spatial diagnostics", () => {
     });
 
     const summary = summarizeSmokeSpatialDiagnostics(diagnostics);
-    expect(summary.blocks.closest.map(({ blockId }) => blockId)).toEqual([
+    expect(summary.blocks.closest.map(({ blockId }) => blockId)).toStrictEqual([
       "minecraft:stone",
       "minecraft:stone",
       "minecraft:water",
@@ -205,7 +205,7 @@ describe("smoke decision diagnostics", () => {
       },
     });
 
-    expect(diagnostics.activeAction).toEqual({
+    expect(diagnostics.activeAction).toStrictEqual({
       action: "survive:night-shelter",
       actionId: "shelter-1",
       retryCount: 0,
@@ -371,7 +371,7 @@ describe("smoke environment diagnostics", () => {
         raining: true,
         rainLevel: 0.75,
       }),
-    ).toEqual({
+    ).toStrictEqual({
       clocks: [],
       gameTime: 36_500n,
       dayTime: 12_500,
@@ -390,7 +390,7 @@ describe("smoke environment diagnostics", () => {
         clocks: new Map(),
         gameTime: 47_945n,
       }),
-    ).toEqual({
+    ).toStrictEqual({
       clocks: [],
       gameTime: 47_945n,
       dayTime: 23_945,
@@ -530,7 +530,7 @@ describe("smoke stuck diagnostics", () => {
       name: "recover-death",
       ageMs: 120_000,
     });
-    expect(diagnostics.findings).toEqual(
+    expect(diagnostics.findings).toStrictEqual(
       arrayContaining([
         objectContaining({ code: "path-no-displacement" }),
         objectContaining({ code: "repeated-replan-reason" }),
@@ -702,7 +702,7 @@ describe("smoke stuck diagnostics", () => {
     });
 
     expect(diagnostics.status).toBe("progressing");
-    expect(diagnostics.findings).toEqual([]);
+    expect(diagnostics.findings).toStrictEqual([]);
   });
 
   it("allows a batch smelt to remain quiet while the furnace cooks", () => {

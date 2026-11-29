@@ -14057,9 +14057,7 @@ function fillLiquidBucket(
               y: sourceCenter.y - eyePosition.y,
               z: sourceCenter.z - eyePosition.z,
             };
-            const sourceDistance = Math.sqrt(
-              direction.x * direction.x + direction.y * direction.y + direction.z * direction.z,
-            );
+            const sourceDistance = Math.hypot(direction.x, direction.y, direction.z);
             if (sourceDistance > LIQUID_INTERACTION_REACH) {
               return yield* new BeatGameDriverError({
                 operation: `fill-${liquid}-bucket`,

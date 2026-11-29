@@ -26,9 +26,9 @@ describe("replay broadcasts", () => {
           yield* Deferred.succeed(release, undefined);
 
           const joined = yield* Fiber.join(reader);
-          expect(joined).toEqual([1, 2, 3]);
+          expect(joined).toStrictEqual([1, 2, 3]);
           const collected = yield* Stream.runCollect(broadcast.stream);
-          expect(collected).toEqual([2, 3]);
+          expect(collected).toStrictEqual([2, 3]);
         }),
       ),
     ));
@@ -42,7 +42,7 @@ describe("replay broadcasts", () => {
         yield* broadcast.end();
 
         const collected1 = yield* Stream.runCollect(broadcast.stream);
-        expect(collected1).toEqual([]);
+        expect(collected1).toStrictEqual([]);
       }),
     ));
 });

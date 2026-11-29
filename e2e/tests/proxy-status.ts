@@ -30,7 +30,7 @@ export default {
             return;
           }
           const end = data.indexOf("\r\n\r\n");
-          if (end < 0) return;
+          if (end === -1) return;
           socket.removeListener("data", receive);
           requests++;
           if (rejectConnection) {

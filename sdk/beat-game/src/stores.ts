@@ -229,7 +229,7 @@ function plannerState(value: unknown): void {
   if (!Array.isArray(planner["requirements"])) {
     throw new TypeError("checkpoint.planner.requirements must be an array");
   }
-  planner["requirements"].forEach((requirement, index) => {
+  for (const [index, requirement] of planner["requirements"].entries()) {
     const item = record(requirement, `checkpoint.planner.requirements[${index}]`);
     const prefix = `checkpoint.planner.requirements[${index}]`;
     nonEmptyString(item["key"], `${prefix}.key`);
@@ -239,7 +239,7 @@ function plannerState(value: unknown): void {
     nonNegativeInteger(item["currentCount"], `${prefix}.currentCount`);
     finiteNumber(item["priority"], `${prefix}.priority`);
     booleanValue(item["satisfied"], `${prefix}.satisfied`);
-  });
+  }
 }
 
 function worldMemory(value: unknown): void {
@@ -251,13 +251,13 @@ function worldMemory(value: unknown): void {
   if (!Array.isArray(memory["portalWorkspaces"])) {
     throw new TypeError("checkpoint.memory.portalWorkspaces must be an array");
   }
-  memory["portalWorkspaces"].forEach((workspace, index) => {
+  for (const [index, workspace] of memory["portalWorkspaces"].entries()) {
     portalWorkspace(workspace, `checkpoint.memory.portalWorkspaces[${index}]`);
-  });
+  }
   if (!Array.isArray(memory["places"])) {
     throw new TypeError("checkpoint.memory.places must be an array");
   }
-  memory["places"].forEach((place, index) => {
+  for (const [index, place] of memory["places"].entries()) {
     const name = `checkpoint.memory.places[${index}]`;
     const item = record(place, name);
     nonEmptyString(item["key"], `${name}.key`);
@@ -281,13 +281,13 @@ function worldMemory(value: unknown): void {
     if (item["invalidationReason"] !== undefined) {
       nonEmptyString(item["invalidationReason"], `${name}.invalidationReason`);
     }
-  });
+  }
   if (!Array.isArray(memory["skillHistory"])) {
     throw new TypeError("checkpoint.memory.skillHistory must be an array");
   }
-  memory["skillHistory"].forEach((skill, index) => {
+  for (const [index, skill] of memory["skillHistory"].entries()) {
     durableSkill(skill, `checkpoint.memory.skillHistory[${index}]`);
-  });
+  }
   memoryEntries(memory["unreachable"], "checkpoint.memory.unreachable", position);
   memoryEntries(memory["deathPositions"], "checkpoint.memory.deathPositions", deathPosition);
   if (memory["explorationFrontiers"] !== undefined) {
@@ -343,7 +343,7 @@ function worldMemory(value: unknown): void {
   if (!Array.isArray(memory["eyeSamples"])) {
     throw new TypeError("checkpoint.memory.eyeSamples must be an array");
   }
-  memory["eyeSamples"].forEach((sample, index) => {
+  for (const [index, sample] of memory["eyeSamples"].entries()) {
     const item = record(sample, `checkpoint.memory.eyeSamples[${index}]`);
     position(item["origin"], `checkpoint.memory.eyeSamples[${index}].origin`);
     const direction = record(item["direction"], `checkpoint.memory.eyeSamples[${index}].direction`);
@@ -351,7 +351,7 @@ function worldMemory(value: unknown): void {
     finiteNumber(direction["z"], "eye sample direction.z");
     timestamp(item["observedAt"], "eye sample observedAt");
     confidence(item["confidence"], "eye sample confidence");
-  });
+  }
   if (memory["strongholdEstimate"] !== undefined) {
     position(memory["strongholdEstimate"], "checkpoint.memory.strongholdEstimate");
   }
@@ -437,9 +437,9 @@ function positionArray(value: unknown, name: string): void {
   if (!Array.isArray(value)) {
     throw new TypeError(`${name} must be an array`);
   }
-  value.forEach((item, index) => {
+  for (const [index, item] of value.entries()) {
     position(item, `${name}[${index}]`);
-  });
+  }
 }
 
 function nonNegativeIntegerRecord(value: unknown, name: string): void {
@@ -473,9 +473,9 @@ function memoryEntries(
   if (!Array.isArray(value)) {
     throw new TypeError(`${name} must be an array`);
   }
-  value.forEach((entry, index) => {
+  for (const [index, entry] of value.entries()) {
     memoryEntry(entry, `${name}[${index}]`, validateValue);
-  });
+  }
 }
 
 function memoryEntry(

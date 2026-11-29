@@ -77,7 +77,7 @@ describe("SoulFireCamera", () => {
           const collected = yield* Stream.runCollect(
             camera.frames({ intervalMs: 250, includeHud: false }),
           );
-          const frames = Array.from(collected);
+          const frames = [...collected];
           const map = yield* camera.worldMap({
             centerX: 4,
             centerZ: 8,
@@ -93,7 +93,7 @@ describe("SoulFireCamera", () => {
             includedHud: false,
             includedHands: false,
           });
-          expect(bytes).toEqual(Uint8Array.from([80, 78, 71]));
+          expect(bytes).toStrictEqual(Uint8Array.from([80, 78, 71]));
           expect(frames[0]).toMatchObject({ sequence: 1n, droppedBefore: 2n });
           expect(map.columns[0]).toMatchObject({ x: 4, z: 8, surfaceY: 70 });
           expect(watchRequest).toMatchObject({

@@ -140,44 +140,44 @@ export interface PathGoals {
    * Within `radius` blocks (euclidean) of the block. `radius` defaults to 0:
    * stand on it.
    */
-  block(position: BlockTarget, radius?: number): PathfindGoal;
+  block: (position: BlockTarget, radius?: number) => PathfindGoal;
   /**
    * Within `radius` blocks of a world position; 0 means that exact block.
    */
-  near(position: WorldTarget, radius: number): PathfindGoal;
+  near: (position: WorldTarget, radius: number) => PathfindGoal;
   /**
    * Within `radius` blocks of an entity, updated as it moves.
    */
-  entity(target: EntityTarget, radius: number): PathfindGoal;
+  entity: (target: EntityTarget, radius: number) => PathfindGoal;
   /**
    * An X/Z column at any height. `radius` defaults to 0: that exact column.
    */
-  xz(x: number, z: number, options?: { dimension?: string; radius?: number }): PathfindGoal;
+  xz: (x: number, z: number, options?: { dimension?: string; radius?: number }) => PathfindGoal;
   /**
    * A Y level, anywhere in X and Z.
    */
-  y(y: number, dimension?: string): PathfindGoal;
+  y: (y: number, dimension?: string) => PathfindGoal;
   /**
    * Reaches the block and breaks it.
    */
-  breakBlock(position: BlockTarget): PathfindGoal;
+  breakBlock: (position: BlockTarget) => PathfindGoal;
   /**
    * Reaches `position` and places the selected block there.
    */
-  placeBlock(position: BlockTarget): PathfindGoal;
+  placeBlock: (position: BlockTarget) => PathfindGoal;
   /**
    * At least `radius` blocks away from a position.
    */
-  awayFromPosition(position: WorldTarget, radius: number): PathfindGoal;
+  awayFromPosition: (position: WorldTarget, radius: number) => PathfindGoal;
   /**
    * At least `radius` blocks away from an entity.
    */
-  awayFromEntity(target: EntityTarget, radius: number): PathfindGoal;
+  awayFromEntity: (target: EntityTarget, radius: number) => PathfindGoal;
   /**
    * Reached when any of `nested` is. At least one goal; nested at most 16
    * levels deep.
    */
-  any(nested: readonly PathfindGoal[]): PathfindGoal;
+  any: (nested: readonly PathfindGoal[]) => PathfindGoal;
 }
 
 export const goals: PathGoals = {

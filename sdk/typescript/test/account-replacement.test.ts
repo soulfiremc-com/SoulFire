@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect } from "effect";
-import { expect, it } from "vitest";
+import { expect, test } from "vitest";
 import { SoulFireInstance } from "../src/client.js";
 import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
 import { BotService } from "../src/generated/soulfire/bot_pb.js";
@@ -11,7 +11,7 @@ import {
   type InstanceReplaceAccountsRequest,
 } from "../src/generated/soulfire/instance_pb.js";
 
-it("sends complete and empty account replacements through the atomic RPC", () =>
+test("sends complete and empty account replacements through the atomic RPC", () =>
   Effect.runPromise(
     Effect.gen(function* () {
       const requests: InstanceReplaceAccountsRequest[] = [];
@@ -36,7 +36,7 @@ it("sends complete and empty account replacements through the atomic RPC", () =>
       });
       yield* instance.replaceAccounts([account]);
       yield* instance.replaceAccounts([]);
-      expect(requests.map((r) => ({ id: r.id, accounts: r.accounts }))).toEqual([
+      expect(requests.map((r) => ({ id: r.id, accounts: r.accounts }))).toStrictEqual([
         { id: instance.id, accounts: [account] },
         { id: instance.id, accounts: [] },
       ]);

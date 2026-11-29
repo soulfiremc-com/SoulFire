@@ -113,7 +113,7 @@ describe("beat-game planner", () => {
       strategy: defaultBeatGameStrategy,
     });
 
-    expect(decision).toEqual({ type: "activate-end-portal", action: "activate-end-portal" });
+    expect(decision).toStrictEqual({ type: "activate-end-portal", action: "activate-end-portal" });
   });
 
   it("stocks food for the End when a hunt has led it away from the portal room", () => {
@@ -218,7 +218,7 @@ describe("beat-game planner", () => {
       strategy: defaultBeatGameStrategy,
     });
 
-    expect(decision).toEqual({ type: "activate-end-portal", action: "activate-end-portal" });
+    expect(decision).toStrictEqual({ type: "activate-end-portal", action: "activate-end-portal" });
   });
 
   it("fights the dragon with what it carried into the End", () => {
@@ -232,7 +232,7 @@ describe("beat-game planner", () => {
       strategy: defaultBeatGameStrategy,
     });
 
-    expect(decision).toEqual({
+    expect(decision).toStrictEqual({
       type: "fight-ender-dragon",
       action: "fight-ender-dragon",
     });
@@ -263,7 +263,7 @@ describe("beat-game planner", () => {
       strategy: defaultBeatGameStrategy,
     });
 
-    expect(decision).toEqual({
+    expect(decision).toStrictEqual({
       type: "activate-end-portal",
       action: "activate-end-portal",
     });
@@ -276,7 +276,7 @@ describe("beat-game planner", () => {
       strategy: defaultBeatGameStrategy,
     });
 
-    expect(decision).toEqual({
+    expect(decision).toStrictEqual({
       type: "recover-death",
       action: "recover-death",
     });
@@ -309,7 +309,10 @@ describe("beat-game planner", () => {
         strategy: defaultBeatGameStrategy,
       });
 
-      expect(nether).toEqual({ type: "return-through-portal", action: "return-through-portal" });
+      expect(nether).toStrictEqual({
+        type: "return-through-portal",
+        action: "return-through-portal",
+      });
       expect(overworld.type).toBe("satisfy-requirement");
     },
   );
@@ -326,7 +329,10 @@ describe("beat-game planner", () => {
       strategy: defaultBeatGameStrategy,
     });
 
-    expect(decision).toEqual({ type: "return-through-portal", action: "return-through-portal" });
+    expect(decision).toStrictEqual({
+      type: "return-through-portal",
+      action: "return-through-portal",
+    });
   });
 
   it("returns to the Overworld while wounded without food while collecting in the Nether", () => {
@@ -343,7 +349,10 @@ describe("beat-game planner", () => {
       strategy: defaultBeatGameStrategy,
     });
 
-    expect(decision).toEqual({ type: "return-through-portal", action: "return-through-portal" });
+    expect(decision).toStrictEqual({
+      type: "return-through-portal",
+      action: "return-through-portal",
+    });
   });
 
   it("acquires emergency food instead of retreating without regeneration", () => {
@@ -1226,7 +1235,7 @@ describe("beat-game planner", () => {
       strategy: defaultBeatGameStrategy,
     });
 
-    expect(decision).toEqual({
+    expect(decision).toStrictEqual({
       type: "build-and-enter-nether",
       action: "build-and-enter-nether",
     });

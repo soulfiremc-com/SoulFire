@@ -122,7 +122,7 @@ describe("SoulFireAdmin", () => {
           });
           const metrics = yield* soulfire.admin.instanceMetrics("instance-id");
           const collected = yield* Stream.runCollect(soulfire.admin.logs({}));
-          const logs = Array.from(collected);
+          const logs = [...collected];
           const scripts = yield* soulfire.admin.scripts("instance-id");
           const collected1 = yield* Stream.runCollect(
             soulfire.admin.dryRunScript("instance-id", {
@@ -130,7 +130,7 @@ describe("SoulFireAdmin", () => {
               triggerNodeId: "trigger-id",
             }),
           );
-          const dryRun = Array.from(collected1);
+          const dryRun = [...collected1];
           yield* soulfire.close();
           expect(client.username).toBe("operator");
           expect(token).toBe("secret-token");

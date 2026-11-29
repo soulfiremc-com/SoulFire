@@ -1,9 +1,9 @@
 import { BotSession, type SoulFireBot } from "@soulfiremc/sdk";
 import { Deferred, Effect, Fiber, Stream } from "effect";
-import { expect, it } from "vitest";
+import { expect, test } from "vitest";
 import { beatGame } from "../src/index.js";
 
-it("interrupts beat-game setup before the first SDK observation arrives", () =>
+test("interrupts beat-game setup before the first SDK observation arrives", () =>
   Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {

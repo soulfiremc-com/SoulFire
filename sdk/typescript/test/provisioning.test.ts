@@ -222,8 +222,8 @@ describe("named bot setup", () => {
             }),
           ),
         );
-        expect(install).toHaveBeenCalledOnce();
-        expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+        expect(install).toHaveBeenCalledTimes(1);
+        expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
         expect(closed).toBe(true);
       } finally {
         install.mockRestore();
@@ -256,7 +256,7 @@ describe("named bot setup", () => {
         }),
       ),
     );
-    expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
     expect(fixture.subscriptions).toBe(0);
   });
 
@@ -270,7 +270,7 @@ describe("named bot setup", () => {
         }),
       ),
     );
-    expect(fixture.states).toEqual([]);
+    expect(fixture.states).toStrictEqual([]);
     expect(fixture.subscriptions).toBe(0);
   });
 
@@ -291,7 +291,7 @@ describe("named bot setup", () => {
         ),
       );
       expect(Exit.isSuccess(exit)).toBe(true);
-      expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+      expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
       expect(fixture.subscriptions).toBe(0);
     },
   );
@@ -312,7 +312,7 @@ describe("named bot setup", () => {
       _tag: "SoulFireRpcError",
       code: Code.PermissionDenied,
     });
-    expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
     expect(fixture.subscriptions).toBe(0);
   });
 
@@ -329,7 +329,7 @@ describe("named bot setup", () => {
         }),
       ),
     );
-    expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
     expect(fixture.subscriptions).toBe(0);
   });
 
@@ -346,7 +346,7 @@ describe("named bot setup", () => {
         }),
       ),
     );
-    expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
     expect(fixture.subscriptions).toBe(0);
   });
 
@@ -382,7 +382,7 @@ describe("named bot setup", () => {
               const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
               yield* Effect.sleep("20 millis");
               expect(closing.pollUnsafe()).toBeUndefined();
-              expect(fixture.states).toEqual([BotDesiredState.RUNNING]);
+              expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING]);
               yield* Deferred.succeed(proceed, undefined);
               const deleted = yield* Fiber.join(deleting);
               expect(Exit.isSuccess(deleted)).toBe(deleteError === undefined);
@@ -391,7 +391,7 @@ describe("named bot setup", () => {
           }),
         ),
       );
-      expect(fixture.states).toEqual(
+      expect(fixture.states).toStrictEqual(
         deleteError === undefined
           ? [BotDesiredState.RUNNING]
           : [BotDesiredState.RUNNING, BotDesiredState.STOPPED],
@@ -424,7 +424,7 @@ describe("named bot setup", () => {
         }),
       ).pipe(Effect.ensuring(Deferred.succeed(proceed, undefined))),
     );
-    expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
     expect(fixture.subscriptions).toBe(0);
   });
 
@@ -460,7 +460,7 @@ describe("named bot setup", () => {
         }),
       ),
     );
-    expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
     expect(fixture.subscriptions).toBe(0);
   });
 
@@ -482,7 +482,7 @@ describe("named bot setup", () => {
         }),
       ),
     );
-    expect(fixture.states).toEqual([]);
+    expect(fixture.states).toStrictEqual([]);
     expect(fixture.subscriptions).toBe(0);
   });
 
@@ -501,7 +501,7 @@ describe("named bot setup", () => {
       ).pipe(Effect.flip),
     );
     expect(error._tag).toBe("SoulFireTimeoutError");
-    expect(fixture.states).toEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
     expect(fixture.subscriptions).toBe(0);
   });
 

@@ -79,7 +79,7 @@ describe("SoulFireProtocol", () => {
               maximumEncodedBytes: 128,
             }),
           );
-          const events = Array.from(collected);
+          const events = [...collected];
           const sent = yield* protocol.send(new Uint8Array([1, 2]), {
             expectedName: "minecraft:game_event",
           });
@@ -87,7 +87,7 @@ describe("SoulFireProtocol", () => {
           expect(info.minecraftProtocolVersion).toBe(772);
           expect(schemas[0]?.networkId).toBe(31);
           expect(events[0]?.sequence).toBe(1n);
-          expect(sent).toEqual({
+          expect(sent).toStrictEqual({
             name: "minecraft:game_event",
             encodedBytes: 2,
           });

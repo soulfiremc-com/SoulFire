@@ -300,7 +300,7 @@ describe("SoulFire", () => {
               };
             }),
           );
-          expect(result).toEqual({
+          expect(result).toStrictEqual({
             actionId: "00000000-0000-0000-0000-000000000002",
             echoed: "effect",
             serverId: "server-id",
@@ -348,12 +348,12 @@ describe("SoulFire", () => {
               (tick) => tick.json,
             ),
           );
-          const ticks = Array.from(collected);
+          const ticks = [...collected];
           expect(response).toMatchObject({
             typeName: "soulfire.plugin.example.v1.EchoResponse",
             json: { message: "reflective" },
           });
-          expect(ticks).toEqual([{ sequence: 1 }, { sequence: 2 }, { sequence: 3 }]);
+          expect(ticks).toStrictEqual([{ sequence: 1 }, { sequence: 2 }, { sequence: 3 }]);
         }),
       ),
     ));
@@ -382,7 +382,7 @@ describe("SoulFire", () => {
               method: "POST",
             }),
           );
-          expect(requests).toEqual(["POST /soulfire.v1.SdkService/Handshake"]);
+          expect(requests).toStrictEqual(["POST /soulfire.v1.SdkService/Handshake"]);
           expect(response.status).toBe(201);
           expect(response.headers.get("X-Test")).toBe("effect-platform");
           const body1 = yield* Effect.promise(() => response.text());
@@ -505,7 +505,7 @@ describe("SoulFire", () => {
           const session = yield* bot.observe({ filter: {} });
           expect(event._tag).toBe("Some");
           expect(session.state.sequence).toBe(1n);
-          expect(deadlines).toEqual([undefined, undefined]);
+          expect(deadlines).toStrictEqual([undefined, undefined]);
           yield* session.close();
           yield* soulfire.close();
         }),
