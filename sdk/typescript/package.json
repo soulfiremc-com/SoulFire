@@ -1,6 +1,6 @@
 {
   "name": "@soulfiremc/sdk",
-  "version": "2.10.8",
+  "version": "2.10.9",
   "description": "TypeScript SDK for SoulFire, Minecraft bots that run the real game client. Connects over gRPC-Web.",
   "keywords": [
     "automation",
