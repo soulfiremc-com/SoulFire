@@ -10501,7 +10501,8 @@ const NARROW_FOOTING_FILL_TIMEOUT_MS = 4000;
 // Cells within 60 degrees of the push direction: the one straight behind and
 // the two beside it.
 const KNOCKBACK_EDGE_MINIMUM_ALIGNMENT = 0.5;
-const KNOCKBACK_EDGE_FILL_TIMEOUT_MS = 3000;
+const KNOCKBACK_EDGE_STEP_TIMEOUT_MS = 2000;
+const KNOCKBACK_EDGE_STEP_RADIUS = 0.35;
 const NARROW_FOOTING_RECENT_HIT_MS = 2000;
 // A live run spent 35 and then 48 seconds trying to climb a pillar beside a
 // hoglin, which hit it the whole time until it died.
@@ -11069,9 +11070,14 @@ function defendAgainstSingleTarget(
 
 /// A shot pushes the bot away from the shooter. Two live bots fought blazes
 /// at the edge of a drop over the Nether lava sea, and a fireball knocked each
-/// of them over that edge. Before a fight with a ranged or flying hostile, the
-/// bot fills the open floor cells on the side away from it. That is at most
-/// three blocks, so it costs far less time under fire than a full platform.
+/// of them over that edge. Before a fight with a ranged or flying hostile on
+/// such an edge, the bot steps one block toward the shooter, so a push has a
+/// block of floor to cross before the drop.
+///
+/// It used to fill the drop instead. A live bot sneaked to the edge to place
+/// the block, its sneaking did not hold it there, and it walked off the edge
+/// into the lava. Another's build task walked it over the edge. Neither walks
+/// toward the drop now.
 function guardKnockbackEdge(
   state: RunState,
   observation: BeatGameObservation,
@@ -11081,14 +11087,7 @@ function guardKnockbackEdge(
     const awayX = observation.player.position.x - shooter.x;
     const awayZ = observation.player.position.z - shooter.z;
     const awayLength = Math.hypot(awayX, awayZ);
-    const blockId = NARROW_FOOTING_FILL_BLOCK_IDS.find(
-      (itemId) => (observation.inventory.counts[itemId] ?? 0) > 0,
-    );
-    if (
-      awayLength < 1 ||
-      blockId === undefined ||
-      (yield* isPlayerInFluid(state.driver, observation.player.position))
-    ) {
+    if (awayLength < 1 || (yield* isPlayerInFluid(state.driver, observation.player.position))) {
       return;
     }
     const feet = {
@@ -11103,7 +11102,12 @@ function guardKnockbackEdge(
       selector: {},
       maximumResults: 27,
     });
-    const openCells: { x: number; y: number; z: number }[] = [];
+    const floorAt = (x: number, z: number) =>
+      floor.find(
+        ({ position }) =>
+          position.x === feet.x + x && position.y === feet.y - 1 && position.z === feet.z + z,
+      );
+    let openCells = 0;
     for (const x of [-1, 0, 1]) {
       for (const z of [-1, 0, 1]) {
         if (
@@ -11113,59 +11117,61 @@ function guardKnockbackEdge(
         ) {
           continue;
         }
-        const cell = floor.find(
-          ({ position }) =>
-            position.x === feet.x + x && position.y === feet.y - 1 && position.z === feet.z + z,
-        );
+        const cell = floorAt(x, z);
         if (cell?.solid !== true && cell?.blockId !== "minecraft:water") {
-          openCells.push({ x, y: -1, z });
+          openCells += 1;
         }
       }
     }
-    if (openCells.length === 0) {
+    if (openCells === 0) {
+      return;
+    }
+    const toward = ENCLOSURE_SIDES.toSorted(
+      (left, right) => left.x * awayX + left.z * awayZ - (right.x * awayX + right.z * awayZ),
+    )[0];
+    if (toward === undefined || floorAt(toward.x, toward.z)?.solid !== true) {
+      return;
+    }
+    const stepFeet = yield* queryExactBlock(state.driver, {
+      ...feet,
+      x: feet.x + toward.x,
+      z: feet.z + toward.z,
+    });
+    const stepHead = yield* queryExactBlock(state.driver, {
+      ...feet,
+      x: feet.x + toward.x,
+      y: feet.y + 1,
+      z: feet.z + toward.z,
+    });
+    if (isSolid(stepFeet) || isSolid(stepHead)) {
       return;
     }
     yield* emit(state, {
       type: "diagnostic",
-      message: "Filling the drop behind the bot before a ranged fight",
-      data: { position: observation.player.position, openCells: openCells.length },
+      message: "Stepping back from the drop behind the bot before a ranged fight",
+      data: { position: observation.player.position, openCells },
     });
-    // A live bot walking a route took a fireball, and the build task walked
-    // it on toward the cell it was to fill. It went over that edge into the
-    // lava below. The bot stops and sneaks at once, since a sneaking player
-    // is not pushed off an edge, and fills the cells beside it in place, as
-    // a player bridges. A diagonal cell left open is built as before.
-    const standing = { ...feet, y: feet.y - 1 };
-    const diagonalCells = openCells.filter(({ x, z }) => x !== 0 && z !== 0);
+    yield* state.driver.act({ type: "reset-movement" });
     yield* state.driver
-      .withControl(
-        Effect.gen(function* () {
-          yield* state.driver.act({ type: "reset-movement" });
-          yield* state.driver.act({ type: "set-movement", sneak: true });
-          for (const cell of openCells.filter(({ x, z }) => x === 0 || z === 0)) {
-            const target = { ...standing, x: standing.x + cell.x, z: standing.z + cell.z };
-            yield* sneakPastSupportEdge(state, standing, target);
-            yield* placeDryShaftRecoveryBlock(
-              state.driver,
-              standing,
-              horizontalPlacementFace(standing, target),
-              target,
-            ).pipe(Effect.ignore);
-          }
-        }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+      .pathfind(
+        {
+          x: feet.x + toward.x + 0.5,
+          y: feet.y,
+          z: feet.z + toward.z + 0.5,
+          dimension: feet.dimension,
+        },
+        KNOCKBACK_EDGE_STEP_RADIUS,
+        {
+          ...state.strategy.path,
+          allowMining: false,
+          allowPlacing: false,
+          maxFallDistance: 0,
+          maxSearchTimeMs: Math.min(state.strategy.path.maxSearchTimeMs, 1000),
+        },
       )
       .pipe(
-        Effect.andThen(
-          diagonalCells.length === 0
-            ? Effect.void
-            : buildStructure(state.driver, {
-                origin: feet,
-                blocks: diagonalCells.map((offset) => ({ offset, blockId })),
-                path: { ...state.strategy.path, allowMining: false, allowPlacing: true },
-              }),
-        ),
         Effect.timeoutOrElse({
-          duration: KNOCKBACK_EDGE_FILL_TIMEOUT_MS,
+          duration: KNOCKBACK_EDGE_STEP_TIMEOUT_MS,
           orElse: () => Effect.void,
         }),
         Effect.ignore,

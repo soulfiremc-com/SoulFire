@@ -3772,7 +3772,7 @@ describe("beat-game run lifecycle", () => {
     expect(driver.tasks).not.toContainEqual(objectContaining({ type: "build" }));
   });
 
-  it("sneaks and fills the drop beside it in place before a blaze fight", async () => {
+  it("steps toward a blaze from the edge of a drop before fighting it", async () => {
     const driver = new FakeBeatGameDriver();
     const nether = "minecraft:the_nether";
     const counts = {
@@ -3876,21 +3876,17 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    // The cell straight west is placed against the block underfoot while
-    // sneaking, and no build task walks the bot toward it.
-    expect(sneaked.length).toBeGreaterThan(0);
-    expect(placements).toContainEqual({
-      against: { x: 0, y: 63, z: 0, dimension: nether },
-      face: "west",
-    });
-    for (const build of driver.tasks.filter(({ type }) => type === "build")) {
-      expect(build).not.toMatchObject({
-        blocks: arrayContaining([objectContaining({ offset: { x: -1, y: -1, z: 0 } })]),
-      });
-    }
+    // It steps a block east, toward the blaze, away from the drop, and
+    // neither sneaks nor builds toward the edge.
+    expect(driver.paths).toContainEqual(
+      objectContaining({ position: { x: 1.5, y: 64, z: 0.5, dimension: nether } }),
+    );
+    expect(sneaked).toHaveLength(0);
+    expect(placements).toHaveLength(0);
+    expect(driver.tasks.some(({ type }) => type === "build")).toBe(false);
   }, 15_000);
 
-  it("fills only the drop behind it before fighting a blaze from a bridge", async () => {
+  it("steps along a bridge toward a blaze before fighting it", async () => {
     const driver = new FakeBeatGameDriver();
     const nether = "minecraft:the_nether";
     const counts = {
@@ -3978,18 +3974,13 @@ describe("beat-game run lifecycle", () => {
 
     // A blaze never stands on the floor, so a full platform only costs time.
     // Its fireballs push the bot away from it, and two live bots went over
-    // the edge behind them into lava, so the open cells on that side fill.
+    // the edge behind them into lava, so it steps a block toward the blaze
+    // along the bridge rather than build or walk toward the edge.
     expect(driver.tasks).toContainEqual(objectContaining({ type: "attack-entity" }));
-    const builds = driver.tasks.filter(({ type }) => type === "build");
-    expect(builds.length).toBeGreaterThan(0);
-    for (const build of builds) {
-      expect(build).toMatchObject({
-        blocks: [
-          objectContaining({ offset: { x: -1, y: -1, z: -1 } }),
-          objectContaining({ offset: { x: -1, y: -1, z: 1 } }),
-        ],
-      });
-    }
+    expect(driver.tasks.some(({ type }) => type === "build")).toBe(false);
+    expect(driver.paths).toContainEqual(
+      objectContaining({ position: { x: 1.5, y: 64, z: 0.5, dimension: nether } }),
+    );
   });
 
   it("fights the blazes around it once fleeing them keeps failing", async () => {
@@ -18482,40 +18473,50 @@ describe("beat-game run lifecycle", () => {
       Stream.concat(Stream.never),
     );
 
-    const response = await Effect.runPromise(
+    const environmental: string[] = [];
+    await Effect.runPromise(
       Effect.scoped(
-        beatGameWithDriver(driver, {
-          // The live run used the fast profile, which keeps working down to
-          // 12 health.
-          strategy: { observationPollMs: 1, minimumHealth: 12 },
-          hooks: {
-            satisfyRequirement: () =>
-              Effect.sync(() => {
-                actionStarted.resolve(undefined);
-              }).pipe(Effect.andThen(Effect.never)),
-          },
-        }).pipe(
-          Effect.flatMap((run) =>
-            run.events.pipe(
-              Stream.filter(
-                (event) =>
-                  event.type === "diagnostic" &&
-                  (event.message === "Environmental damage interrupted the action" ||
-                    event.message === "Filling the drop behind the bot before a ranged fight"),
-              ),
-              Stream.runHead,
-              Effect.timeout("5 seconds"),
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            // The live run used the fast profile, which keeps working down to
+            // 12 health.
+            strategy: { observationPollMs: 1, minimumHealth: 12 },
+            hooks: {
+              satisfyRequirement: () =>
+                Effect.sync(() => {
+                  actionStarted.resolve(undefined);
+                }).pipe(Effect.andThen(Effect.never)),
+            },
+          });
+          yield* run.events.pipe(
+            Stream.runForEach((event) =>
+              event.type === "diagnostic" &&
+              event.message === "Environmental damage interrupted the action"
+                ? Effect.sync(() => {
+                    environmental.push(event.message);
+                  })
+                : Effect.void,
             ),
-          ),
-        ),
+            Effect.forkScoped,
+          );
+          yield* sleepWhile(
+            () =>
+              environmental.length === 0 &&
+              !driver.tasks.some(
+                (task) =>
+                  task.type === "attack-entity" && task.target.networkId === blaze.networkId,
+              ),
+          ).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+          yield* run.stop;
+        }),
       ),
     );
 
-    // The ranged fight guards the drop behind the bot before it turns on
-    // the blaze.
-    expect(Option.getOrUndefined(response)).toMatchObject({
-      message: "Filling the drop behind the bot before a ranged fight",
-    });
+    // The burn counts as the blaze's attack, so the bot turns on the blaze.
+    expect(environmental).toHaveLength(0);
+    expect(driver.tasks).toContainEqual(
+      objectContaining({ type: "attack-entity", target: objectContaining({ networkId: 31 }) }),
+    );
   });
 
   it("keeps working through a wither tick instead of escaping it", async () => {
