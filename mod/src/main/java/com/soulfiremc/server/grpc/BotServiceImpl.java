@@ -31,6 +31,7 @@ import com.soulfiremc.server.InstanceManager;
 import com.soulfiremc.server.SoulFireServer;
 import com.soulfiremc.server.bot.BotConnection;
 import com.soulfiremc.server.bot.BotControlLeaseManager;
+import com.soulfiremc.server.bot.BotThreadExecution;
 import com.soulfiremc.server.bot.CompletableControlTask;
 import com.soulfiremc.server.bot.ControlResource;
 import com.soulfiremc.server.bot.ControlStopReason;
@@ -89,6 +90,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
@@ -103,6 +105,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @Slf4j
 @RequiredArgsConstructor
 public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
+  private static final Duration INVENTORY_STATE_TIMEOUT = Duration.ofSeconds(60);
   private final SoulFireServer soulFireServer;
 
   /// Runtime snapshot for a single bot computed inside the bot's context, used
@@ -271,10 +274,7 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
       .setExperienceProgress(player.experienceProgress);
 
     // Add dimension
-    var level = Objects.requireNonNull(
-      minecraft.level,
-      "Bot level is not available"
-    );
+    var level = requireLevel(minecraft);
     var dimension = level.dimension().identifier().toString();
     builder.setDimension(dimension);
 
@@ -321,6 +321,18 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
 
   private static <T> T callInBotContext(BotConnection botConnection, Callable<T> callable) throws Exception {
     return botConnection.runnableWrapper().wrap(callable).call();
+  }
+
+  /// Returns the bot's world. A connected bot has no world while it logs in, during the
+  /// configuration phase, or while a proxy moves it between servers.
+  static ClientLevel requireLevel(Minecraft minecraft) {
+    var level = minecraft.level;
+    if (level == null) {
+      throw Status.FAILED_PRECONDITION
+        .withDescription("Bot level is not available")
+        .asRuntimeException();
+    }
+    return level;
   }
 
   private static void executeAction(BotConnection bot, Runnable action) throws Exception {
@@ -638,8 +650,8 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
           var info = callInBotContext(activeBot, () -> {
             var minecraft = activeBot.minecraft();
             var player = minecraft.player;
-            if (player == null) {
-              // Connected/handshaking but the player has not spawned yet.
+            if (player == null || minecraft.level == null) {
+              // Connected/handshaking but the player has not spawned into a world yet.
               return new BotRuntimeInfo(null, BotConnectionPhase.BOT_CONNECTION_PHASE_CONNECTING, null);
             }
             // Don't include inventory for list view (too expensive)
@@ -714,7 +726,7 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
         var liveState = callInBotContext(activeBot, () -> {
           var minecraft = activeBot.minecraft();
           var player = minecraft.player;
-          return player != null
+          return player != null && minecraft.level != null
             ? buildLiveState(minecraft, player, true)
             : null;
         });
@@ -1638,7 +1650,7 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
     var buttons = new ArrayList<ContainerButton>();
 
     switch (menu) {
-      case StonecutterMenu stonecutterMenu -> {
+      case StonecutterMenu stonecutterMenu when level != null -> {
         var recipes = stonecutterMenu.getVisibleRecipes().entries();
         var context = SlotDisplayContext.fromLevel(level);
         for (var i = 0; i < recipes.size(); i++) {
@@ -1662,7 +1674,9 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
           var available = hasItem && requiredLevel > 0;
           var disabled = !available || !creative && (currency < cost || player.experienceLevel < Math.max(requiredLevel, cost));
           var label = Component.literal("Enchant Slot " + (i + 1));
-          var clue = level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(enchantmentMenu.enchantClue[i]);
+          var clue = level == null
+            ? Optional.<Holder.Reference<Enchantment>>empty()
+            : level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(enchantmentMenu.enchantClue[i]);
           if (available && enchantmentMenu.levelClue[i] >= 0 && clue.isPresent()) {
             label = Enchantment.getFullname(clue.get(), enchantmentMenu.levelClue[i]).copy();
           }
@@ -2158,6 +2172,15 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
     return valid;
   }
 
+  private static LocalPlayer requireInventoryReady(Minecraft minecraft) {
+    var player = minecraft.player;
+    if (player == null) {
+      throw Status.FAILED_PRECONDITION.withDescription("Bot player is not available").asRuntimeException();
+    }
+    requireLevel(minecraft);
+    return player;
+  }
+
   @Override
   public void getInventoryState(BotInventoryStateRequest request, StreamObserver<BotInventoryStateResponse> responseObserver) {
     var instanceId = UUID.fromString(request.getInstanceId());
@@ -2172,18 +2195,16 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
 
       var instance = optionalInstance.get();
       var activeBot = instance.botConnections().get(botId);
-      if (activeBot == null) {
+      if (activeBot == null || activeBot.isDisconnected()) {
         throw Status.FAILED_PRECONDITION.withDescription("Bot '%s' is not online".formatted(botId)).asRuntimeException();
       }
 
-      var response = callInBotContext(activeBot, () -> {
+      // Fail fast instead of queueing work for a bot that has no world yet.
+      requireInventoryReady(activeBot.minecraft());
+      // Icon rendering runs on the game thread and can take longer than a plain state read.
+      var response = BotThreadExecution.call(activeBot, INVENTORY_STATE_TIMEOUT, () -> {
         var minecraft = activeBot.minecraft();
-        var player = minecraft.player;
-        if (player == null) {
-          throw Status.FAILED_PRECONDITION.withDescription("Bot player is not available").asRuntimeException();
-        }
-
-        return minecraft.submit(() -> buildInventoryStatePublic(minecraft, player, true)).get(60, TimeUnit.SECONDS);
+        return buildInventoryStatePublic(minecraft, requireInventoryReady(minecraft), true);
       });
 
       responseObserver.onNext(response);
@@ -2275,13 +2296,14 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
       var activeBot = instance.botConnections().get(botId);
       var responseBuilder = BotGetDialogResponse.newBuilder();
 
-      if (activeBot != null) {
-        var dialog = callInBotContext(activeBot, () -> activeBot.minecraft().submit(() -> {
+      if (activeBot != null && !activeBot.isDisconnected()) {
+        var dialog = BotThreadExecution.call(activeBot, () -> {
           if (activeBot.minecraft().gui.screen() instanceof ConfirmLinkScreen link) return LinkConfirmationDialog.describe(link);
           var holder = DialogHandler.getCurrentDialog(activeBot);
+          // Servers can show dialogs during the configuration phase, before the bot has a level.
           return holder == null ? null : DialogStateMapper.describe(holder,
             (IDialogScreen) activeBot.minecraft().gui.screen(), activeBot.minecraft().level);
-        }).get(10, TimeUnit.SECONDS));
+        });
         if (dialog != null) responseBuilder.setDialog(dialog);
       }
 

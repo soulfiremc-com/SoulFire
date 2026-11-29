@@ -21,6 +21,7 @@ import com.mojang.blaze3d.platform.FramerateLimitTracker;
 import com.mojang.blaze3d.platform.Window;
 import com.soulfiremc.server.SoulFireScheduler;
 import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import net.minecraft.client.InactivityFpsLimit;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -28,6 +29,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Util;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -76,6 +78,18 @@ final class BotThreadExecutionTest {
         caller.interrupt();
         caller.join();
       }
+    }
+  }
+
+  @Test
+  void stalledGameThreadFailsWithDeadlineExceeded() {
+    try (var tasks = new BotThreadTasks()) {
+      var bot = bot(tasks);
+      var calls = new AtomicInteger();
+      var error = assertThrows(StatusRuntimeException.class,
+        () -> BotThreadExecution.call(bot, Duration.ofMillis(50), calls::incrementAndGet));
+      assertEquals(Status.Code.DEADLINE_EXCEEDED, error.getStatus().getCode());
+      assertEquals(0, calls.get());
     }
   }
 

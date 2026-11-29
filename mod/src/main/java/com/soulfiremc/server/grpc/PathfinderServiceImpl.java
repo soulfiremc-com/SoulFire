@@ -61,10 +61,7 @@ public final class PathfinderServiceImpl
     try {
       var bot = requireBot(request);
       var setup = BotThreadExecution.call(bot, () -> {
-        var level = Objects.requireNonNull(
-          bot.minecraft().level,
-          "Bot level is not available"
-        );
+        var level = BotServiceImpl.requireLevel(bot.minecraft());
         return new PlanningSetup(
           PathfindingSupport.resolveGoal(bot, request.getGoal()).scorer(),
           PathfindingSupport.buildConstraint(bot, request.getOptions()),

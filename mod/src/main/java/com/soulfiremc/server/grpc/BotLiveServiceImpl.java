@@ -822,7 +822,7 @@ public final class BotLiveServiceImpl extends BotLiveServiceGrpc.BotLiveServiceI
       var snapshot = callInBotContext(connection, () -> {
         var minecraft = connection.minecraft();
         var player = minecraft.player;
-        if (player == null) {
+        if (player == null || minecraft.level == null) {
           return null;
         }
         return new TickSnapshot(

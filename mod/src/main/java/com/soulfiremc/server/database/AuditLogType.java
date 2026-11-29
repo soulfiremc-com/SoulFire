@@ -17,9 +17,22 @@
  */
 package com.soulfiremc.server.database;
 
+import java.util.Arrays;
+import java.util.Optional;
+
+/// Audit log types stored by name in `instance_audit_logs.type`.
+/// Removed types stay in old rows, so read stored names with [#fromStoredName(String)].
 public enum AuditLogType {
   EXECUTE_COMMAND,
   BOT_DESIRED_STATE_CHANGE,
   BOT_RESTART,
-  PLUGIN_RPC,
+  PLUGIN_RPC;
+
+  /// Returns the type for a stored name, or empty when the name belongs to a removed
+  /// type (such as the old `AUTOMATION_*` types) or to a newer server version.
+  public static Optional<AuditLogType> fromStoredName(String name) {
+    return Arrays.stream(values())
+      .filter(type -> type.name().equals(name))
+      .findFirst();
+  }
 }

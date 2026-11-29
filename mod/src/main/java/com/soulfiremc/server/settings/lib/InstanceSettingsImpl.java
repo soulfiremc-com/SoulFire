@@ -29,6 +29,7 @@ import com.soulfiremc.server.util.SocketAddressHelper;
 import com.soulfiremc.server.util.structs.GsonInstance;
 import lombok.With;
 import lombok.extern.slf4j.Slf4j;
+import org.checkerframework.checker.nullness.qual.Nullable;
 
 import java.lang.reflect.Type;
 import java.net.SocketAddress;
@@ -66,9 +67,14 @@ public record InstanceSettingsImpl(Stem stem, Map<UUID, MinecraftAccount> mapped
                      List<SFProxy> proxies,
                      Map<String, Map<String, JsonElement>> persistentMetadata) implements SettingsSource.Stem<SettingsSource.Instance> {
     public static final Stem EMPTY = new Stem(Map.of(), List.of(), List.of(), Map.of());
+    private static final Gson PROXY_GSON =
+      GsonInstance.CONFIG_GSON.newBuilder()
+        .registerTypeAdapter(SocketAddress.class, SocketAddressHelper.TYPE_ADAPTER)
+        .create();
     private static final Gson PROFILE_GSON =
       GsonInstance.CONFIG_GSON.newBuilder()
         .registerTypeAdapter(MinecraftAccount.class, new MinecraftAccountAdapter())
+        .registerTypeAdapter(SFProxy.class, new ProxyDeserializer())
         .registerTypeAdapter(SocketAddress.class, SocketAddressHelper.TYPE_ADAPTER)
         .create();
 
@@ -80,6 +86,8 @@ public record InstanceSettingsImpl(Stem stem, Map<UUID, MinecraftAccount> mapped
       }
 
       accounts = List.copyOf(newAccounts.values());
+      // Stored proxies that could not be read are null; drop them so one bad entry cannot break the instance.
+      proxies = proxies == null ? List.of() : proxies.stream().filter(Objects::nonNull).toList();
       persistentMetadata = SFHelpers.nullToEmptyMap(persistentMetadata);
     }
 
@@ -108,6 +116,20 @@ public record InstanceSettingsImpl(Stem stem, Map<UUID, MinecraftAccount> mapped
         .addAllProxies(this.proxies.stream().map(SFProxy::toProto).toList())
         .addAllPersistentMetadata(SettingsSource.Stem.mapToSettingsNamespaceProto(this.persistentMetadata))
         .build();
+    }
+
+    /// Reads a stored proxy, or returns null when it is invalid, for example when its type
+    /// is missing or unknown. Gson would otherwise leave the enum field null.
+    private static class ProxyDeserializer implements JsonDeserializer<SFProxy> {
+      @Override
+      public @Nullable SFProxy deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context) {
+        try {
+          return PROXY_GSON.fromJson(json, SFProxy.class);
+        } catch (RuntimeException e) {
+          log.warn("Ignoring invalid stored proxy: {}", e.getMessage());
+          return null;
+        }
+      }
     }
 
     private static class MinecraftAccountAdapter

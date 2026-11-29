@@ -36,6 +36,14 @@ public final class BotThreadExecution {
     BotConnection bot,
     Callable<T> action
   ) throws Exception {
+    return call(bot, DEFAULT_TIMEOUT, action);
+  }
+
+  public static <T> T call(
+    BotConnection bot,
+    Duration timeout,
+    Callable<T> action
+  ) throws Exception {
     var minecraft = bot.minecraft();
     if (minecraft.isSameThread()) {
       return bot.runnableWrapper().wrap(action).call();
@@ -47,7 +55,7 @@ public final class BotThreadExecution {
       return action.call();
     }));
     try {
-      return result.get(DEFAULT_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+      return result.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
     } catch (CancellationException exception) {
       throw Status.UNAVAILABLE
         .withDescription("Bot connection is closing")

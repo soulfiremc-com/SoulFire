@@ -756,7 +756,7 @@ public final class InventoryServiceImpl
       throw invalid("target_block is required when kind is TOOL");
     }
     var requested = request.getTargetBlock();
-    var level = Objects.requireNonNull(context.bot.minecraft().level);
+    var level = BotServiceImpl.requireLevel(context.bot.minecraft());
     var currentDimension = level.dimension().identifier().toString();
     if (!requested.getDimension().isBlank()
       && !requested.getDimension().equals(currentDimension)) {
@@ -2064,10 +2064,7 @@ public final class InventoryServiceImpl
     public void tick() {
       var context = Context.create(bot);
       if (!interacted) {
-        var level = Objects.requireNonNull(
-          bot.minecraft().level,
-          "Bot level is not available"
-        );
+        var level = BotServiceImpl.requireLevel(bot.minecraft());
         var dimension = level.dimension().identifier().toString();
         if (!requestedPosition.getDimension().isBlank()
           && !requestedPosition.getDimension().equals(dimension)) {

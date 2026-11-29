@@ -60,13 +60,14 @@ import net.minecraft.server.dialog.input.BooleanInput;
 import net.minecraft.server.dialog.input.NumberRangeInput;
 import net.minecraft.server.dialog.input.SingleOptionInput;
 import net.minecraft.server.dialog.input.TextInput;
+import org.checkerframework.checker.nullness.qual.Nullable;
 
 import java.util.Optional;
 
 final class DialogStateMapper {
   private DialogStateMapper() {}
 
-  static ServerDialog describe(Holder<Dialog> holder, IDialogScreen screen, ClientLevel level) {
+  static ServerDialog describe(Holder<Dialog> holder, IDialogScreen screen, @Nullable ClientLevel level) {
     var dialog = holder.value();
     var common = dialog.common();
     var result = ServerDialog.newBuilder().setScreenId(screen.soulfire$getScreenId()).setTitle(common.title().getString())
@@ -154,8 +155,10 @@ final class DialogStateMapper {
     return result.build();
   }
 
-  private static Optional<DialogAction> describeAction(Action action, ClientLevel level) {
-    var json = Action.CODEC.encodeStart(level.registryAccess().createSerializationContext(JsonOps.INSTANCE), action).getOrThrow().getAsJsonObject();
+  private static Optional<DialogAction> describeAction(Action action, @Nullable ClientLevel level) {
+    // Configuration-phase dialogs have no level. Their actions are sent inline, so plain JSON ops can encode them.
+    var ops = level == null ? JsonOps.INSTANCE : level.registryAccess().createSerializationContext(JsonOps.INSTANCE);
+    var json = Action.CODEC.encodeStart(ops, action).getOrThrow().getAsJsonObject();
     var type = string(json, "type").replace("minecraft:", "");
     var result = DialogAction.newBuilder();
     switch (type) {

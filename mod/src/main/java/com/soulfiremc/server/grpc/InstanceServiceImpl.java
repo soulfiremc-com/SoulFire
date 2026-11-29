@@ -966,6 +966,13 @@ public final class InstanceServiceImpl extends InstanceServiceGrpc.InstanceServi
 
       var responseBuilder = InstanceAuditLogResponse.newBuilder();
       for (var auditLog : auditLogs) {
+        var storedType = AuditLogType.fromStoredName(auditLog.getType());
+        if (storedType.isEmpty()) {
+          // Older versions wrote types that no longer exist, for example AUTOMATION_RESET_MEMORY.
+          log.debug("Skipping audit log entry {} with unknown type {}", auditLog.getId(), auditLog.getType());
+          continue;
+        }
+
         var userRecord = dsl.selectFrom(Tables.USERS)
           .where(Tables.USERS.ID.eq(auditLog.getUserId()))
           .fetchOne();
@@ -977,11 +984,10 @@ public final class InstanceServiceImpl extends InstanceServiceGrpc.InstanceServi
             .setEmail(userRecord.getEmail());
         }
 
-        var auditLogType = AuditLogType.valueOf(auditLog.getType());
         responseBuilder.addEntry(InstanceAuditLogResponse.AuditLogEntry.newBuilder()
           .setId(auditLog.getId())
           .setUser(userBuilder.build())
-          .setType(switch (auditLogType) {
+          .setType(switch (storedType.get()) {
             case EXECUTE_COMMAND -> InstanceAuditLogResponse.AuditLogEntryType.EXECUTE_COMMAND;
             case BOT_DESIRED_STATE_CHANGE -> InstanceAuditLogResponse.AuditLogEntryType.BOT_DESIRED_STATE_CHANGE;
             case BOT_RESTART -> InstanceAuditLogResponse.AuditLogEntryType.BOT_RESTART;

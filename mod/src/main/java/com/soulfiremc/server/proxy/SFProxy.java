@@ -31,6 +31,14 @@ public record SFProxy(
   @Nullable String username,
   @Nullable String password) {
   public SFProxy {
+    // Gson builds records without enforcing @NonNull, so stored settings can reach this with nulls.
+    if (type == null) {
+      throw new IllegalArgumentException("Proxy type must be set!");
+    }
+    if (address == null) {
+      throw new IllegalArgumentException("Proxy address must be set!");
+    }
+
     if (type == ProxyType.SOCKS4 && password != null) {
       throw new IllegalArgumentException("SOCKS4 does not support passwords!");
     } else if (username != null && username.isBlank()) {
@@ -51,6 +59,10 @@ public record SFProxy(
   }
 
   public static SFProxy fromProto(ProxyProto proto) {
+    if (proto.getType() == ProxyProto.Type.UNRECOGNIZED) {
+      throw new IllegalArgumentException("Unknown proxy type: " + proto.getTypeValue());
+    }
+
     return new SFProxy(
       ProxyType.valueOf(proto.getType().name()),
       SocketAddressHelper.deserialize(proto.getAddress()),
