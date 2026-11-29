@@ -19,5 +19,8 @@ model = "z-ai/glm-5.3-flash"
 provider = "openai"
 base_url = "https://openrouter.ai/api/v1"
 emoji = false
+# The model reasons before it writes. A release with hundreds of commits used
+# up the 16384 token default before the notes were done.
+max_tokens = 32768
 # Older releases only list commits. Matching their style would copy that format.
 match_style = false
