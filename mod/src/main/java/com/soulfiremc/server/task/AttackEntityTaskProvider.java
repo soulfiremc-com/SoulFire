@@ -69,6 +69,7 @@ public final class AttackEntityTaskProvider
   private static final float MAX_ATTACK_RANGE = 6.0F;
   private static final double DIRECT_PURSUIT_RANGE = 12.0;
   private static final double DIRECT_PURSUIT_VERTICAL_RANGE = 2.5;
+  private static final double LINE_OF_SIGHT_APPROACH_RANGE = 1.0;
   private static final double DIRECT_PURSUIT_TERRAIN_LOOKAHEAD = 1.25;
   private static final Set<ControlResource> RESOURCES = Set.of(
     ControlResource.MOVEMENT,
@@ -176,6 +177,12 @@ public final class AttackEntityTaskProvider
     return value;
   }
 
+  /// Whether a target in reach is hidden behind blocks, so the bot must move
+  /// closer before it can hit it.
+  static boolean shouldCloseInForSight(boolean inReach, boolean hasLineOfSight) {
+    return inReach && !hasLineOfSight;
+  }
+
   static float pathfindingApproachRange(float attackRange) {
     return Math.max(1.0F, attackRange - 0.5F);
   }
@@ -261,6 +268,7 @@ public final class AttackEntityTaskProvider
     private final boolean useOffhandShield;
     private final int originalSelectedSlot;
     private PathfindingSupport.ResolvedGoal goal;
+    private @Nullable ResolvedGoal sightGoal;
     private float approachRange;
     private final List<ResolvedGoal> waitingGoals;
     private final com.soulfiremc.server.pathfinding.graph.constraint.PathConstraint
@@ -436,6 +444,24 @@ public final class AttackEntityTaskProvider
             : "Chasing entity")
           .setCurrent(attacks)
           .build());
+      }
+      // A target in reach through solid blocks cannot be hit. A live bot
+      // under a blaze spawner room swung at the blazes through the floor for
+      // half an hour. Without line of sight the bot closes in, digging if the
+      // route allows it, until it can see the target.
+      if (shouldCloseInForSight(distance <= effectiveRange, player.hasLineOfSight(attackTarget))) {
+        if (sightGoal == null) {
+          sightGoal = CombatTaskSupport.reachGoal(bot, target, LINE_OF_SIGHT_APPROACH_RANGE);
+        }
+        raiseShield(player, gameMode);
+        if (isPathGoalSatisfied(sightGoal.scorer(), player.blockPosition())) {
+          stopPath(ControlStopReason.CANCELLED, null);
+          bot.controlState().resetAll();
+          bot.rotationControl().lookAt(visiblePoint);
+        } else {
+          continuePath(sightGoal, PathPurpose.LINE_OF_SIGHT);
+        }
+        return;
       }
       if (distance > effectiveRange) {
         var movingInFluid = player.isInWater() || player.isInLava();
@@ -758,6 +784,7 @@ public final class AttackEntityTaskProvider
 
     private enum PathPurpose {
       APPROACH,
+      LINE_OF_SIGHT,
       DRAGON_STAGING
     }
   }

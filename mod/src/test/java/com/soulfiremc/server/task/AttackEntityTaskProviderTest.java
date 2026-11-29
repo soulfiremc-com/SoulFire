@@ -39,6 +39,15 @@ final class AttackEntityTaskProviderTest {
   }
 
   @Test
+  void closesInOnATargetInReachBehindBlocks() {
+    // As in a live run: blazes stood on a spawner room floor within reach of
+    // the bot below it, and every swing went into the floor.
+    assertTrue(AttackEntityTaskProvider.shouldCloseInForSight(true, false));
+    assertFalse(AttackEntityTaskProvider.shouldCloseInForSight(true, true));
+    assertFalse(AttackEntityTaskProvider.shouldCloseInForSight(false, false));
+  }
+
+  @Test
   void measuresReachFromTheNearestPointOnTheEntity() {
     var entity = new AABB(2.5, 0, -0.5, 3.5, 1, 0.5);
 
