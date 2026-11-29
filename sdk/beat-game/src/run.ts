@@ -214,6 +214,7 @@ const ENDERMAN_HUNT_MINIMUM_HEALTH = 18;
 /// healed, took a fireball, and burned to death in the fight that followed.
 const BLAZE_HUNT_MINIMUM_HEALTH = 16;
 const HUNT_HEAL_WAIT_MS = 3000;
+const BLAZE_SIGHT_RADIUS = 32;
 /// Health regenerates only from this food level up.
 const REGENERATION_MINIMUM_FOOD = 18;
 const OUTWARD_SEARCH_TURN_INTERVAL_MS = 10 * 60_000;
@@ -6717,6 +6718,7 @@ function takeCoverFromRangedFire(
     const archerNearby =
       recentArrowHit ||
       PROACTIVE_RANGED_HOSTILE_ENTITY_TYPES.has(threat.entityType) ||
+      threat.entityType === "minecraft:blaze" ||
       (yield* state.driver.queryEntities({
         origin: observation.player.position,
         radius: RANGED_THREAT_ESCAPE_TRIGGER_RADIUS,
@@ -11725,11 +11727,26 @@ function retreatAndRecover(
   // blazes behind it kept firing from about 21 blocks, past the nearby
   // threat check, until it burned to death. A recent hit from a shooter
   // that far sends the bot into cover, or into the fight when it cannot.
+  //
+  // A live bot fled a blaze the same way and ate seven seconds after its
+  // last fireball, past the window for a recent hit. The blaze was still in
+  // sight and knocked it into lava, so a blaze in sight counts as a shooter.
   const recoverWithoutNearbyThreat = (
     observation: BeatGameObservation,
     attemptsRemaining: number,
   ): Effect.Effect<void, BeatGameDriverError> =>
     findDistantRangedAttacker(state, observation).pipe(
+      Effect.filterOrElse(
+        (shooter) => shooter !== undefined,
+        () =>
+          findBlazeInSight(state, observation).pipe(
+            Effect.map((blaze) =>
+              blaze === undefined
+                ? undefined
+                : ({ target: blaze, response: "flee" } satisfies ImmediateThreat),
+            ),
+          ),
+      ),
       Effect.flatMap((shooter) =>
         shooter === undefined
           ? Effect.succeed(false)
@@ -18433,6 +18450,23 @@ function discoveryHopRadius(
   );
 }
 
+/// A blaze that can see the bot fires again whether or not it hit lately.
+function findBlazeInSight(
+  state: RunState,
+  observation: BeatGameObservation,
+): Effect.Effect<BeatGameEntityObservation | undefined, BeatGameDriverError> {
+  return state.driver
+    .queryEntities({
+      origin: { ...observation.player.position, y: observation.player.position.y + 1.62 },
+      radius: BLAZE_SIGHT_RADIUS,
+      selector: { entityTypes: ["minecraft:blaze"], alive: true, requireLineOfSight: true },
+      maximumResults: 1,
+    })
+    .pipe(
+      Effect.map((blazes) => blazes.find(({ entityType }) => entityType === "minecraft:blaze")),
+    );
+}
+
 /// An enderman hits for about 4.5 through iron and takes eight stone sword
 /// strikes. A live bot started one at 13 health and died to three hits.
 /// Returns whether the bot spent this turn healing instead of hunting.
@@ -18455,6 +18489,13 @@ function healBeforeHunt(
       observation.player.fireTicks > 0 ||
       (yield* isPlayerInLava(state.driver, observation.player.position))
     ) {
+      return true;
+    }
+    // A live bot ate in the open at nine health with a blaze in sight, and
+    // its next fireball knocked the bot into lava. A blaze in sight means
+    // cover first, and the cover eats and waits for health itself.
+    const blaze = yield* findBlazeInSight(state, observation);
+    if (blaze !== undefined && (yield* takeCoverFromRangedFire(state, observation, blaze))) {
       return true;
     }
     if (observation.player.food < 20 && hasUsableFood(observation)) {
