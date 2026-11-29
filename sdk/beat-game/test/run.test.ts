@@ -6519,6 +6519,73 @@ describe("beat-game run lifecycle", () => {
     expect(counts["minecraft:stone_pickaxe"]).toBeGreaterThan(0);
   }, 10_000);
 
+  it("eats to regenerate before it hunts blazes while wounded", async () => {
+    const driver = new FakeBeatGameDriver();
+    const store = new InMemoryBeatGameCheckpointStore();
+    const runId = "wounded-blaze-hunt-run";
+    const teamId = "wounded-blaze-hunt-team";
+    // As in the live run: 14 health and 17 food, one point short of the
+    // stomach that heals, on the way into a fortress.
+    driver.currentObservation = observation({
+      dimension: "minecraft:the_nether",
+      pathBuildingBlockCount: 64,
+      health: 14,
+      food: 17,
+      counts: {
+        "minecraft:golden_boots": 1,
+        "minecraft:cooked_beef": 16,
+        "minecraft:oak_log": 8,
+        "minecraft:cobblestone": 64,
+        "minecraft:stone_sword": 1,
+        "minecraft:stone_pickaxe": 1,
+        "minecraft:shield": 1,
+        "minecraft:ender_pearl": 14,
+      },
+    });
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+      }).pipe(Effect.andThen(Effect.never));
+    driver.xzPathResolver = (x, z, dimension, radius, policy) =>
+      Effect.sync(() => {
+        driver.xzPaths.push({ x, z, dimension, radius, policy });
+      }).pipe(Effect.andThen(Effect.never));
+    await Effect.runPromise(
+      store.save(checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, { runId, teamId }), undefined),
+    );
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            runId,
+            team: { teamId },
+            checkpointStore: store,
+            strategy: {
+              observationPollMs: 1,
+              riskProfile: BeatGameRiskProfile.FAST,
+              minimumHealth: 12,
+            },
+          });
+          yield* Effect.gen(function* () {
+            while (
+              driver.tasks.length === 0 &&
+              driver.paths.length === 0 &&
+              driver.xzPaths.length === 0
+            ) {
+              yield* Effect.sleep(1);
+            }
+          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* run.stop;
+        }),
+      ),
+    );
+
+    expect(driver.tasks[0]).toMatchObject({ type: "auto-eat", foodLevel: 20 });
+    expect(driver.paths).toHaveLength(0);
+    expect(driver.xzPaths).toHaveLength(0);
+  }, 10_000);
+
   it("replans a Nether search as soon as its last pickaxe breaks", async () => {
     const driver = new FakeBeatGameDriver();
     const store = new InMemoryBeatGameCheckpointStore();

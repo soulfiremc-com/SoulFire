@@ -210,7 +210,12 @@ const NETHER_EXPLORATION_CAVERN_Y = 50;
 const NETHER_CAVERN_LEG_RADIUS = 16;
 const OUTWARD_SEARCH_DISTANCE = 1024;
 const ENDERMAN_HUNT_MINIMUM_HEALTH = 18;
-const ENDERMAN_HUNT_HEAL_WAIT_MS = 3000;
+/// A live bot on the way into a fortress at 14 health and 17 food never
+/// healed, took a fireball, and burned to death in the fight that followed.
+const BLAZE_HUNT_MINIMUM_HEALTH = 16;
+const HUNT_HEAL_WAIT_MS = 3000;
+/// Health regenerates only from this food level up.
+const REGENERATION_MINIMUM_FOOD = 18;
 const OUTWARD_SEARCH_TURN_INTERVAL_MS = 10 * 60_000;
 // Entity interaction reaches about three blocks, so the bot closes in nearer.
 const PIGLIN_BARTER_APPROACH_RADIUS = 2;
@@ -12290,34 +12295,40 @@ function satisfyRequirementFromWorld(
           },
         });
       }
-      return Ref.get(state.checkpoint).pipe(
-        Effect.flatMap((checkpoint) => {
-          const explorationTarget = rememberedFortressTarget(
-            checkpoint.memory.places,
-            observation.player.position,
-          );
-          return huntOrExplore(
-            state,
-            observation,
-            { entityTypes: ["minecraft:blaze"], alive: true },
-            bufferedCollectionCount("blaze-rods", missing),
-            "find-nether-fortress",
-            {
-              preferredEntityTypes: new Set(["minecraft:blaze"]),
-              preferredRadius: state.strategy.entitySearchRadius,
-              maximumExplorationHops: 64,
-              path: state.strategy.path,
-              ...(explorationTarget === undefined ? {} : { explorationTarget }),
-              structureSearch: {
-                anchorBlockIds: new Set(NETHER_FORTRESS_BLOCK_IDS),
-                stationaryBlockIds: new Set(["minecraft:spawner"]),
-                placeKind: "FORTRESS",
-                scanRadius: NETHER_WIDE_SEARCH_RADIUS,
-                maximumResults: 2048,
-              },
-            },
-          );
-        }),
+      return healBeforeHunt(state, observation, BLAZE_HUNT_MINIMUM_HEALTH).pipe(
+        Effect.flatMap((healing) =>
+          healing
+            ? Effect.void
+            : Ref.get(state.checkpoint).pipe(
+                Effect.flatMap((checkpoint) => {
+                  const explorationTarget = rememberedFortressTarget(
+                    checkpoint.memory.places,
+                    observation.player.position,
+                  );
+                  return huntOrExplore(
+                    state,
+                    observation,
+                    { entityTypes: ["minecraft:blaze"], alive: true },
+                    bufferedCollectionCount("blaze-rods", missing),
+                    "find-nether-fortress",
+                    {
+                      preferredEntityTypes: new Set(["minecraft:blaze"]),
+                      preferredRadius: state.strategy.entitySearchRadius,
+                      maximumExplorationHops: 64,
+                      path: state.strategy.path,
+                      ...(explorationTarget === undefined ? {} : { explorationTarget }),
+                      structureSearch: {
+                        anchorBlockIds: new Set(NETHER_FORTRESS_BLOCK_IDS),
+                        stationaryBlockIds: new Set(["minecraft:spawner"]),
+                        placeKind: "FORTRESS",
+                        scanRadius: NETHER_WIDE_SEARCH_RADIUS,
+                        maximumResults: 2048,
+                      },
+                    },
+                  );
+                }),
+              ),
+        ),
       );
     }
     case "ender-pearls": {
@@ -18363,12 +18374,17 @@ function discoveryHopRadius(
 /// An enderman hits for about 4.5 through iron and takes eight stone sword
 /// strikes. A live bot started one at 13 health and died to three hits.
 /// Returns whether the bot spent this turn healing instead of hunting.
-function healBeforeEndermanHunt(
+function healBeforeHunt(
   state: RunState,
   observation: BeatGameObservation,
+  minimumHealth: number,
 ): Effect.Effect<boolean, BeatGameError | BeatGameDriverError> {
   return Effect.gen(function* () {
-    if (observation.player.health >= ENDERMAN_HUNT_MINIMUM_HEALTH) {
+    if (observation.player.health >= minimumHealth) {
+      return false;
+    }
+    // Without food a hungry bot never heals, so waiting would never end.
+    if (observation.player.food < REGENERATION_MINIMUM_FOOD && !hasUsableFood(observation)) {
       return false;
     }
     // A live bot thrown into lava started this meal there and burned to
@@ -18388,7 +18404,7 @@ function healBeforeEndermanHunt(
         path: state.strategy.path,
       });
     } else {
-      yield* Effect.sleep(ENDERMAN_HUNT_HEAL_WAIT_MS);
+      yield* Effect.sleep(HUNT_HEAL_WAIT_MS);
     }
     return true;
   });
@@ -18412,7 +18428,7 @@ function acquireEnderPearls(
     if (endermen.length > 0) {
       // A live bot with endermen in sight started its hunt at 12 health,
       // brought one from 40 to 5, and died to its last three hits.
-      if (yield* healBeforeEndermanHunt(state, observation)) {
+      if (yield* healBeforeHunt(state, observation, ENDERMAN_HUNT_MINIMUM_HEALTH)) {
         return;
       }
       yield* huntOrExplore(
@@ -18484,7 +18500,7 @@ function acquireEnderPearls(
           horizontalDistanceSquared(left.position, observation.player.position) -
           horizontalDistanceSquared(right.position, observation.player.position),
       )[0]?.position;
-    if (yield* healBeforeEndermanHunt(state, observation)) {
+    if (yield* healBeforeHunt(state, observation, ENDERMAN_HUNT_MINIMUM_HEALTH)) {
       return;
     }
     const searchTurns = Math.floor(
