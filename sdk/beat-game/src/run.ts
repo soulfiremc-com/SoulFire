@@ -923,6 +923,8 @@ const ICE_BLOCK_IDS = ["minecraft:ice", "minecraft:packed_ice", "minecraft:blue_
 // around, and drowned. Ice anywhere within eight blocks rules a fish out.
 const ICE_COVER_SEARCH_RADIUS = 8;
 const ICE_COVER_SEARCH_RISE = 2;
+/// A fish under ice stays under it, so it is left alone this long.
+const ICE_COVERED_FISH_MEMORY_MS = 600_000;
 const AQUATIC_HUNT_DROWNED_RADIUS = 24;
 const EMERGENCY_FOOD_ENTITY_TYPES = [
   "minecraft:zombie",
@@ -1291,6 +1293,8 @@ interface RunState {
   readonly nightShelterThreatResponseActive: Ref.Ref<boolean>;
   /// Creepers the bot evaded without them moving or fusing, by entity key.
   readonly idleCreeperEvasions: Ref.Ref<ReadonlyMap<string, IdleCreeperEvasion>>;
+  /// Fish found under ice, by target key, until the time they are retried.
+  readonly iceCoveredFish: Ref.Ref<ReadonlyMap<string, number>>;
   /// What each item last failed to craft from, for lack of materials.
   readonly failedCrafts: Ref.Ref<ReadonlyMap<string, FailedCraft>>;
   /// Set while the bot fetches logs for a craft.
@@ -1458,6 +1462,7 @@ export function beatGameWithDriver(
       unreachableThreats: yield* Ref.make<ReadonlyMap<string, number>>(new Map()),
       nightShelterThreatResponseActive: yield* Ref.make(false),
       idleCreeperEvasions: yield* Ref.make<ReadonlyMap<string, IdleCreeperEvasion>>(new Map()),
+      iceCoveredFish: yield* Ref.make<ReadonlyMap<string, number>>(new Map()),
       failedCrafts: yield* Ref.make<ReadonlyMap<string, FailedCraft>>(new Map()),
       fetchingTableWood: yield* Ref.make(false),
       nightShelterFailedAtMs: yield* Ref.make(Number.NEGATIVE_INFINITY),
@@ -15346,7 +15351,16 @@ function huntOrExplore(
       0,
       Math.floor(targetPreference?.maximumExplorationHops ?? 1),
     );
-    const attemptedTargets = new Set<string>();
+    // Each hunt starts afresh, and a live bot's food hunt ran one short
+    // exploration leg per action. The fish it had found under ice cut every
+    // next leg short again, and it circled a frozen ocean for an hour. Fish
+    // found under ice stay skipped across hunts.
+    const huntStartedAtMs = yield* Clock.currentTimeMillis;
+    const attemptedTargets = new Set<string>(
+      [...(yield* Ref.get(state.iceCoveredFish))]
+        .filter(([, retryAtMs]) => retryAtMs > huntStartedAtMs)
+        .map(([key]) => key),
+    );
     const attemptedStructureCells = new Set<string>();
     const aquaticChaseAttempts = new Map<string, number>();
     const locallyUnreachable = new Set<string>();
@@ -15637,6 +15651,15 @@ function huntOrExplore(
           // and broke off every route half a second in when the watch saw
           // the same fish, restarting 342 times in thirty minutes.
           attemptedTargets.add(key);
+          const retryAtMs = now + ICE_COVERED_FISH_MEMORY_MS;
+          yield* Ref.update(
+            state.iceCoveredFish,
+            (remembered) =>
+              new Map([
+                ...[...remembered].filter(([, expiresAtMs]) => expiresAtMs > now),
+                [key, retryAtMs],
+              ]),
+          );
         }
       }
       const candidates = reachableCandidates.filter(

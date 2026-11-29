@@ -45641,6 +45641,74 @@ describe("beat-game run lifecycle", () => {
     expect(routes).toHaveLength(1);
   }, 10_000);
 
+  it("remembers a fish under ice across hunts", async () => {
+    const driver = new FakeBeatGameDriver();
+    const counts = {
+      "minecraft:cobblestone": 20,
+      "minecraft:iron_ingot": 7,
+      "minecraft:oak_log": 8,
+      "minecraft:shield": 1,
+      "minecraft:stone_pickaxe": 1,
+      "minecraft:stone_sword": 1,
+    };
+    driver.currentObservation = observation({ health: 20, food: 6, counts });
+    // As in the live run: each food hunt ran one exploration leg, and the
+    // salmon under the frozen ocean were checked for ice again by every hunt.
+    const salmonUnderIce = {
+      connectionEpoch: "epoch-1",
+      networkId: 49,
+      entityType: "minecraft:salmon",
+      position: { x: 3, y: 60, z: 0, dimension: "minecraft:overworld" },
+      velocity: { x: 0, y: 0, z: 0 },
+      alive: true,
+      health: 3,
+      observedAt: "2026-01-01T00:00:00.000Z",
+    } as const;
+    driver.entityResults = [salmonUnderIce];
+    let routes = 0;
+    const advance = () =>
+      Effect.sync(() => {
+        routes += 1;
+        driver.currentObservation = observation({
+          health: 20,
+          food: 6,
+          counts,
+          position: { x: 0.5 + routes, y: 64, z: 0.5 },
+        });
+      });
+    driver.pathResolver = () => advance();
+    driver.xzPathResolver = () => advance();
+    const ice = blockObservation(
+      { x: 3, y: 62, z: 0, dimension: "minecraft:overworld" },
+      { blockId: "minecraft:ice" },
+    );
+    let iceChecks = 0;
+    driver.blockQueryResolver = ({ center, radius, selector }) => {
+      if (selector.blockIds?.includes("minecraft:ice") !== true) {
+        return [];
+      }
+      iceChecks += 1;
+      return distanceSquared(center, ice.position) <= radius ** 2 ? [ice] : [];
+    };
+    await Effect.runPromise(
+      Effect.scoped(
+        beatGameWithDriver(driver, {
+          strategy: { observationPollMs: 1 },
+        }).pipe(
+          Effect.flatMap((run) =>
+            Effect.gen(function* () {
+              yield* sleepWhile(() => routes < 4).pipe(Effect.timeout("6 seconds"), Effect.ignore);
+              yield* run.stop;
+            }),
+          ),
+        ),
+      ),
+    );
+
+    expect(routes).toBeGreaterThanOrEqual(4);
+    expect(iceChecks).toBe(1);
+  }, 15_000);
+
   it("finishes a nearby wounded fish during a critical aquatic hunt", async () => {
     const driver = new FakeBeatGameDriver();
     driver.currentObservation = observation({
