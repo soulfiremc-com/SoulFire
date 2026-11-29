@@ -5157,9 +5157,16 @@ function findDistantRangedAttacker(
     if (shooter === undefined) {
       return undefined;
     }
+    // A live bot at ten health and burning chased a blaze eighteen blocks
+    // off after each fireball, and the next two killed it. A wounded bot
+    // escapes the shooter instead, and a failed escape takes cover.
     return {
       target: shooter,
-      response: shooter.entityType === "minecraft:ghast" ? "flee" : "attack",
+      response:
+        shooter.entityType === "minecraft:ghast" ||
+        observation.player.health < UNSHIELDED_RANGED_FIGHT_MINIMUM_HEALTH
+          ? "flee"
+          : "attack",
     } satisfies ImmediateThreat;
   });
 }
