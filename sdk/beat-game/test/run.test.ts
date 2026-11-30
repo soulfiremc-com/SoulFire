@@ -33129,6 +33129,108 @@ describe("beat-game run lifecycle", () => {
     expect(fleesAt.filter((at) => at - startedAt > 6000)).toStrictEqual([]);
   }, 15_000);
 
+  it("keeps fighting a wither skeleton among fortress mobs once caught", async () => {
+    const driver = new FakeBeatGameDriver();
+    const counts = { "minecraft:stone_sword": 1 };
+    driver.currentObservation = observation({ counts });
+    const spider = {
+      connectionEpoch: "epoch-1",
+      networkId: 58,
+      entityType: "minecraft:wither_skeleton",
+      position: { x: 8, y: 64, z: 0, dimension: "minecraft:overworld" },
+      velocity: { x: 0, y: 0, z: 0 },
+      alive: true,
+      aggressive: true,
+      health: 16,
+      observedAt: "2026-01-01T00:00:00.000Z",
+    } as const;
+    // As in the live run: blazes and magma cubes floated about the fortress,
+    // and a second wither skeleton came along.
+    const pack = [{ ...spider, networkId: 59, position: { ...spider.position, z: 3 } }];
+    driver.entityQueryResolver = (query) =>
+      query.selector.categories?.includes(2) === true
+        ? driver.entityResults
+        : driver.entityResults.filter(
+            (entity) =>
+              query.selector.networkId === undefined ||
+              query.selector.networkId === entity.networkId,
+          );
+    const timeline: string[] = [];
+    driver.actionObserver = (action) => {
+      if (action.type === "attack-entity") {
+        timeline.push("strike");
+      }
+    };
+    driver.taskResolver = (task) =>
+      Effect.sync(() => {
+        driver.tasks.push(task);
+        timeline.push(task.type);
+      }).pipe(
+        Effect.andThen(
+          task.type === "collect-blocks" || task.type === "flee" || task.type === "attack-entity"
+            ? Effect.never
+            : Effect.void,
+        ),
+      );
+
+    await Effect.runPromise(
+      Effect.scoped(
+        beatGameWithDriver(driver, {
+          strategy: { observationPollMs: 1 },
+        }).pipe(
+          Effect.flatMap((run) =>
+            Effect.gen(function* () {
+              while (!driver.tasks.some((task) => task.type === "collect-blocks")) {
+                yield* Effect.sleep(1);
+              }
+              driver.currentObservation = observation({
+                counts,
+                health: 15,
+                food: 14,
+              });
+              driver.entityResults = [spider, ...pack];
+              while (!driver.tasks.some((task) => task.type === "flee")) {
+                yield* Effect.sleep(1);
+              }
+              // As in the live run: the wither skeleton keeps pace two blocks away.
+              driver.currentObservation = observation({
+                counts,
+                health: 11,
+                food: 14,
+              });
+              driver.entityResults = [
+                { ...spider, position: { ...spider.position, x: 2 } },
+                ...pack,
+              ];
+              while (!driver.tasks.some((task) => task.type === "attack-entity")) {
+                yield* Effect.sleep(1);
+              }
+              // The live fight broke off a third of a second in, every time.
+              yield* Effect.sleep("1500 millis");
+              yield* run.stop;
+              yield* run.awaitCompletion.pipe(Effect.result);
+            }).pipe(
+              Effect.timeoutOrElse({
+                duration: "5 seconds",
+                orElse: () =>
+                  Effect.fail(
+                    new ScenarioFailure({
+                      message: `Never turned to fight: ${driver.actions.filter((action) => action.type === "attack-entity").length} knockbacks`,
+                    }),
+                  ),
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Once it turns to fight, it stays in the fight.
+    const firstAttack = timeline.indexOf("attack-entity");
+    expect(firstAttack).toBeGreaterThanOrEqual(0);
+    expect(timeline.slice(firstAttack)).not.toContain("flee");
+  }, 10_000);
+
   it("fights a wither skeleton the first time it catches up with the escape", async () => {
     const driver = new FakeBeatGameDriver();
     const counts = { "minecraft:stone_sword": 1 };

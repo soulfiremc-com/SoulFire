@@ -11316,7 +11316,13 @@ function monitorDefenseHealth(
         })
         .pipe(
           Effect.flatMap((nearbyThreats) => {
+            // A committed fight is the escape that failed. A live bot fought a
+            // wither skeleton that kept pace in a fortress, and every check saw
+            // the blazes and magma cubes around as an ambush. It broke off a
+            // third of a second into each fight, fled, was caught and hit again,
+            // and died after striking four times.
             if (
+              options.commitThroughWound !== true &&
               isOverwhelmingAmbush(
                 observation,
                 nearbyThreats.filter((entity) => isCurrentlyHostileMob(entity)),
