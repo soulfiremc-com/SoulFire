@@ -1300,6 +1300,7 @@ interface RunState {
   readonly idleCreeperEvasions: Ref.Ref<ReadonlyMap<string, IdleCreeperEvasion>>;
   /// Fish found under ice, by target key, until the time they are retried.
   readonly iceCoveredFish: Ref.Ref<ReadonlyMap<string, number>>;
+  readonly foodSearchProgress: Ref.Ref<FoodSearchProgress>;
   /// What each item last failed to craft from, for lack of materials.
   readonly failedCrafts: Ref.Ref<ReadonlyMap<string, FailedCraft>>;
   /// Set while the bot fetches logs for a craft.
@@ -1468,6 +1469,7 @@ export function beatGameWithDriver(
       nightShelterThreatResponseActive: yield* Ref.make(false),
       idleCreeperEvasions: yield* Ref.make<ReadonlyMap<string, IdleCreeperEvasion>>(new Map()),
       iceCoveredFish: yield* Ref.make<ReadonlyMap<string, number>>(new Map()),
+      foodSearchProgress: yield* Ref.make<FoodSearchProgress>({ hunts: 0, foodCount: 0 }),
       failedCrafts: yield* Ref.make<ReadonlyMap<string, FailedCraft>>(new Map()),
       fetchingTableWood: yield* Ref.make(false),
       nightShelterFailedAtMs: yield* Ref.make(Number.NEGATIVE_INFINITY),
@@ -13042,29 +13044,29 @@ function satisfyFoodRequirement(
 }
 
 /// A live bot searched a frozen ocean for food from one spot for hours. Its
-/// spiral grew by one short leg per hunt and only salmon under ice turned up.
-/// After this many legs around one origin, the search moves to new ground.
-const FOOD_SEARCH_RELOCATION_ADVANCES = 60;
+/// spiral grew by one short leg per hunt, its legs kept failing to reach
+/// targets under the ice, and only salmon under ice turned up. After this
+/// many hunts without new food, the search moves to new ground.
+const FOOD_SEARCH_RELOCATION_HUNTS = 60;
 const FOOD_SEARCH_PURPOSE = "find-food-animals";
 const FOOD_SEARCH_RELOCATION_DISTANCE = 384;
+const FOOD_SEARCH_RELOCATION_ARRIVAL_RADIUS = 16;
 
-/// Where a long fruitless food search goes next: well away from its origin,
-/// in the direction away from the world origin, where the bot started.
-function foodSearchRelocationTarget(
-  frontier: BeatGameExplorationFrontier | undefined,
-): BeatGamePosition | undefined {
-  if (
-    frontier?.origin.dimension !== "minecraft:overworld" ||
-    (frontier.originAdvances ?? frontier.totalAdvances ?? 0) < FOOD_SEARCH_RELOCATION_ADVANCES
-  ) {
-    return undefined;
-  }
-  const angle = Math.atan2(frontier.origin.z, frontier.origin.x);
+interface FoodSearchProgress {
+  readonly hunts: number;
+  readonly foodCount: number;
+  readonly relocation?: BeatGamePosition;
+}
+
+/// Where a long fruitless food search goes next: well away from the bot, in
+/// the direction away from the world origin, where the bot started.
+function foodSearchRelocationTarget(position: BeatGamePosition): BeatGamePosition {
+  const angle = position.x === 0 && position.z === 0 ? 0 : Math.atan2(position.z, position.x);
   return {
-    x: Math.round(frontier.origin.x + Math.cos(angle) * FOOD_SEARCH_RELOCATION_DISTANCE) + 0.5,
-    y: frontier.origin.y,
-    z: Math.round(frontier.origin.z + Math.sin(angle) * FOOD_SEARCH_RELOCATION_DISTANCE) + 0.5,
-    dimension: frontier.origin.dimension,
+    x: Math.round(position.x + Math.cos(angle) * FOOD_SEARCH_RELOCATION_DISTANCE) + 0.5,
+    y: position.y,
+    z: Math.round(position.z + Math.sin(angle) * FOOD_SEARCH_RELOCATION_DISTANCE) + 0.5,
+    dimension: position.dimension,
   };
 }
 
@@ -13073,16 +13075,32 @@ function huntForFoodRequirement(
   observation: BeatGameObservation,
   maximumTargets: number,
 ): Effect.Effect<void, BeatGameError | BeatGameDriverError> {
-  return Ref.get(state.explorationFrontiers).pipe(
-    Effect.flatMap((frontiers) =>
-      huntForFoodAround(
-        state,
-        observation,
-        maximumTargets,
-        foodSearchRelocationTarget(
-          frontiers[`${observation.player.position.dimension}:${FOOD_SEARCH_PURPOSE}`],
-        ),
-      ),
+  const position = observation.player.position;
+  const carriedFood = countInventoryItems(observation, [...EDIBLE_FOOD_ITEM_IDS]);
+  return Ref.modify(
+    state.foodSearchProgress,
+    (previous): [BeatGamePosition | undefined, FoodSearchProgress] => {
+      const arrived =
+        previous.relocation !== undefined &&
+        (previous.relocation.dimension !== position.dimension ||
+          horizontalDistanceSquared(previous.relocation, position) <=
+            FOOD_SEARCH_RELOCATION_ARRIVAL_RADIUS ** 2);
+      const reset = carriedFood > previous.foodCount || arrived;
+      const hunts = (reset ? 0 : previous.hunts) + 1;
+      const relocation = reset
+        ? undefined
+        : (previous.relocation ??
+          (hunts >= FOOD_SEARCH_RELOCATION_HUNTS && position.dimension === "minecraft:overworld"
+            ? foodSearchRelocationTarget(position)
+            : undefined));
+      return [
+        relocation,
+        { hunts, foodCount: carriedFood, ...(relocation === undefined ? {} : { relocation }) },
+      ];
+    },
+  ).pipe(
+    Effect.flatMap((relocation) =>
+      huntForFoodAround(state, observation, maximumTargets, relocation),
     ),
   );
 }

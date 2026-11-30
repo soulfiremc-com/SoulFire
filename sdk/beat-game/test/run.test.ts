@@ -5629,69 +5629,39 @@ describe("beat-game run lifecycle", () => {
     expect(frontier?.target).toMatchObject({ x: 0.5, z: 192.5 });
   });
 
-  it("moves its food search to new ground after a long fruitless spiral", async () => {
+  it("moves its food search to new ground after many fruitless hunts", async () => {
     const driver = new FakeBeatGameDriver();
-    const store = new InMemoryBeatGameCheckpointStore();
-    const runId = "food-search-relocation-run";
-    const teamId = "food-search-relocation-team";
     const origin = { x: 100.5, y: 64, z: 0.5, dimension: "minecraft:overworld" };
-    const initial = checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, { runId, teamId });
-    // As in the live run: the food search had spiraled around one spot on a
-    // frozen ocean for hours and found only salmon under ice.
-    await Effect.runPromise(
-      store.save(
-        {
-          ...initial,
-          memory: {
-            ...initial.memory,
-            explorationFrontiers: {
-              "minecraft:overworld:find-food-animals": {
-                progressVersion: 2,
-                origin,
-                nextIndex: 61,
-                targetAttempts: 0,
-                totalAdvances: 60,
-                originAdvances: 60,
-                lastPosition: origin,
-              },
-            },
-          },
-        },
-        undefined,
-      ),
-    );
-    driver.currentObservation = observation({
-      position: origin,
-      counts: {
-        "minecraft:golden_boots": 1,
-        "minecraft:oak_log": 8,
-        "minecraft:cobblestone": 64,
-        "minecraft:stone_sword": 1,
-        "minecraft:iron_pickaxe": 1,
-        "minecraft:shield": 1,
-      },
-    });
+    const counts = {
+      "minecraft:golden_boots": 1,
+      "minecraft:oak_log": 8,
+      "minecraft:cobblestone": 64,
+      "minecraft:stone_sword": 1,
+      "minecraft:iron_pickaxe": 1,
+      "minecraft:shield": 1,
+    };
+    driver.currentObservation = observation({ position: origin, counts });
+    // As in the live run: every hunt ran one short leg and found no food.
     const routes: { x: number; z: number }[] = [];
-    driver.pathResolver = (position) =>
-      Effect.sync(() => {
-        routes.push({ x: position.x, z: position.z });
-      }).pipe(Effect.andThen(Effect.never));
-    driver.xzPathResolver = (x, z) =>
+    const arrive = (x: number, z: number) =>
       Effect.sync(() => {
         routes.push({ x, z });
-      }).pipe(Effect.andThen(Effect.never));
+        driver.currentObservation = observation({
+          position: { ...origin, x, z },
+          counts,
+        });
+      });
+    driver.pathResolver = (position) => arrive(position.x, position.z);
+    driver.xzPathResolver = (x, z) => arrive(x, z);
 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const run = yield* beatGameWithDriver(driver, {
-            runId,
-            team: { teamId },
-            checkpointStore: store,
             strategy: { observationPollMs: 1 },
           });
-          yield* sleepWhile(() => routes.length === 0).pipe(
-            Effect.timeout("4 seconds"),
+          yield* sleepWhile(() => routes.length < 70).pipe(
+            Effect.timeout("25 seconds"),
             Effect.ignore,
           );
           yield* run.stop;
@@ -5699,11 +5669,26 @@ describe("beat-game run lifecycle", () => {
       ),
     );
 
-    // It heads straight away from the world origin, along +x here, instead of
-    // taking the next spiral leg around the same spot.
-    expect(routes[0]?.x).toBeGreaterThan(origin.x + 8);
-    expect(Math.abs((routes[0]?.z ?? 99) - origin.z)).toBeLessThan(2);
-  }, 10_000);
+    // The last legs head straight on, away from the world origin, instead
+    // of circling the same spot.
+    const last = routes.slice(-6);
+    expect(routes.length).toBeGreaterThanOrEqual(70);
+    const distances = last.map(({ x, z }) => Math.hypot(x, z));
+    for (let index = 1; index < distances.length; index += 1) {
+      expect(distances[index] ?? 0).toBeGreaterThan(distances[index - 1] ?? 0);
+    }
+    const [first, second] = last;
+    const final = last.at(-1);
+    const heading = Math.atan2(
+      (second?.z ?? 0) - (first?.z ?? 0),
+      (second?.x ?? 0) - (first?.x ?? 0),
+    );
+    const overall = Math.atan2(
+      (final?.z ?? 0) - (first?.z ?? 0),
+      (final?.x ?? 0) - (first?.x ?? 0),
+    );
+    expect(Math.abs(heading - overall)).toBeLessThan(0.02);
+  }, 40_000);
 
   it("keeps its food search spiral after chasing an animal off it", async () => {
     const driver = new FakeBeatGameDriver();
