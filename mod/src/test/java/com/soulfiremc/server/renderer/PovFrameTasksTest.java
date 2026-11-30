@@ -40,7 +40,7 @@ class PovFrameTasksTest {
   @Test
   void captureReadsSimulationStateAtRenderPhase() {
     var state = new AtomicInteger(0);
-    try (var tasks = new PovFrameTasks()) {
+    try (var tasks = new PovFrameTasks(() -> {})) {
       var capture = tasks.submit(state::get);
       assertFalse(capture.isDone());
       state.set(1);
@@ -50,8 +50,27 @@ class PovFrameTasksTest {
   }
 
   @Test
+  void submittedCapturesWakeTheFrameLoopUntilDrained() {
+    var wakeups = new AtomicInteger();
+    var tasks = new PovFrameTasks(wakeups::incrementAndGet);
+    assertFalse(tasks.hasPending());
+
+    tasks.submit(() -> 1);
+    assertEquals(1, wakeups.get());
+    assertTrue(tasks.hasPending());
+
+    tasks.drain(() -> {});
+    assertFalse(tasks.hasPending());
+
+    tasks.close();
+    tasks.submit(() -> 2);
+    assertEquals(1, wakeups.get());
+    assertFalse(tasks.hasPending());
+  }
+
+  @Test
   void deferReentrantTasksAndCancelPendingCapturesOnClose() {
-    var tasks = new PovFrameTasks();
+    var tasks = new PovFrameTasks(() -> {});
     var nested = tasks.submit(() -> tasks.submit(() -> 42));
     tasks.drain(() -> {});
     assertFalse(nested.join().isDone());
@@ -62,7 +81,7 @@ class PovFrameTasksTest {
 
   @Test
   void failedCaptureDoesNotPreventTheNextCapture() {
-    try (var tasks = new PovFrameTasks()) {
+    try (var tasks = new PovFrameTasks(() -> {})) {
       var failure = tasks.submit(() -> { throw new IllegalStateException(); });
       var next = tasks.submit(() -> 42);
       tasks.drain(() -> {});
@@ -79,7 +98,7 @@ class PovFrameTasksTest {
     var options = mock(Options.class, RETURNS_DEEP_STUBS);
     when(options.framerateLimit().get()).thenReturn(120);
     when(options.inactivityFpsLimit().get()).thenReturn(InactivityFpsLimit.AFK);
-    try (var clock = mockStatic(Util.class); var tasks = new PovFrameTasks()) {
+    try (var clock = mockStatic(Util.class); var tasks = new PovFrameTasks(() -> {})) {
       clock.when(Util::getMillis).thenReturn(600_001L);
       var limiter = new FramerateLimitTracker(options, minecraft);
       assertEquals(10, limiter.getFramerateLimit());

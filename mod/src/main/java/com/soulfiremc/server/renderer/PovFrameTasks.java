@@ -25,13 +25,29 @@ import java.util.function.Supplier;
 /// Pending captures report activity before running to keep passive viewers responsive.
 public final class PovFrameTasks implements AutoCloseable {
   private final ArrayDeque<Task<?>> pending = new ArrayDeque<>();
+  private final Runnable wakeFrameLoop;
   private boolean closed;
 
-  public synchronized <T> CompletableFuture<T> submit(Supplier<T> action) {
+  /// @param wakeFrameLoop starts the next frame early, so captures do not wait for the next game tick
+  public PovFrameTasks(Runnable wakeFrameLoop) {
+    this.wakeFrameLoop = wakeFrameLoop;
+  }
+
+  public <T> CompletableFuture<T> submit(Supplier<T> action) {
     var result = new CompletableFuture<T>();
-    if (closed) result.cancel(false);
-    else pending.add(new Task<>(action, result));
+    synchronized (this) {
+      if (closed) {
+        result.cancel(false);
+        return result;
+      }
+      pending.add(new Task<>(action, result));
+    }
+    wakeFrameLoop.run();
     return result;
+  }
+
+  public synchronized boolean hasPending() {
+    return !pending.isEmpty();
   }
 
   public void drain(Runnable onCapture) {

@@ -19,10 +19,15 @@ package com.soulfiremc.server.bot;
 
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongConsumer;
 import java.util.function.LongSupplier;
 
 /// Paces one bot's frames without the display limiter's shared state or busy spinning.
+///
+/// A headless frame draws nothing, so an idle bot only needs a frame when its next game tick is due.
+/// Queued work, such as an API call or a POV capture, starts the frame early.
+/// The frame rate limit still sets the shortest time between two frames.
 public final class HeadlessFrameLimiter {
   private final LongSupplier nanoTime;
   private final LongConsumer parkNanos;
@@ -38,14 +43,28 @@ public final class HeadlessFrameLimiter {
     this.lastFrameTime = nanoTime.getAsLong();
   }
 
-  public void limitDisplayFPS(int framerateLimit) {
-    var frameDuration = TimeUnit.SECONDS.toNanos(1) / framerateLimit;
+  /// Waits until the next frame should start.
+  ///
+  /// @param framerateLimit the highest frame rate
+  /// @param nextTickNanos the time from the start of the last frame until the next game tick is due
+  /// @param workPending whether queued work needs a frame before the next game tick
+  public void awaitNextFrame(int framerateLimit, long nextTickNanos, BooleanSupplier workPending) {
+    var earliest = lastFrameTime + TimeUnit.SECONDS.toNanos(1) / framerateLimit;
+    var idleDeadline = Math.max(earliest, lastFrameTime + nextTickNanos);
     while (!Thread.currentThread().isInterrupted()) {
-      var remaining = frameDuration - (nanoTime.getAsLong() - lastFrameTime);
-      if (remaining <= 0) {
+      var now = nanoTime.getAsLong();
+      if (now - idleDeadline >= 0) {
         break;
       }
-      parkNanos.accept(remaining);
+
+      if (now - earliest < 0) {
+        parkNanos.accept(earliest - now);
+      } else if (workPending.getAsBoolean()) {
+        break;
+      } else {
+        // Scheduling work on the game thread unparks it.
+        parkNanos.accept(idleDeadline - now);
+      }
     }
     lastFrameTime = nanoTime.getAsLong();
   }

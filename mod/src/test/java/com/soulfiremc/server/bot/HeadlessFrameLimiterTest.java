@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongConsumer;
 
@@ -29,76 +30,116 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class HeadlessFrameLimiterTest {
+  private static final long TICK = millis(50);
+
   private static long millis(long millis) {
     return TimeUnit.MILLISECONDS.toNanos(millis);
   }
 
-  @Test
-  void frameWorkCountsTowardsTheConfiguredLimit() {
-    var now = new AtomicLong();
-    var waits = new ArrayList<Long>();
-    var limiter = new HeadlessFrameLimiter(now::get, nanos -> {
+  private static LongConsumer advancingPark(AtomicLong now, List<Long> waits) {
+    return nanos -> {
       waits.add(nanos);
       now.addAndGet(nanos);
+    };
+  }
+
+  @Test
+  void idleFramesWaitForTheNextGameTickInsteadOfTheFrameRateLimit() {
+    var now = new AtomicLong();
+    var waits = new ArrayList<Long>();
+    var limiter = new HeadlessFrameLimiter(now::get, advancingPark(now, waits));
+
+    limiter.awaitNextFrame(120, TICK, () -> false);
+
+    assertEquals(millis(50), now.get());
+  }
+
+  @Test
+  void pendingWorkStartsTheFrameAsSoonAsTheFrameRateLimitAllows() {
+    var now = new AtomicLong();
+    var waits = new ArrayList<Long>();
+    var limiter = new HeadlessFrameLimiter(now::get, advancingPark(now, waits));
+
+    limiter.awaitNextFrame(100, TICK, () -> true);
+
+    assertEquals(List.of(millis(10)), waits);
+    assertEquals(millis(10), now.get());
+  }
+
+  @Test
+  void workQueuedDuringAnIdleWaitWakesTheFrameEarly() {
+    var now = new AtomicLong();
+    var waits = new ArrayList<Long>();
+    var workPending = new AtomicBoolean();
+    var limiter = new HeadlessFrameLimiter(now::get, nanos -> {
+      waits.add(nanos);
+      if (now.get() < millis(10)) {
+        now.addAndGet(nanos);
+      } else {
+        // Scheduling a task unparks the game thread before the tick is due.
+        now.addAndGet(millis(5));
+        workPending.set(true);
+      }
     });
+
+    limiter.awaitNextFrame(100, TICK, workPending::get);
+
+    assertEquals(List.of(millis(10), millis(40)), waits);
+    assertEquals(millis(15), now.get());
+  }
+
+  @Test
+  void aLowFrameRateLimitDelaysTicksAndWork() {
+    var now = new AtomicLong();
+    var waits = new ArrayList<Long>();
+    var limiter = new HeadlessFrameLimiter(now::get, advancingPark(now, waits));
+
+    limiter.awaitNextFrame(10, TICK, () -> true);
+
+    assertEquals(millis(100), now.get());
+  }
+
+  @Test
+  void frameWorkCountsTowardsTheNextTick() {
+    var now = new AtomicLong();
+    var waits = new ArrayList<Long>();
+    var limiter = new HeadlessFrameLimiter(now::get, advancingPark(now, waits));
     now.addAndGet(millis(6));
 
-    limiter.limitDisplayFPS(100);
+    limiter.awaitNextFrame(120, TICK, () -> false);
 
-    assertEquals(List.of(millis(4)), waits);
-    assertEquals(millis(10), now.get());
+    assertEquals(millis(50), now.get());
   }
 
   @Test
   void anotherBotCannotResetTheFrameBudget() {
     var now = new AtomicLong();
     var waits = new ArrayList<Long>();
-    LongConsumer park = nanos -> {
-      waits.add(nanos);
-      now.addAndGet(nanos);
-    };
+    var park = advancingPark(now, waits);
     var first = new HeadlessFrameLimiter(now::get, park);
     var second = new HeadlessFrameLimiter(now::get, park);
     now.addAndGet(millis(6));
 
-    first.limitDisplayFPS(100);
-    second.limitDisplayFPS(100);
+    first.awaitNextFrame(100, TICK, () -> true);
+    second.awaitNextFrame(100, TICK, () -> true);
 
     assertEquals(List.of(millis(4)), waits);
     assertEquals(millis(10), now.get());
   }
 
   @Test
-  void earlyWakeupsParkAgainForTheRemainingBudget() {
+  void overBudgetFramesDoNotAccumulateSleepDebt() {
     var now = new AtomicLong();
     var waits = new ArrayList<Long>();
-    var limiter = new HeadlessFrameLimiter(now::get, nanos -> {
-      waits.add(nanos);
-      now.addAndGet(waits.size() == 1 ? millis(5) : nanos);
-    });
-
-    limiter.limitDisplayFPS(50);
-
-    assertEquals(List.of(millis(20), millis(15)), waits);
-    assertEquals(millis(20), now.get());
-  }
-
-  @Test
-  void overBudgetFramesDoNotAccumulateSleepDebtAndLimitsCanChange() {
-    var now = new AtomicLong();
-    var waits = new ArrayList<Long>();
-    var limiter = new HeadlessFrameLimiter(now::get, nanos -> {
-      waits.add(nanos);
-      now.addAndGet(nanos);
-    });
-    now.addAndGet(millis(15));
-    limiter.limitDisplayFPS(100);
+    var limiter = new HeadlessFrameLimiter(now::get, advancingPark(now, waits));
+    now.addAndGet(millis(70));
+    limiter.awaitNextFrame(100, TICK, () -> false);
     now.addAndGet(millis(5));
 
-    limiter.limitDisplayFPS(50);
+    limiter.awaitNextFrame(100, TICK, () -> false);
 
-    assertEquals(List.of(millis(15)), waits);
-    assertEquals(millis(35), now.get());
+    assertEquals(List.of(millis(5), millis(40)), waits);
+    assertEquals(millis(120), now.get());
   }
 
   @Test
@@ -110,7 +151,7 @@ final class HeadlessFrameLimiterTest {
       Thread.currentThread().interrupt();
     });
     try {
-      limiter.limitDisplayFPS(100);
+      limiter.awaitNextFrame(100, TICK, () -> false);
 
       assertTrue(Thread.currentThread().isInterrupted());
       assertEquals(List.of(millis(10)), waits);

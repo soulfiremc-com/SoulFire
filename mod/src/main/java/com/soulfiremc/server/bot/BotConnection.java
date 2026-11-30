@@ -157,18 +157,20 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 @Slf4j
 @Getter
 public final class BotConnection {
   private static final Duration DISCONNECT_TIMEOUT = Duration.ofSeconds(5);
+  private static final float MILLIS_PER_TICK = 50.0F;
   private static final ScopedValue<BotConnection> CURRENT = ScopedValue.newInstance();
   private final List<Runnable> shutdownHooks = new CopyOnWriteArrayList<>();
   private final Queue<Runnable> preTickHooks = new ConcurrentLinkedQueue<>();
   private final MetadataHolder<Object> metadata = new MetadataHolder<>();
   private final MetadataHolder<JsonElement> persistentMetadata;
   private final Map<Holder.Reference<?>, DataComponentMap> registryComponents = new ConcurrentHashMap<>();
-  private final PovFrameTasks povFrameTasks = new PovFrameTasks();
+  private final PovFrameTasks povFrameTasks = new PovFrameTasks(this::wakeGameThread);
   @Getter(AccessLevel.PACKAGE)
   private final BotThreadTasks gameThreadTasks = new BotThreadTasks();
   private final PovInputController povInput = new PovInputController(this);
@@ -607,7 +609,10 @@ public final class BotConnection {
               minecraft.runTick(true);
 
               // Headless rendering skips the vanilla limiter; pace each bot independently.
-              frameLimiter.limitDisplayFPS(minecraft.getFramerateLimitTracker().getFramerateLimit());
+              frameLimiter.awaitNextFrame(
+                minecraft.getFramerateLimitTracker().getFramerateLimit(),
+                nanosUntilNextTick(),
+                () -> minecraft.getPendingTasksCount() > 0 || povFrameTasks.hasPending());
             }
           } catch (Throwable t) {
             var conciseConnectionError = conciseConnectionError(t);
@@ -624,6 +629,17 @@ public final class BotConnection {
           }
         });
       });
+  }
+
+  private void wakeGameThread() {
+    LockSupport.unpark(minecraft.gameThread);
+  }
+
+  private long nanosUntilNextTick() {
+    var millisPerTick = minecraft.getTickTargetMillis(MILLIS_PER_TICK);
+    var remainingTicks = 1.0F - minecraft.deltaTracker.getGameTimeDeltaPartialTick(true);
+    // The tick timer counts whole milliseconds. The extra millisecond makes sure the tick is due on wakeup.
+    return (long) (remainingTicks * millisPerTick * 1_000_000L) + TimeUnit.MILLISECONDS.toNanos(1);
   }
 
   @SneakyThrows
