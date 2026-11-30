@@ -43,25 +43,47 @@ public final class SoulFireScheduler implements Executor {
   private final RunnableWrapper runnableWrapper;
   private final AtomicBoolean blockNewTasks = new AtomicBoolean();
   private final AtomicBoolean isShutdown = new AtomicBoolean();
+  /// The timer for the earliest queued task. Guarded by [#executionQueue].
+  private ScheduledFuture<?> wakeup;
+  private long wakeupTime = Long.MAX_VALUE;
 
   public SoulFireScheduler(RunnableWrapper runnableWrapper) {
     this.runnableWrapper = runnableWrapper;
-
-    MANAGEMENT_SERVICE.submit(this::managementTask);
   }
 
   private void managementTask() {
-    if (isShutdown.get()) {
-      return;
-    }
-
     synchronized (executionQueue) {
+      wakeup = null;
+      wakeupTime = Long.MAX_VALUE;
+      if (isShutdown.get()) {
+        return;
+      }
+
       while (!blockNewTasks.get() && !executionQueue.isEmpty() && executionQueue.first().isReady()) {
         schedule(executionQueue.dequeue().runnable());
       }
+
+      armWakeup();
+    }
+  }
+
+  /// Sets one timer for the earliest queued task, so an idle scheduler does not wake up.
+  /// The caller holds the [#executionQueue] lock.
+  private void armWakeup() {
+    if (blockNewTasks.get() || executionQueue.isEmpty()) {
+      return;
     }
 
-    MANAGEMENT_SERVICE.schedule(this::managementTask, 1, TimeUnit.MILLISECONDS);
+    var next = executionQueue.first().time();
+    if (wakeup != null && wakeupTime <= next) {
+      return;
+    }
+
+    if (wakeup != null) {
+      wakeup.cancel(false);
+    }
+    wakeupTime = next;
+    wakeup = MANAGEMENT_SERVICE.schedule(this::managementTask, Math.max(0, next - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
   }
 
   public void schedule(Runnable command) {
@@ -86,6 +108,7 @@ public final class SoulFireScheduler implements Executor {
       }
 
       executionQueue.enqueue(TimedRunnable.of(command, delay, unit));
+      armWakeup();
     }
   }
 
@@ -115,6 +138,7 @@ public final class SoulFireScheduler implements Executor {
       }
 
       executionQueue.enqueue(new TimedRunnable(command, absoluteTimeMs));
+      armWakeup();
     }
   }
 
@@ -134,6 +158,11 @@ public final class SoulFireScheduler implements Executor {
 
   public void drainQueue() {
     synchronized (executionQueue) {
+      if (wakeup != null) {
+        wakeup.cancel(false);
+        wakeup = null;
+        wakeupTime = Long.MAX_VALUE;
+      }
       while (!executionQueue.isEmpty()) {
         FinalizableRunnable.finalize(executionQueue.dequeue().runnable());
       }
