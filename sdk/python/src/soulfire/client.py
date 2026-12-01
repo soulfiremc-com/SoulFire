@@ -39,6 +39,7 @@ from google.protobuf.struct_pb2 import Value
 
 from ._auth import BearerAuthInterceptor, TokenProvider
 from ._install import LocalServerHandle, LocalSoulFireServer
+from ._instance_generated import GeneratedSoulFireInstance
 from .admin import SoulFireAdmin
 from .bot import SoulFireBot
 from .bot_connect import BotServiceClient
@@ -48,7 +49,6 @@ from .bot_pb2 import (
     BOT_DESIRED_STATE_RUNNING,
     BOT_DESIRED_STATE_STOPPED,
     BotListEntry,
-    BotListRequest,
     BotStatus,
     RestartBotsRequest,
     SetBotsDesiredStateRequest,
@@ -59,10 +59,7 @@ from .chat_connect import ChatServiceClient
 from .client_connect import ClientServiceClient
 from .command_connect import CommandServiceClient
 from .common_pb2 import (
-    AccountTypeCredentials,
     AccountTypeDeviceCode,
-    MinecraftAccountProto,
-    ProxyProto,
 )
 from .connection import (
     SDK_API_VERSION,
@@ -89,8 +86,6 @@ from .instance_live_pb2 import InstanceEvent, InstanceEventFilter, WatchInstance
 from .instance_pb2 import (
     BOT_AUTHENTICATION_MICROSOFT,
     BOT_AUTHENTICATION_OFFLINE,
-    InstanceAddAccountsBatchRequest,
-    InstanceAddProxiesBatchRequest,
     InstanceCreateRequest,
     InstanceDeleteRequest,
     InstanceGetOrCreateBotRequest,
@@ -100,10 +95,6 @@ from .instance_pb2 import (
     InstanceInfoRequest,
     InstanceListRequest,
     InstanceListResponse,
-    InstanceRemoveAccountsBatchRequest,
-    InstanceRemoveProxiesBatchRequest,
-    InstanceRemoveProxyEntriesRequest,
-    InstanceReplaceAccountsRequest,
     InstanceUpdateConfigEntryRequest,
     InstanceUpdateMetaRequest,
 )
@@ -113,13 +104,8 @@ from .login_pb2 import EmailCodeRequest, LoginRequest, NextAuthFlowResponse
 from .logs_connect import LogsServiceClient
 from .mc_auth_connect import MCAuthServiceClient
 from .mc_auth_pb2 import (
-    CredentialsAuthRequest,
-    CredentialsAuthResponse,
     DeviceCode,
-    DeviceCodeAuthRequest,
     DeviceCodeAuthResponse,
-    RefreshRequest,
-    RefreshResponse,
 )
 from .metrics_connect import MetricsServiceClient
 from .pathfinding_connect import PathfinderServiceClient
@@ -729,7 +715,7 @@ class SoulFire:
         )
 
 
-class SoulFireInstance:
+class SoulFireInstance(GeneratedSoulFireInstance):
     """An instance handle that groups bot accounts and configuration.
 
     Obtain a handle from :meth:`SoulFire.instance` or
@@ -971,180 +957,22 @@ class SoulFireInstance:
             ),
         )
 
-    @fn("SoulFireInstance.add_accounts")
-    def add_accounts(
-        self,
-        accounts: Iterable[MinecraftAccountProto],
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[None, SoulFireOperationError]:
-        yield from rpc(
-            "SoulFireInstance.add_accounts",
-            lambda: self._instance_service.add_instance_accounts_batch(
-                InstanceAddAccountsBatchRequest(id=self.id, accounts=accounts),
-                headers=headers,
-                timeout_ms=timeout_ms,
-            ),
-        )
+    def _bot_service_client(self) -> BotServiceClient:
+        return self._bot_service
 
-    @fn("SoulFireInstance.replace_accounts")
-    def replace_accounts(
-        self,
-        accounts: Iterable[MinecraftAccountProto],
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[None, SoulFireOperationError]:
-        """Atomically replace accounts while preserving other instance configuration."""
-        yield from rpc(
-            "SoulFireInstance.replace_accounts",
-            lambda: self._instance_service.replace_instance_accounts(
-                InstanceReplaceAccountsRequest(id=self.id, accounts=accounts),
-                headers=headers,
-                timeout_ms=timeout_ms,
-            ),
-        )
+    def _instance_service_client(self) -> InstanceServiceClient:
+        return self._instance_service
 
-    @fn("SoulFireInstance.remove_accounts")
-    def remove_accounts(
-        self,
-        profile_ids: Iterable[str],
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[None, SoulFireOperationError]:
-        yield from rpc(
-            "SoulFireInstance.remove_accounts",
-            lambda: self._instance_service.remove_instance_accounts_batch(
-                InstanceRemoveAccountsBatchRequest(
-                    id=self.id, profile_ids=dict.fromkeys(profile_ids)
-                ),
-                headers=headers,
-                timeout_ms=timeout_ms,
-            ),
-        )
+    def _mc_auth_service_client(self) -> MCAuthServiceClient:
+        return self._require_mc_auth()
 
-    @fn("SoulFireInstance.add_proxies")
-    def add_proxies(
-        self,
-        proxies: Iterable[ProxyProto],
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[None, SoulFireOperationError]:
-        yield from rpc(
-            "SoulFireInstance.add_proxies",
-            lambda: self._instance_service.add_instance_proxies_batch(
-                InstanceAddProxiesBatchRequest(id=self.id, proxies=proxies),
-                headers=headers,
-                timeout_ms=timeout_ms,
-            ),
-        )
-
-    @fn("SoulFireInstance.remove_proxies")
-    def remove_proxies(
-        self,
-        addresses: Iterable[str],
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[None, SoulFireOperationError]:
-        yield from rpc(
-            "SoulFireInstance.remove_proxies",
-            lambda: self._instance_service.remove_instance_proxies_batch(
-                InstanceRemoveProxiesBatchRequest(id=self.id, addresses=dict.fromkeys(addresses)),
-                headers=headers,
-                timeout_ms=timeout_ms,
-            ),
-        )
-
-    @fn("SoulFireInstance.remove_proxy_entries")
-    def remove_proxy_entries(
-        self,
-        proxies: Iterable[ProxyProto],
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[None, SoulFireOperationError]:
-        """Remove one matching occurrence of each proxy, including type and credentials."""
-        yield from rpc(
-            "SoulFireInstance.remove_proxy_entries",
-            lambda: self._instance_service.remove_instance_proxy_entries(
-                InstanceRemoveProxyEntriesRequest(id=self.id, proxies=proxies),
-                headers=headers,
-                timeout_ms=timeout_ms,
-            ),
-        )
-
-    def login_credentials(
-        self,
-        service: AccountTypeCredentials,
-        payload: Iterable[str],
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> Stream[CredentialsAuthResponse, SoulFireOperationError]:
-        return rpc_stream(
-            "SoulFireInstance.login_credentials",
-            lambda: self._require_mc_auth().login_credentials(
-                CredentialsAuthRequest(instance_id=self.id, service=service, payload=payload),
-                headers=headers,
-                timeout_ms=timeout_ms,
-            ),
-        )
-
-    def login_device_code(
-        self,
-        service: AccountTypeDeviceCode,
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> Stream[DeviceCodeAuthResponse, SoulFireOperationError]:
-        return rpc_stream(
-            "SoulFireInstance.login_device_code",
-            lambda: self._require_mc_auth().login_device_code(
-                DeviceCodeAuthRequest(instance_id=self.id, service=service),
-                headers=headers,
-                timeout_ms=timeout_ms,
-            ),
-        )
-
-    @fn("SoulFireInstance.refresh_account")
-    def refresh_account(
-        self,
-        account: MinecraftAccountProto,
-        *,
-        headers: dict[str, str] | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[RefreshResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireInstance.refresh_account",
-                lambda: self._require_mc_auth().refresh(
-                    RefreshRequest(instance_id=self.id, account=account),
-                    headers=headers,
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
+    def _scope_value(self, source: str) -> str:
+        return self.id
 
     def _require_mc_auth(self) -> MCAuthServiceClient:
         if self._mc_auth_service is None:
             raise RuntimeError("Minecraft authentication is unavailable")
         return self._mc_auth_service
-
-    @fn("SoulFireInstance.bots")
-    def bots(
-        self, *, headers: dict[str, str] | None = None, timeout_ms: int | None = None
-    ) -> EffectGen[list[BotListEntry], SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireInstance.bots",
-            lambda: self._bot_service.get_bot_list(
-                BotListRequest(instance_id=self.id), headers=headers, timeout_ms=timeout_ms
-            ),
-        )
-        return list(response.bots)
 
     def watch_bot_statuses(
         self, *, headers: dict[str, str] | None = None, timeout_ms: int | None = None

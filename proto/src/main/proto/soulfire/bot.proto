@@ -11,6 +11,7 @@ import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/struct.proto";
+import "soulfire/sdk_options.proto";
 
 // ============================================================================
 // BotService - Minecraft Bot Control and Information Service
@@ -1771,6 +1772,14 @@ service BotService {
   // For online bots, includes live state (position, health, etc.) but NOT full inventory data.
   // Requires READ_BOT_INFO permission.
   rpc GetBotList (BotListRequest) returns (BotListResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "The bots of the project."
+      scope: {field: "instance_id" source: "instance_id"}
+      ts_name: "bots"
+      py_name: "bots"
+      returns_field: "bots"
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/bots" };
     option (soulfire.v1.api_method) = {
       display_name: "List bots"
@@ -1783,6 +1792,14 @@ service BotService {
   // Includes full live state with complete inventory data when the bot is online.
   // Requires READ_BOT_INFO permission.
   rpc GetBotInfo (BotInfoRequest) returns (BotInfoResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Status, connection, and live state of the bot."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "info"
+      py_name: "info"
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/bots/{bot_id}" };
     option (soulfire.v1.api_method) = {
       display_name: "Get bot"
@@ -1869,6 +1886,22 @@ service BotService {
   // The bot must be online with a valid player and gameMode.
   // Requires CONTROL_BOT_ACTIONS permission.
   rpc ClickInventorySlot (BotInventoryClickRequest) returns (BotInventoryClickResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Clicks an inventory slot."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "clickInventory"
+      py_name: "click_inventory"
+      params: {name: "slot" ts_positional: true py_positional: true required: true}
+      params: {name: "click_type" ts_positional: true py_positional: true default_value: {string_value: "LEFT_CLICK"}}
+      params: {name: "hotbar_slot" ts_positional: true default_value: {int_value: 0}}
+      params: {name: "expected_menu_id" ts_skip: true}
+      control: true
+      check: "require_success"
+      check_message: "Inventory click failed"
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/inventory/slots/{slot}:click"
       body: "*"
@@ -1889,6 +1922,14 @@ service BotService {
   // The bot must be online with a valid player.
   // Requires READ_BOT_INFO permission.
   rpc GetInventoryState (BotInventoryStateRequest) returns (BotInventoryStateResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "The slots of the open inventory or container."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "inventoryState"
+      py_name: "inventory_state"
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/bots/{bot_id}/inventory" };
     option (soulfire.v1.api_method) = {
       display_name: "Get inventory state"
@@ -1903,6 +1944,17 @@ service BotService {
   // The bot must be online with a valid player.
   // Requires CONTROL_BOT_ACTIONS permission.
   rpc CloseContainer (BotCloseContainerRequest) returns (BotCloseContainerResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Closes the open container or inventory."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      params: {name: "expected_menu_id" ts_skip: true}
+      control: true
+      check: "require_success"
+      check_message: "Closing container failed"
+      returns_void: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/container:close" };
     option (soulfire.v1.api_method) = {
       display_name: "Close container"
@@ -1920,6 +1972,16 @@ service BotService {
   // The bot must be online with a valid player.
   // Requires CONTROL_BOT_ACTIONS permission.
   rpc OpenInventory (BotOpenInventoryRequest) returns (BotOpenInventoryResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Opens the bot's own inventory."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      control: true
+      check: "require_success"
+      check_message: "Opening inventory failed"
+      returns_void: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/inventory:open" };
     option (soulfire.v1.api_method) = {
       display_name: "Open inventory"
@@ -1959,6 +2021,18 @@ service BotService {
   // The action is queued and executed on the next game tick.
   // Requires CONTROL_BOT_ACTIONS permission.
   rpc ClickContainerButton (BotContainerButtonClickRequest) returns (BotContainerButtonClickResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Clicks a button of the open container, such as an enchantment."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      params: {name: "button_id" ts_positional: true py_positional: true required: true}
+      params: {name: "expected_menu_id" ts_skip: true}
+      control: true
+      check: "require_success"
+      check_message: "Clicking a container button failed"
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/container/buttons/{button_id}:click"
     };
@@ -1994,6 +2068,19 @@ service BotService {
   // The action is queued and executed on the next game tick.
   // Requires CONTROL_BOT_ACTIONS permission.
   rpc SetHotbarSlot (BotSetHotbarSlotRequest) returns (BotSetHotbarSlotResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Selects a hotbar slot."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "selectHotbar"
+      py_name: "select_hotbar"
+      params: {name: "slot" ts_positional: true py_positional: true required: true}
+      control: true
+      check: "require_success"
+      check_message: "Selecting a hotbar slot failed"
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/hotbar/{slot}:select"
     };
@@ -2012,6 +2099,19 @@ service BotService {
   // The action is queued and executed on the next game tick.
   // Requires CONTROL_BOT_ACTIONS permission.
   rpc SetMovementState (BotSetMovementStateRequest) returns (BotSetMovementStateResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Movement keys to hold. Unset keys keep their state."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "setMovement"
+      py_name: "set_movement"
+      ts_request_object: true
+      control: true
+      check: "require_success"
+      check_message: "Updating movement failed"
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/movement:set"
       body: "*"
@@ -2030,6 +2130,16 @@ service BotService {
   // The action is queued and executed on the next game tick.
   // Requires CONTROL_BOT_ACTIONS permission.
   rpc ResetMovement (BotResetMovementRequest) returns (BotResetMovementResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Releases all movement keys."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      control: true
+      check: "require_success"
+      check_message: "Resetting movement failed"
+      returns_void: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/movement:reset" };
     option (soulfire.v1.api_method) = {
       display_name: "Reset movement"
@@ -2045,6 +2155,20 @@ service BotService {
   // The action is queued and executed on the next game tick.
   // Requires CONTROL_BOT_ACTIONS permission.
   rpc SetRotation (BotSetRotationRequest) returns (BotSetRotationResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Turns the bot's head."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "look"
+      py_name: "look"
+      params: {name: "yaw" ts_positional: true py_positional: true required: true}
+      params: {name: "pitch" ts_positional: true py_positional: true required: true}
+      control: true
+      check: "require_success"
+      check_message: "Updating rotation failed"
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/rotation:set"
       body: "*"
@@ -2064,6 +2188,14 @@ service BotService {
   // Does not require the bot to be online (but dialog will be absent).
   // Requires READ_BOT_INFO permission.
   rpc GetDialog (BotGetDialogRequest) returns (BotGetDialogResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "The dialog the server shows the bot, if any."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "dialog"
+      py_name: "dialog"
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/bots/{bot_id}/dialog" };
     option (soulfire.v1.api_method) = {
       display_name: "Get dialog"

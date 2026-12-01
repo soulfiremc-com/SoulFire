@@ -1,14 +1,12 @@
 import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
 import type { CallOptions, Client } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
+import { GeneratedSoulFireProtocol } from "./protocol.generated.js";
 import type { SoulFireOperationError } from "./errors.js";
 import { rpc, rpcStream, withSignal } from "./transport.js";
 
 import type {
   BotProtocolService,
-  BotProtocolInfo,
-  PacketDirection,
-  PacketSchema,
   RawPacketEvent,
   WatchPacketsRequestSchema,
 } from "./generated/soulfire/protocol_pb.js";
@@ -33,29 +31,21 @@ export interface SendRawPacketOptions {
  * Encoded bytes use the native protocol reported by {@link info}, not the
  * remote server protocol. SoulFire applies ViaVersion translation afterward.
  */
-export class SoulFireProtocol {
+export class SoulFireProtocol extends GeneratedSoulFireProtocol {
   public constructor(
     private readonly instanceId: string,
     private readonly botId: string,
     private readonly client: Client<typeof BotProtocolService>,
-  ) {}
-
-  public info(options?: CallOptions): Effect.Effect<BotProtocolInfo, SoulFireOperationError> {
-    return rpc("SoulFireProtocol.info", (signal) =>
-      this.client.getProtocolInfo(this.scope(), withSignal(options, signal)),
-    );
+  ) {
+    super();
   }
 
-  public schemas(
-    direction: PacketDirection,
-    options?: CallOptions,
-  ): Effect.Effect<readonly PacketSchema[], SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireProtocol.schemas", (signal) =>
-        this.client.listPacketSchemas({ ...this.scope(), direction }, withSignal(options, signal)),
-      );
-      return response.packets;
-    });
+  protected override botProtocolServiceClient(): Client<typeof BotProtocolService> {
+    return this.client;
+  }
+
+  protected override scopeValue(source: "bot_id" | "instance_id"): string {
+    return source === "bot_id" ? this.botId : this.instanceId;
   }
 
   public packets(

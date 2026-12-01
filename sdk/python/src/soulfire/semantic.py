@@ -9,19 +9,18 @@ from typing import Any, NotRequired, TypedDict, Unpack, cast
 from effect_py import Effect, EffectGen, Scope, acquire_release, fail, fn, gen, schedule
 from effect_py.errors import catch_tag
 
-from .actions import require_action
-from .bot_live_pb2 import BotActionResult, BotChatEvent, BotEvent, BotEventFilter, ChatSource
+from ._chat_generated import GeneratedSoulFireChat
+from ._inventory_generated import GeneratedSoulFireInventory
+from ._recipes_generated import GeneratedSoulFireRecipes
+from ._registry_generated import GeneratedSoulFireRegistry
+from ._world_generated import GeneratedSoulFireWorld
+from .bot_live_pb2 import BotChatEvent, BotEvent, BotEventFilter, ChatSource
 from .chat_connect import ChatServiceClient
 from .chat_pb2 import (
     ChatScope,
-    SendCommandRequest,
-    SendPublicChatRequest,
-    SendWhisperRequest,
-    TabCompleteRequest,
-    TabCompleteResponse,
 )
-from .common_pb2 import BlockPosition, WorldPosition
-from .domain_pb2 import BlockSnapshot, EntityReference, EntitySnapshot, PlayerSnapshot, Vec3
+from .common_pb2 import BlockPosition
+from .domain_pb2 import BlockSnapshot, EntitySnapshot, PlayerSnapshot
 from .errors import (
     SoulFireContainerClosedError,
     SoulFireOperationError,
@@ -41,9 +40,6 @@ from .inventory_pb2 import (
     CloseSemanticContainerRequest,
     ContainerSnapshot,
     CountItemsRequest,
-    EquipItemRequest,
-    FindInventorySlotsRequest,
-    FindInventorySlotsResponse,
     GetContainerSnapshotRequest,
     InventoryArea,
     InventoryItemRecommendation,
@@ -51,66 +47,27 @@ from .inventory_pb2 import (
     InventoryRecommendationKind,
     InventoryScope,
     ItemSelector,
-    MoveInventoryItemRequest,
     OpenBlockContainerRequest,
     RankInventoryItemsRequest,
     RankInventoryItemsResponse,
     SelectHotbarItemRequest,
-    TossItemsRequest,
     TransferItemsRequest,
-    UnequipItemRequest,
 )
 from .recipe_connect import RecipeServiceClient
 from .recipe_pb2 import (
     BrewTaskResult,
-    CanCraftRequest,
-    CanCraftResponse,
     CraftTaskResult,
-    ListRecipesRequest,
-    ListRecipesResponse,
-    ListVillagerTradesRequest,
-    ListVillagerTradesResponse,
     SmeltTaskResult,
     VillagerTradeTaskResult,
 )
 from .registry_connect import RegistryServiceClient
-from .registry_pb2 import (
-    GetRegistryEntryRequest,
-    GetRegistryEntryResponse,
-    GetRegistryIdentityRequest,
-    GetRegistryIdentityResponse,
-    ListRegistryEntriesRequest,
-    ListRegistryEntriesResponse,
-    ListRegistryTagsRequest,
-    ListRegistryTagsResponse,
-    RegistryKind,
-)
 from .selectors import item_selector
 from .streams import Stream
 from .tasks import SoulFireTask, SoulFireTasks
 from .transport import rpc, validate
 from .world_connect import WorldServiceClient
 from .world_pb2 import (
-    QUERY_SORT_UNSPECIFIED,
-    BlockSelector,
-    CanSeeBlockRequest,
-    CanSeeBlockResponse,
-    EntitySelector,
-    EstimateDigTimeRequest,
-    EstimateDigTimeResponse,
-    EstimateExplosionDamageRequest,
-    EstimateExplosionDamageResponse,
     GetPlayerSnapshotRequest,
-    GetWorldBlockRequest,
-    GetWorldBlockResponse,
-    GetWorldEntityRequest,
-    GetWorldEntityResponse,
-    QueryBlocksRequest,
-    QueryBlocksResponse,
-    QueryEntitiesRequest,
-    QueryEntitiesResponse,
-    QueryRegion,
-    QuerySort,
     RaycastRequest,
     RaycastResponse,
 )
@@ -197,7 +154,7 @@ def match_chat(event: BotChatEvent, matcher: ChatMatcher) -> ChatMatch | None:
     return ChatMatch(event) if matcher(event) else None
 
 
-class SoulFireChat:
+class SoulFireChat(GeneratedSoulFireChat):
     def __init__(
         self,
         instance_id: str,
@@ -211,81 +168,14 @@ class SoulFireChat:
         self._headers = headers
         self._event_stream = event_stream
 
-    @fn("SoulFireChat.send")
-    def send(
-        self, message: str, *, idempotency_key: str | None = None, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireChat.send",
-            lambda: self._client.send_public_chat(
-                SendPublicChatRequest(
-                    scope=self._scope,
-                    message=message,
-                    **_optional(idempotency_key, "idempotency_key"),
-                ),
-                headers=self._headers(None),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: require_action(response.result)))
+    def _chat_service_client(self) -> ChatServiceClient:
+        return self._client
 
-    @fn("SoulFireChat.command")
-    def command(
-        self, command: str, *, idempotency_key: str | None = None, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireChat.command",
-            lambda: self._client.send_command(
-                SendCommandRequest(
-                    scope=self._scope,
-                    command=command,
-                    **_optional(idempotency_key, "idempotency_key"),
-                ),
-                headers=self._headers(None),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: require_action(response.result)))
+    def _scope_value(self, source: str) -> str:
+        return self._scope.bot_id if source == "bot_id" else self._scope.instance_id
 
-    @fn("SoulFireChat.whisper")
-    def whisper(
-        self,
-        recipient: str,
-        message: str,
-        *,
-        idempotency_key: str | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireChat.whisper",
-            lambda: self._client.send_whisper(
-                SendWhisperRequest(
-                    scope=self._scope,
-                    recipient=recipient,
-                    message=message,
-                    **_optional(idempotency_key, "idempotency_key"),
-                ),
-                headers=self._headers(None),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: require_action(response.result)))
-
-    @fn("SoulFireChat.complete")
-    def complete(
-        self, value: str, *, cursor: int | None = None, timeout_ms: int | None = None
-    ) -> EffectGen[TabCompleteResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireChat.complete",
-                lambda: self._client.tab_complete(
-                    TabCompleteRequest(
-                        scope=self._scope, input=value, **_optional(cursor, "cursor")
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
+    def _control_headers(self, headers: dict[str, str] | None) -> dict[str, str] | None:
+        return self._headers(headers)
 
     def watch(
         self,
@@ -346,11 +236,17 @@ def _require_chat_match(match: ChatMatch | None) -> ChatMatch:
     return match
 
 
-class SoulFireWorld:
+class SoulFireWorld(GeneratedSoulFireWorld):
     def __init__(self, instance_id: str, bot_id: str, client: WorldServiceClient) -> None:
         self._instance_id = instance_id
         self._bot_id = bot_id
         self._client = client
+
+    def _world_service_client(self) -> WorldServiceClient:
+        return self._client
+
+    def _scope_value(self, source: str) -> str:
+        return self._bot_id if source == "bot_id" else self._instance_id
 
     @fn("SoulFireWorld.player")
     def player(
@@ -364,136 +260,6 @@ class SoulFireWorld:
             ),
         )
         return response.player
-
-    @fn("SoulFireWorld.block")
-    def block(
-        self,
-        position: BlockPosition,
-        *,
-        include_block_entity: bool = False,
-        include_shapes: bool = False,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[GetWorldBlockResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireWorld.block",
-                lambda: self._client.get_world_block(
-                    GetWorldBlockRequest(
-                        instance_id=self._instance_id,
-                        bot_id=self._bot_id,
-                        position=position,
-                        include_block_entity=include_block_entity,
-                        include_shapes=include_shapes,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireWorld.query_blocks")
-    def query_blocks(
-        self,
-        region: QueryRegion,
-        selector: BlockSelector,
-        *,
-        sort: QuerySort = QUERY_SORT_UNSPECIFIED,
-        page_size: int = 0,
-        page_token: str = "",
-        timeout_ms: int | None = None,
-    ) -> EffectGen[QueryBlocksResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireWorld.query_blocks",
-                lambda: self._client.query_blocks(
-                    QueryBlocksRequest(
-                        instance_id=self._instance_id,
-                        bot_id=self._bot_id,
-                        region=region,
-                        selector=selector,
-                        sort=sort,
-                        page_size=page_size,
-                        page_token=page_token,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireWorld.entity")
-    def entity(
-        self, reference: EntityReference, *, timeout_ms: int | None = None
-    ) -> EffectGen[GetWorldEntityResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireWorld.entity",
-                lambda: self._client.get_world_entity(
-                    GetWorldEntityRequest(
-                        instance_id=self._instance_id, bot_id=self._bot_id, entity=reference
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireWorld.query_entities")
-    def query_entities(
-        self,
-        radius: float,
-        selector: EntitySelector,
-        *,
-        origin: WorldPosition | None = None,
-        sort: QuerySort = QUERY_SORT_UNSPECIFIED,
-        page_size: int = 0,
-        page_token: str = "",
-        timeout_ms: int | None = None,
-    ) -> EffectGen[QueryEntitiesResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireWorld.query_entities",
-                lambda: self._client.query_entities(
-                    QueryEntitiesRequest(
-                        instance_id=self._instance_id,
-                        bot_id=self._bot_id,
-                        radius=radius,
-                        selector=selector,
-                        sort=sort,
-                        page_size=page_size,
-                        page_token=page_token,
-                        **_optional(origin, "origin"),
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireWorld.raycast")
-    def raycast(
-        self,
-        origin: WorldPosition,
-        direction: Vec3,
-        maximum_distance: float,
-        *,
-        include_fluids: bool = False,
-        include_entities: bool = True,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[RaycastResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireWorld.raycast",
-                lambda: self._client.raycast(
-                    RaycastRequest(
-                        instance_id=self._instance_id,
-                        bot_id=self._bot_id,
-                        origin=origin,
-                        direction=direction,
-                        maximum_distance=maximum_distance,
-                        include_fluids=include_fluids,
-                        include_entities=include_entities,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
 
     @fn("SoulFireWorld.raycast_from_player")
     def raycast_from_player(
@@ -537,63 +303,6 @@ class SoulFireWorld:
             maximum_distance, include_entities=True, timeout_ms=timeout_ms
         )
         return response.entity if response.HasField("entity") else None
-
-    @fn("SoulFireWorld.estimate_explosion_damage")
-    def estimate_explosion_damage(
-        self,
-        target: EntityReference,
-        center: WorldPosition,
-        power: float,
-        *,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[EstimateExplosionDamageResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireWorld.estimate_explosion_damage",
-                lambda: self._client.estimate_explosion_damage(
-                    EstimateExplosionDamageRequest(
-                        instance_id=self._instance_id,
-                        bot_id=self._bot_id,
-                        target=target,
-                        center=center,
-                        power=power,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireWorld.can_see_block")
-    def can_see_block(
-        self, position: BlockPosition, *, timeout_ms: int | None = None
-    ) -> EffectGen[CanSeeBlockResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireWorld.can_see_block",
-                lambda: self._client.can_see_block(
-                    CanSeeBlockRequest(
-                        instance_id=self._instance_id, bot_id=self._bot_id, position=position
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireWorld.estimate_dig_time")
-    def estimate_dig_time(
-        self, position: BlockPosition, *, timeout_ms: int | None = None
-    ) -> EffectGen[EstimateDigTimeResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireWorld.estimate_dig_time",
-                lambda: self._client.estimate_dig_time(
-                    EstimateDigTimeRequest(
-                        instance_id=self._instance_id, bot_id=self._bot_id, position=position
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
 
 
 class _InventoryBase:
@@ -754,12 +463,21 @@ class SoulFireContainer:
             raise SoulFireContainerClosedError(self._snapshot.container_id)
 
 
-class SoulFireInventory(_InventoryBase):
+class SoulFireInventory(_InventoryBase, GeneratedSoulFireInventory):
     def __init__(
         self, instance_id: str, bot_id: str, client: InventoryServiceClient, headers: HeaderProvider
     ) -> None:
         super().__init__(instance_id, bot_id, headers)
         self._client = client
+
+    def _inventory_service_client(self) -> InventoryServiceClient:
+        return self._client
+
+    def _scope_value(self, source: str) -> str:
+        return self._scope.bot_id if source == "bot_id" else self._scope.instance_id
+
+    def _control_headers(self, headers: dict[str, str] | None) -> dict[str, str] | None:
+        return self._headers(headers)
 
     @fn("SoulFireInventory.snapshot")
     def snapshot(
@@ -790,24 +508,6 @@ class SoulFireInventory(_InventoryBase):
             ),
         )
         return response.count
-
-    @fn("SoulFireInventory.find")
-    def find(
-        self,
-        selector: ItemSelector,
-        *,
-        areas: Iterable[InventoryArea] = (),
-        timeout_ms: int | None = None,
-    ) -> EffectGen[FindInventorySlotsResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireInventory.find",
-                lambda: self._client.find_inventory_slots(
-                    FindInventorySlotsRequest(scope=self._scope, selector=selector, areas=areas),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
 
     @fn("SoulFireInventory.rank")
     def rank(
@@ -901,93 +601,6 @@ class SoulFireInventory(_InventoryBase):
             (yield from self.rank(INVENTORY_RECOMMENDATION_KIND_SCAFFOLD, limit=1, **options))
         )
 
-    @fn("SoulFireInventory.move")
-    def move(
-        self,
-        source_slot: int,
-        destination_slot: int,
-        *,
-        count: int | None = None,
-        expected_revision: int = 0,
-        idempotency_key: str | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[InventoryMutationResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireInventory.move",
-                lambda: self._client.move_inventory_item(
-                    MoveInventoryItemRequest(
-                        scope=self._scope,
-                        source_slot=source_slot,
-                        destination_slot=destination_slot,
-                        expected_revision=expected_revision,
-                        **_optional(count, "count"),
-                        **_optional(idempotency_key, "idempotency_key"),
-                    ),
-                    headers=self._headers(None),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireInventory.transfer")
-    def transfer(
-        self,
-        selector: ItemSelector,
-        count: int,
-        *,
-        from_area: InventoryArea,
-        to_area: InventoryArea,
-        expected_revision: int = 0,
-        idempotency_key: str | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[InventoryMutationResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireInventory.transfer",
-                lambda: self._client.transfer_items(
-                    TransferItemsRequest(
-                        scope=self._scope,
-                        selector=selector,
-                        count=count,
-                        to=to_area,
-                        expected_revision=expected_revision,
-                        **_optional(idempotency_key, "idempotency_key"),
-                        **{"from": cast(Any, from_area)},
-                    ),
-                    headers=self._headers(None),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireInventory.toss")
-    def toss(
-        self,
-        selector: ItemSelector,
-        count: int,
-        *,
-        expected_revision: int = 0,
-        idempotency_key: str | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[InventoryMutationResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireInventory.toss",
-                lambda: self._client.toss_items(
-                    TossItemsRequest(
-                        scope=self._scope,
-                        selector=selector,
-                        count=count,
-                        expected_revision=expected_revision,
-                        **_optional(idempotency_key, "idempotency_key"),
-                    ),
-                    headers=self._headers(None),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
     @fn("SoulFireInventory.select_hotbar")
     def select_hotbar(
         self,
@@ -1016,60 +629,6 @@ class SoulFireInventory(_InventoryBase):
                         expected_revision=expected_revision,
                         **_optional(slot, "hotbar_slot"),
                         **_optional(selector, "selector"),
-                        **_optional(idempotency_key, "idempotency_key"),
-                    ),
-                    headers=self._headers(None),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireInventory.equip")
-    def equip(
-        self,
-        selector: ItemSelector,
-        equipment_slot: str,
-        *,
-        expected_revision: int = 0,
-        idempotency_key: str | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[InventoryMutationResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireInventory.equip",
-                lambda: self._client.equip_item(
-                    EquipItemRequest(
-                        scope=self._scope,
-                        selector=selector,
-                        equipment_slot=equipment_slot,
-                        expected_revision=expected_revision,
-                        **_optional(idempotency_key, "idempotency_key"),
-                    ),
-                    headers=self._headers(None),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireInventory.unequip")
-    def unequip(
-        self,
-        equipment_slot: str,
-        *,
-        destination_area: InventoryArea | None = None,
-        expected_revision: int = 0,
-        idempotency_key: str | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[InventoryMutationResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireInventory.unequip",
-                lambda: self._client.unequip_item(
-                    UnequipItemRequest(
-                        scope=self._scope,
-                        equipment_slot=equipment_slot,
-                        expected_revision=expected_revision,
-                        **_optional(destination_area, "destination_area"),
                         **_optional(idempotency_key, "idempotency_key"),
                     ),
                     headers=self._headers(None),
@@ -1113,7 +672,7 @@ class SoulFireInventory(_InventoryBase):
         return SoulFireContainer(self._scope, self._client, self._headers, response.container)
 
 
-class SoulFireRecipes:
+class SoulFireRecipes(GeneratedSoulFireRecipes):
     def __init__(
         self, scope: InventoryScope, client: RecipeServiceClient, tasks: SoulFireTasks
     ) -> None:
@@ -1121,60 +680,11 @@ class SoulFireRecipes:
         self._client = client
         self._tasks = tasks
 
-    @fn("SoulFireRecipes.list")
-    def list(
-        self,
-        *,
-        result_item_id: str | None = None,
-        ingredient: ItemSelector | None = None,
-        recipe_types: Iterable[str] = (),
-        page_size: int = 0,
-        page_token: str = "",
-        timeout_ms: int | None = None,
-    ) -> EffectGen[ListRecipesResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireRecipes.list",
-                lambda: self._client.list_recipes(
-                    ListRecipesRequest(
-                        scope=self._scope,
-                        recipe_types=recipe_types,
-                        page_size=page_size,
-                        page_token=page_token,
-                        **_optional(result_item_id, "result_item_id"),
-                        **_optional(ingredient, "ingredient"),
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
+    def _recipe_service_client(self) -> RecipeServiceClient:
+        return self._client
 
-    @fn("SoulFireRecipes.can_craft")
-    def can_craft(
-        self, recipe_id: str, *, count: int = 1, timeout_ms: int | None = None
-    ) -> EffectGen[CanCraftResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireRecipes.can_craft",
-                lambda: self._client.can_craft(
-                    CanCraftRequest(scope=self._scope, recipe_id=recipe_id, count=count),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireRecipes.list_villager_trades")
-    def list_villager_trades(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[ListVillagerTradesResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireRecipes.list_villager_trades",
-                lambda: self._client.list_villager_trades(
-                    ListVillagerTradesRequest(scope=self._scope), timeout_ms=timeout_ms
-                ),
-            )
-        )
+    def _scope_value(self, source: str) -> str:
+        return self._scope.bot_id if source == "bot_id" else self._scope.instance_id
 
     @fn("SoulFireRecipes.craft")
     def craft(
@@ -1252,94 +762,14 @@ class SoulFireRecipes:
         )
 
 
-class SoulFireRegistry:
+class SoulFireRegistry(GeneratedSoulFireRegistry):
     def __init__(self, instance_id: str, bot_id: str, client: RegistryServiceClient) -> None:
         self._instance_id = instance_id
         self._bot_id = bot_id
         self._client = client
 
-    @fn("SoulFireRegistry.identity")
-    def identity(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[GetRegistryIdentityResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireRegistry.identity",
-                lambda: self._client.get_registry_identity(
-                    GetRegistryIdentityRequest(instance_id=self._instance_id, bot_id=self._bot_id),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
+    def _registry_service_client(self) -> RegistryServiceClient:
+        return self._client
 
-    @fn("SoulFireRegistry.entries")
-    def entries(
-        self,
-        kind: RegistryKind,
-        *,
-        id_prefix: str = "",
-        tags: Iterable[str] = (),
-        page_size: int = 0,
-        page_token: str = "",
-        timeout_ms: int | None = None,
-    ) -> EffectGen[ListRegistryEntriesResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireRegistry.entries",
-                lambda: self._client.list_registry_entries(
-                    ListRegistryEntriesRequest(
-                        kind=kind,
-                        id_prefix=id_prefix,
-                        tags=tags,
-                        page_size=page_size,
-                        page_token=page_token,
-                        instance_id=self._instance_id,
-                        bot_id=self._bot_id,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireRegistry.entry")
-    def entry(
-        self, kind: RegistryKind, item_id: str, *, timeout_ms: int | None = None
-    ) -> EffectGen[GetRegistryEntryResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireRegistry.entry",
-                lambda: self._client.get_registry_entry(
-                    GetRegistryEntryRequest(
-                        kind=kind, id=item_id, instance_id=self._instance_id, bot_id=self._bot_id
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireRegistry.tags")
-    def tags(
-        self,
-        kind: RegistryKind,
-        *,
-        prefix: str = "",
-        page_size: int = 0,
-        page_token: str = "",
-        timeout_ms: int | None = None,
-    ) -> EffectGen[ListRegistryTagsResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireRegistry.tags",
-                lambda: self._client.list_registry_tags(
-                    ListRegistryTagsRequest(
-                        kind=kind,
-                        prefix=prefix,
-                        page_size=page_size,
-                        page_token=page_token,
-                        instance_id=self._instance_id,
-                        bot_id=self._bot_id,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
+    def _scope_value(self, source: str) -> str:
+        return self._bot_id if source == "bot_id" else self._instance_id

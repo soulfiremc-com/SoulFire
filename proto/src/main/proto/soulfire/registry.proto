@@ -8,6 +8,7 @@ package soulfire.v1;
 import "google/api/annotations.proto";
 import "google/protobuf/struct.proto";
 import "soulfire/api_docs.proto";
+import "soulfire/sdk_options.proto";
 
 enum RegistryKind {
   REGISTRY_KIND_UNSPECIFIED = 0;
@@ -104,6 +105,14 @@ message ListRegistryTagsResponse {
 
 service RegistryService {
   rpc GetRegistryIdentity (GetRegistryIdentityRequest) returns (GetRegistryIdentityResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "registry"
+      doc: "Which registry data the bot's server uses."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "identity"
+      py_name: "identity"
+    };
     option (google.api.http) = { get: "/v1/registry" };
     option (soulfire.v1.api_method) = {
       display_name: "Get registry identity"
@@ -113,6 +122,19 @@ service RegistryService {
   }
 
   rpc ListRegistryEntries (ListRegistryEntriesRequest) returns (ListRegistryEntriesResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "registry"
+      doc: "Entries of one registry, such as blocks or items."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "entries"
+      py_name: "entries"
+      ts_request_object: true
+      params: {name: "kind" py_positional: true required: true}
+      params: {name: "id_prefix" default_value: {string_value: ""}}
+      params: {name: "page_size" default_value: {int_value: 0}}
+      params: {name: "page_token" default_value: {string_value: ""}}
+    };
     option (google.api.http) = { get: "/v1/registry/entries" };
     option (soulfire.v1.api_method) = {
       display_name: "List registry entries"
@@ -122,6 +144,17 @@ service RegistryService {
   }
 
   rpc GetRegistryEntry (GetRegistryEntryRequest) returns (GetRegistryEntryResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "registry"
+      doc: "One registry entry, by ID."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "entry"
+      py_name: "entry"
+      ts_request_object: true
+      params: {name: "kind" py_positional: true required: true}
+      params: {name: "id" py_positional: true required: true py_name: "item_id"}
+    };
     option (google.api.http) = { get: "/v1/registry/entry" };
     option (soulfire.v1.api_method) = {
       display_name: "Get registry entry"
@@ -131,6 +164,19 @@ service RegistryService {
   }
 
   rpc ListRegistryTags (ListRegistryTagsRequest) returns (ListRegistryTagsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "registry"
+      doc: "Tags of one registry."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "tags"
+      py_name: "tags"
+      ts_request_object: true
+      params: {name: "kind" py_positional: true required: true}
+      params: {name: "prefix" default_value: {string_value: ""}}
+      params: {name: "page_size" default_value: {int_value: 0}}
+      params: {name: "page_token" default_value: {string_value: ""}}
+    };
     option (google.api.http) = { get: "/v1/registry/tags" };
     option (soulfire.v1.api_method) = {
       display_name: "List registry tags"

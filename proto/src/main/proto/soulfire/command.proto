@@ -8,6 +8,7 @@ package soulfire.v1;
 import "soulfire/api_docs.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "soulfire/sdk_options.proto";
 
 // Represents an unrestricted global command scope.
 // Commands executed in this scope have access to all instances and bots.
@@ -125,6 +126,12 @@ service CommandService {
   // - PERMISSION_DENIED: If the user lacks required permissions
   // - INTERNAL: If an unexpected error occurs during execution
   rpc ExecuteCommand (CommandRequest) returns (CommandResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Runs a console command."
+      ts_request_object: true
+      py_request_object: true
+    };
     option (google.api.http) = {
       post: "/v1/commands:execute"
       body: "*"
@@ -150,6 +157,14 @@ service CommandService {
   // - PERMISSION_DENIED: If the user lacks required permissions
   // - INTERNAL: If an unexpected error occurs during completion
   rpc TabCompleteCommand (CommandCompletionRequest) returns (CommandCompletionResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Completions for a partly typed console command."
+      ts_name: "completeCommand"
+      py_name: "complete_command"
+      ts_request_object: true
+      py_request_object: true
+    };
     option (google.api.http) = {
       post: "/v1/commands:complete"
       body: "*"

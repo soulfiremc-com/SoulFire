@@ -12,6 +12,7 @@ import "soulfire/domain.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
+import "soulfire/sdk_options.proto";
 
 // ============================================================================
 // BotLiveService - Streaming Events, Interactions, and Pathfinding
@@ -1183,6 +1184,17 @@ service BotLiveService {
   // Sends a chat message (or slash command) from the bot to the connected
   // Minecraft server. Messages prefixed with "/" are routed as commands.
   rpc SendChat (SendChatRequest) returns (SendChatResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Sends a chat message or command."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      params: {name: "message" ts_positional: true py_positional: true required: true}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/chat:send"
       body: "*"
@@ -1199,6 +1211,14 @@ service BotLiveService {
 
   // Returns the block at a world position, if the chunk is loaded.
   rpc GetBlock (GetBlockRequest) returns (GetBlockResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "The block at `position`, if its chunk is loaded."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "position" py_positional: true required: true}
+    };
     option (google.api.http) = {
       get: "/v1/instances/{instance_id}/bots/{bot_id}/live/world/block"
     };
@@ -1213,6 +1233,16 @@ service BotLiveService {
   // Finds blocks of the given ids within a radius of the bot. Results are
   // sorted by ascending distance.
   rpc FindBlocks (FindBlocksRequest) returns (FindBlocksResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Blocks with one of the block IDs, nearest first, within a distance of the bot."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "block_ids" py_positional: true}
+      params: {name: "max_distance" required: true}
+      params: {name: "max_count" required: true}
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/live/world/blocks:find"
       body: "*"
@@ -1227,6 +1257,15 @@ service BotLiveService {
 
   // Lists entities within a radius of the bot, optionally filtered by type.
   rpc ListNearbyEntities (ListNearbyEntitiesRequest) returns (ListNearbyEntitiesResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Entities within `radius` of the bot."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "radius" py_positional: true required: true}
+      params: {name: "include_players" default_value: {bool_value: true}}
+    };
     option (google.api.http) = {
       get: "/v1/instances/{instance_id}/bots/{bot_id}/live/world/entities"
     };
@@ -1242,6 +1281,19 @@ service BotLiveService {
   // position. Unlike MouseClick, the target is explicit, with no raytrace from
   // the current look direction is performed.
   rpc DigBlock (DigBlockRequest) returns (DigBlockResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Mines the block at `position`, or stops mining it."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "position" py_positional: true required: true}
+      params: {name: "cancel" default_value: {bool_value: false}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions/dig"
       body: "*"
@@ -1260,6 +1312,20 @@ service BotLiveService {
   // Places the currently held item as a block, against a specific face of a
   // specific block.
   rpc PlaceBlock (PlaceBlockRequest) returns (PlaceBlockResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Places the held block against the `face` of `against`, like a right click on it."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "against" py_positional: true required: true}
+      params: {name: "face" py_positional: true required: true}
+      params: {name: "hand" py_positional: true default_value: {string_value: "HAND_MAIN"}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions/place"
       body: "*"
@@ -1279,6 +1345,21 @@ service BotLiveService {
   // the operation. This covers doors, buttons, beds, redstone controls, and
   // modded interactive blocks.
   rpc InteractBlock (InteractBlockRequest) returns (InteractBlockResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Right-clicks the `face` of the block at `position`."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "position" py_positional: true required: true}
+      params: {name: "face" py_positional: true required: true}
+      params: {name: "hand" py_positional: true default_value: {string_value: "HAND_MAIN"}}
+      params: {name: "sneaking" default_value: {bool_value: false}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions/interact-block"
       body: "*"
@@ -1296,6 +1377,19 @@ service BotLiveService {
 
   // Uses the item in the specified hand (eat, drink, throw, draw bow, etc.).
   rpc UseItem (UseItemRequest) returns (UseItemResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Uses the held item, like a right click in the air."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "hand" py_positional: true default_value: {string_value: "HAND_MAIN"}}
+      params: {name: "retry_ticks" default_value: {int_value: 0}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions/use-item"
       body: "*"
@@ -1313,6 +1407,18 @@ service BotLiveService {
   // Releases an item that is currently being used, such as firing a drawn bow
   // or stopping eating.
   rpc ReleaseItem (ReleaseItemRequest) returns (ReleaseItemResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Stops using the held item, such as releasing a drawn bow."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      request_optional: true
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions/release-item"
       body: "*"
@@ -1328,6 +1434,19 @@ service BotLiveService {
 
   // Attacks a specific entity by network id.
   rpc AttackEntity (AttackEntityRequest) returns (AttackEntityResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Attacks an entity once."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "entity_id" py_positional: true required: true}
+      params: {name: "sprinting" default_value: {bool_value: false}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions/attack"
       body: "*"
@@ -1346,6 +1465,20 @@ service BotLiveService {
   // Right-clicks / interacts with a specific entity by network id. Used for
   // trading with villagers, mounting mobs, etc.
   rpc InteractEntity (InteractEntityRequest) returns (InteractEntityResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Right-clicks an entity."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "entity_id" py_positional: true required: true}
+      params: {name: "hand" default_value: {string_value: "HAND_MAIN"}}
+      params: {name: "sneaking" default_value: {bool_value: false}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions/interact"
       body: "*"
@@ -1363,6 +1496,18 @@ service BotLiveService {
 
   // Swings the specified arm without a target (visual animation only).
   rpc SwingArm (SwingArmRequest) returns (SwingArmResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Swings an arm without hitting anything."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "hand" py_positional: true default_value: {string_value: "HAND_MAIN"}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions/swing"
       body: "*"
@@ -1379,6 +1524,18 @@ service BotLiveService {
 
   // Respawns a dead bot or dismisses the End credits to finish respawning.
   rpc Respawn (RespawnRequest) returns (RespawnResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Respawns after death."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      request_optional: true
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions:respawn"
       body: "*"
@@ -1395,6 +1552,19 @@ service BotLiveService {
   // Uses a reachable bed and completes only after the server confirms that the
   // bot entered the sleeping state.
   rpc Sleep (SleepRequest) returns (SleepResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Gets into the bed at `bed`."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "bed" py_positional: true required: true}
+      params: {name: "hand" py_positional: true default_value: {string_value: "HAND_MAIN"}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions:sleep"
       body: "*"
@@ -1411,6 +1581,16 @@ service BotLiveService {
 
   // Leaves the current bed.
   rpc Wake (WakeRequest) returns (WakeResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Gets out of bed."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/actions:wake"
       body: "*"
@@ -1426,6 +1606,20 @@ service BotLiveService {
   }
 
   rpc MountEntity (MountEntityRequest) returns (MountEntityResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Rides an entity, such as a horse, boat, or minecart."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "mount"
+      py_name: "mount"
+      ts_request_object: true
+      params: {name: "entity_id" py_positional: true required: true}
+      params: {name: "hand" py_positional: true default_value: {string_value: "HAND_MAIN"}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}:mount" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Mount entity"
@@ -1436,6 +1630,18 @@ service BotLiveService {
   }
 
   rpc Dismount (DismountRequest) returns (DismountResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Gets off the ridden entity."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      request_optional: true
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}:dismount" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Dismount"
@@ -1445,6 +1651,16 @@ service BotLiveService {
   }
 
   rpc SetVehicleControl (SetVehicleControlRequest) returns (SetVehicleControlResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Movement input while controlling a vehicle. It stays until changed; unset fields keep theirs."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/vehicle:control" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Set vehicle control"
@@ -1455,6 +1671,20 @@ service BotLiveService {
   }
 
   rpc UpdateSign (UpdateSignRequest) returns (UpdateSignResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Writes the lines of the sign at `position`."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "position" py_positional: true required: true}
+      params: {name: "lines" py_positional: true}
+      params: {name: "front_text" default_value: {bool_value: true}}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/sign:update" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Update sign"
@@ -1464,6 +1694,19 @@ service BotLiveService {
   }
 
   rpc WriteBook (WriteBookRequest) returns (WriteBookResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Writes the pages of the book and quill in an inventory slot, and signs it when a title is set."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "inventory_slot" py_positional: true required: true}
+      params: {name: "pages" py_positional: true}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/book:write" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Write book"
@@ -1473,6 +1716,19 @@ service BotLiveService {
   }
 
   rpc RespondResourcePack (RespondResourcePackRequest) returns (RespondResourcePackResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Answers a resource pack request from the server."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "pack_id" py_positional: true required: true}
+      params: {name: "response" py_positional: true required: true}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/resource-pack:respond" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Respond to resource pack"
@@ -1482,6 +1738,18 @@ service BotLiveService {
   }
 
   rpc SetFlying (SetFlyingRequest) returns (SetFlyingResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Starts or stops flying, when the bot may fly."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "flying" py_positional: true required: true}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}:setFlying" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Set flying state"
@@ -1493,6 +1761,16 @@ service BotLiveService {
   // Requests survival-mode elytra flight. Minecraft validates that the bot is
   // falling and has usable elytra equipment.
   rpc StartElytraFlight (StartElytraFlightRequest) returns (StartElytraFlightResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Opens the elytra while falling."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/elytra:start" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Start elytra flight"
@@ -1504,6 +1782,18 @@ service BotLiveService {
   }
 
   rpc SetCreativeSlot (SetCreativeSlotRequest) returns (SetCreativeSlotResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Puts an item into an inventory slot in creative mode."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      py_skip: true
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/creative-slot:set" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Set creative slot"
@@ -1514,6 +1804,16 @@ service BotLiveService {
 
   // Waits until every chunk in a square radius around the bot is loaded.
   rpc WaitForChunks (WaitForChunksRequest) returns (WaitForChunksResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Waits until the chunks around the bot are loaded."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      request_optional: true
+      params: {name: "radius_chunks" py_positional: true default_value: {int_value: 0}}
+      params: {name: "timeout_ms" py_name: "wait_timeout_ms" default_value: {int_value: 0}}
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/bots/{bot_id}/chunks:wait" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Wait for chunks"
@@ -1529,6 +1829,16 @@ service BotLiveService {
   // the same bot supersedes any in-progress pathfinding; the previous stream
   // is closed with CANCELLED.
   rpc GoTo (GoToRequest) returns (stream PathfindProgress) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Walks to `goal` and streams the progress."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_request_object: true
+      control: true
+      params: {name: "goal" py_positional: true required: true}
+      params: {name: "options" py_positional: true}
+    };
     option (soulfire.v1.api_method) = {
       display_name: "Pathfind to goal"
       permissions: "CONTROL_BOT_ACTIONS"
@@ -1541,6 +1851,14 @@ service BotLiveService {
 
   // Cancels any in-progress pathfinding session for this bot.
   rpc StopPathfinding (StopPathfindingRequest) returns (StopPathfindingResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "bot"
+      doc: "Stops the current pathfinding."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      control: true
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/bots/{bot_id}/pathfind:stop"
     };

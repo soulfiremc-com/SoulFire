@@ -1,8 +1,8 @@
-import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
-import type { CallOptions, Client } from "@connectrpc/connect";
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import type { Client } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
+import { GeneratedSoulFireRecipes } from "./recipes.generated.js";
 import type { SoulFireOperationError } from "./errors.js";
-import { rpc, withSignal } from "./transport.js";
 
 import type { ItemSelectorSchema } from "./generated/soulfire/inventory_pb.js";
 import type {
@@ -11,11 +11,6 @@ import type {
   SmeltTaskResultSchema,
   VillagerTradeTaskResultSchema,
   RecipeService,
-  CanCraftRequestSchema,
-  CanCraftResponse,
-  ListRecipesRequestSchema,
-  ListRecipesResponse,
-  ListVillagerTradesResponse,
 } from "./generated/soulfire/recipe_pb.js";
 import type { BotTaskEvent } from "./generated/soulfire/task_pb.js";
 import type {
@@ -27,53 +22,22 @@ import type {
   VillagerTradeTaskOptions,
 } from "./tasks.js";
 
-type RecipeRequest<T extends DescMessage> = Omit<MessageInitShape<T>, "$typeName" | "scope">;
-
-export class SoulFireRecipes {
+export class SoulFireRecipes extends GeneratedSoulFireRecipes {
   public constructor(
     private readonly instanceId: string,
     private readonly botId: string,
     private readonly client: Client<typeof RecipeService>,
     private readonly tasks: SoulFireTasks,
-  ) {}
-
-  /**
-   * Recipes in the bot's recipe book (the ones it has unlocked), sorted by id.
-   * `pageSize` defaults to 100, at most 1000; pass `nextPageToken` back as
-   * `pageToken` for the next page.
-   */
-  public list(
-    request: RecipeRequest<typeof ListRecipesRequestSchema> = {},
-    options?: CallOptions,
-  ): Effect.Effect<ListRecipesResponse, SoulFireOperationError> {
-    return rpc("SoulFireRecipes.list", (signal) =>
-      this.client.listRecipes({ ...request, scope: this.scope() }, withSignal(options, signal)),
-    );
+  ) {
+    super();
   }
 
-  /**
-   * Whether the player inventory holds the ingredients for `count` crafts of
-   * `recipeId`, what is missing, and the station the recipe needs. `count`
-   * defaults to 1.
-   */
-  public canCraft(
-    request: RecipeRequest<typeof CanCraftRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<CanCraftResponse, SoulFireOperationError> {
-    return rpc("SoulFireRecipes.canCraft", (signal) =>
-      this.client.canCraft({ ...request, scope: this.scope() }, withSignal(options, signal)),
-    );
+  protected override recipeServiceClient(): Client<typeof RecipeService> {
+    return this.client;
   }
 
-  /**
-   * Offers of the merchant menu the bot has open.
-   */
-  public listVillagerTrades(
-    options?: CallOptions,
-  ): Effect.Effect<ListVillagerTradesResponse, SoulFireOperationError> {
-    return rpc("SoulFireRecipes.listVillagerTrades", (signal) =>
-      this.client.listVillagerTrades({ scope: this.scope() }, withSignal(options, signal)),
-    );
+  protected override scopeValue(source: "bot_id" | "instance_id"): string {
+    return source === "bot_id" ? this.botId : this.instanceId;
   }
 
   /**
@@ -171,9 +135,5 @@ export class SoulFireRecipes {
     return Stream.unwrap(
       Effect.sync(() => this.tasks.runVillagerTrade(offerIndex, count, options)),
     );
-  }
-
-  private scope(): { instanceId: string; botId: string } {
-    return { instanceId: this.instanceId, botId: this.botId };
   }
 }

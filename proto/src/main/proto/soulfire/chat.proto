@@ -9,6 +9,7 @@ import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "soulfire/api_docs.proto";
 import "soulfire/bot_live.proto";
+import "soulfire/sdk_options.proto";
 
 message ChatScope {
   string instance_id = 1 [(google.api.field_behavior) = REQUIRED, (soulfire.v1.api_field).format = "uuid"];
@@ -57,6 +58,19 @@ message TabCompleteResponse {
 
 service ChatService {
   rpc SendPublicChat (SendPublicChatRequest) returns (ChatActionResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "chat"
+      doc: "Sends a public chat message."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_skip: true
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+      py_name: "send"
+      params: {name: "message" py_positional: true required: true}
+    };
     option (google.api.http) = { post: "/v1/chat:send" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Send public chat"
@@ -66,6 +80,19 @@ service ChatService {
   }
 
   rpc SendCommand (SendCommandRequest) returns (ChatActionResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "chat"
+      doc: "Runs a command."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_skip: true
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+      py_name: "command"
+      params: {name: "command" py_positional: true required: true}
+    };
     option (google.api.http) = { post: "/v1/chat:command" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Send command"
@@ -75,6 +102,20 @@ service ChatService {
   }
 
   rpc SendWhisper (SendWhisperRequest) returns (ChatActionResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "chat"
+      doc: "Sends a private message to one player."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_skip: true
+      control: true
+      check: "require_completed_action"
+      check_field: "result"
+      returns_check: true
+      py_name: "whisper"
+      params: {name: "recipient" py_positional: true required: true}
+      params: {name: "message" py_positional: true required: true}
+    };
     option (google.api.http) = { post: "/v1/chat:whisper" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Send whisper"
@@ -84,6 +125,15 @@ service ChatService {
   }
 
   rpc TabComplete (TabCompleteRequest) returns (TabCompleteResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "chat"
+      doc: "Completions for partly typed chat input."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_skip: true
+      py_name: "complete"
+      params: {name: "input" py_positional: true required: true py_name: "value"}
+    };
     option (google.api.http) = { post: "/v1/chat:complete" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Complete command or chat"

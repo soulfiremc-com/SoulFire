@@ -46,8 +46,12 @@ from soulfire.bot_live_pb2 import (
 from soulfire.bot_pb2 import (
     BOT_DESIRED_STATE_RUNNING,
     BOT_RUNTIME_STATE_RUNNING,
+    BotCloseContainerRequest,
+    BotCloseContainerResponse,
     BotContainerButtonClickRequest,
     BotContainerButtonClickResponse,
+    BotGetDialogRequest,
+    BotGetDialogResponse,
     BotInfoRequest,
     BotInfoResponse,
     BotLiveState,
@@ -409,3 +413,45 @@ async def test_bot_scopes_rich_player_actions() -> None:
 
 def _completed_action() -> BotActionResult:
     return BotActionResult(action_id="action-id", status=BOT_ACTION_STATUS_COMPLETED)
+
+
+class FakeDialogBotClient:
+    def __init__(self) -> None:
+        self.dialog_requests: list[BotGetDialogRequest] = []
+        self.close_requests: list[BotCloseContainerRequest] = []
+
+    async def get_dialog(
+        self, request: BotGetDialogRequest, **_kwargs: object
+    ) -> BotGetDialogResponse:
+        self.dialog_requests.append(request)
+        return BotGetDialogResponse()
+
+    async def close_container(
+        self, request: BotCloseContainerRequest, **_kwargs: object
+    ) -> BotCloseContainerResponse:
+        self.close_requests.append(request)
+        return BotCloseContainerResponse(success=True)
+
+
+@pytest.mark.asyncio
+async def test_bot_reads_the_dialog_and_closes_only_the_expected_menu() -> None:
+    service = FakeDialogBotClient()
+    bot = SoulFireBot(
+        "instance-id",
+        "bot-id",
+        cast(BotServiceClient, service),
+        cast(BotLiveServiceClient, FakeBotLiveClient()),
+    )
+
+    @gen
+    def workflow():
+        dialog = yield from bot.dialog()
+        yield from bot.close_container(expected_menu_id="menu-7")
+        return dialog
+
+    dialog = await run_async(scoped(workflow))
+    assert isinstance(dialog, BotGetDialogResponse)
+    assert [(r.instance_id, r.bot_id) for r in service.dialog_requests] == [
+        ("instance-id", "bot-id")
+    ]
+    assert [r.expected_menu_id for r in service.close_requests] == ["menu-7"]

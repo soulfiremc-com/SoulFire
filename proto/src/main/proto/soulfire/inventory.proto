@@ -12,6 +12,7 @@ import "soulfire/bot.proto";
 import "soulfire/bot_live.proto";
 import "soulfire/common.proto";
 import "soulfire/domain.proto";
+import "soulfire/sdk_options.proto";
 
 message ItemSelector {
   repeated string item_ids = 1;
@@ -238,6 +239,16 @@ service InventoryService {
   }
 
   rpc FindInventorySlots (FindInventorySlotsRequest) returns (FindInventorySlotsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "inventory"
+      doc: "Slots that hold items matching a selector."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_name: "find"
+      py_name: "find"
+      ts_request_object: true
+      params: {name: "selector" py_positional: true required: true}
+    };
     option (google.api.http) = { post: "/v1/inventory:find" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Find inventory slots"
@@ -256,6 +267,19 @@ service InventoryService {
   }
 
   rpc MoveInventoryItem (MoveInventoryItemRequest) returns (InventoryMutationResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "inventory"
+      doc: "Moves items from one slot to another."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_name: "move"
+      py_name: "move"
+      params: {name: "source_slot" py_positional: true required: true}
+      params: {name: "destination_slot" py_positional: true required: true}
+      params: {name: "expected_revision" default_value: {int_value: 0}}
+      control: true
+      ts_request_object: true
+    };
     option (google.api.http) = { post: "/v1/inventory:move" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Move inventory item"
@@ -266,6 +290,21 @@ service InventoryService {
   }
 
   rpc TransferItems (TransferItemsRequest) returns (InventoryMutationResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "inventory"
+      doc: "Moves matching items between inventory areas."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_name: "transfer"
+      py_name: "transfer"
+      params: {name: "selector" py_positional: true required: true}
+      params: {name: "count" py_positional: true required: true}
+      params: {name: "from" py_name: "from_area" required: true}
+      params: {name: "to" py_name: "to_area" required: true}
+      params: {name: "expected_revision" default_value: {int_value: 0}}
+      control: true
+      ts_request_object: true
+    };
     option (google.api.http) = { post: "/v1/inventory:transfer" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Transfer items"
@@ -276,6 +315,19 @@ service InventoryService {
   }
 
   rpc TossItems (TossItemsRequest) returns (InventoryMutationResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "inventory"
+      doc: "Drops matching items."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_name: "toss"
+      py_name: "toss"
+      params: {name: "selector" py_positional: true required: true}
+      params: {name: "count" py_positional: true required: true}
+      params: {name: "expected_revision" default_value: {int_value: 0}}
+      control: true
+      ts_request_object: true
+    };
     option (google.api.http) = { post: "/v1/inventory:toss" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Toss inventory items"
@@ -286,6 +338,16 @@ service InventoryService {
   }
 
   rpc SelectHotbarItem (SelectHotbarItemRequest) returns (InventoryMutationResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "inventory"
+      doc: "Selects a hotbar slot, or the slot that holds a matching item."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_name: "selectHotbar"
+      py_skip: true
+      control: true
+      ts_request_object: true
+    };
     option (google.api.http) = { post: "/v1/inventory/hotbar:select" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Select hotbar item"
@@ -295,6 +357,19 @@ service InventoryService {
   }
 
   rpc EquipItem (EquipItemRequest) returns (InventoryMutationResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "inventory"
+      doc: "Puts a matching item into an equipment slot."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_name: "equip"
+      py_name: "equip"
+      params: {name: "selector" py_positional: true required: true}
+      params: {name: "equipment_slot" py_positional: true required: true}
+      params: {name: "expected_revision" default_value: {int_value: 0}}
+      control: true
+      ts_request_object: true
+    };
     option (google.api.http) = { post: "/v1/inventory:equip" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Equip item"
@@ -304,6 +379,18 @@ service InventoryService {
   }
 
   rpc UnequipItem (UnequipItemRequest) returns (InventoryMutationResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "inventory"
+      doc: "Takes the item out of an equipment slot."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_name: "unequip"
+      py_name: "unequip"
+      params: {name: "equipment_slot" py_positional: true required: true}
+      params: {name: "expected_revision" default_value: {int_value: 0}}
+      control: true
+      ts_request_object: true
+    };
     option (google.api.http) = { post: "/v1/inventory:unequip" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Unequip item"

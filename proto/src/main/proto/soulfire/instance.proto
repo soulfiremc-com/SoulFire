@@ -12,6 +12,7 @@ import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/struct.proto";
+import "soulfire/sdk_options.proto";
 
 // Represents a user associated with an instance, typically used in audit logs
 // to track who performed an action.
@@ -686,6 +687,15 @@ service InstanceService {
   // Requires: UPDATE_INSTANCE_META permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc UpdateInstanceMeta (InstanceUpdateMetaRequest) returns (InstanceUpdateMetaResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Changes the name or icon of the project."
+      scope: {field: "id" source: "instance_id"}
+      ts_name: "updateMetadata"
+      ts_request_object: true
+      py_skip: true
+      returns_void: true
+    };
     option (google.api.http) = {
       patch: "/v1/instances/{id}/meta"
       body: "*"
@@ -721,6 +731,15 @@ service InstanceService {
   // Requires: UPDATE_INSTANCE_CONFIG permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc UpdateInstanceConfigEntry (InstanceUpdateConfigEntryRequest) returns (InstanceUpdateConfigEntryResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Changes one project setting."
+      scope: {field: "id" source: "instance_id"}
+      ts_name: "setConfigEntry"
+      ts_request_object: true
+      py_skip: true
+      returns_void: true
+    };
     option (google.api.http) = {
       put: "/v1/instances/{id}/config/namespaces/{namespace}/entries/{key}"
       body: "*"
@@ -782,6 +801,15 @@ service InstanceService {
   // Requires: UPDATE_INSTANCE_CONFIG permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc AddInstanceAccountsBatch (InstanceAddAccountsBatchRequest) returns (InstanceAddAccountsBatchResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Adds Minecraft accounts to the project."
+      scope: {field: "id" source: "instance_id"}
+      ts_name: "addAccounts"
+      py_name: "add_accounts"
+      params: {name: "accounts" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{id}/accounts:batchAdd"
       body: "*"
@@ -798,6 +826,15 @@ service InstanceService {
   // Requires: UPDATE_INSTANCE_CONFIG permission on the instance
   // Errors: NOT_FOUND if the instance does not exist; INVALID_ARGUMENT for invalid accounts
   rpc ReplaceInstanceAccounts (InstanceReplaceAccountsRequest) returns (InstanceReplaceAccountsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Replaces all Minecraft accounts of the project."
+      scope: {field: "id" source: "instance_id"}
+      ts_name: "replaceAccounts"
+      py_name: "replace_accounts"
+      params: {name: "accounts" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{id}/accounts:replace"
       body: "*"
@@ -814,6 +851,15 @@ service InstanceService {
   // Requires: UPDATE_INSTANCE_CONFIG permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc RemoveInstanceAccountsBatch (InstanceRemoveAccountsBatchRequest) returns (InstanceRemoveAccountsBatchResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Removes Minecraft accounts from the project, by profile ID."
+      scope: {field: "id" source: "instance_id"}
+      ts_name: "removeAccounts"
+      py_name: "remove_accounts"
+      params: {name: "profile_ids" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{id}/accounts:batchRemove"
       body: "*"
@@ -874,6 +920,15 @@ service InstanceService {
   // Requires: UPDATE_INSTANCE_CONFIG permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc AddInstanceProxiesBatch (InstanceAddProxiesBatchRequest) returns (InstanceAddProxiesBatchResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Adds proxies to the project."
+      scope: {field: "id" source: "instance_id"}
+      ts_name: "addProxies"
+      py_name: "add_proxies"
+      params: {name: "proxies" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{id}/proxies:batchAdd"
       body: "*"
@@ -890,6 +945,15 @@ service InstanceService {
   // Requires: UPDATE_INSTANCE_CONFIG permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc RemoveInstanceProxiesBatch (InstanceRemoveProxiesBatchRequest) returns (InstanceRemoveProxiesBatchResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Removes proxies from the project, by address."
+      scope: {field: "id" source: "instance_id"}
+      ts_name: "removeProxies"
+      py_name: "remove_proxies"
+      params: {name: "addresses" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{id}/proxies:batchRemove"
       body: "*"
@@ -905,6 +969,15 @@ service InstanceService {
   // Requires: UPDATE_INSTANCE_CONFIG permission on the instance
   // Errors: NOT_FOUND if the instance does not exist; INVALID_ARGUMENT for invalid proxies
   rpc RemoveInstanceProxyEntries (InstanceRemoveProxyEntriesRequest) returns (InstanceRemoveProxyEntriesResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Removes proxies from the project that match the given entries."
+      scope: {field: "id" source: "instance_id"}
+      ts_name: "removeProxyEntries"
+      py_name: "remove_proxy_entries"
+      params: {name: "proxies" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{id}/proxies:removeEntries"
       body: "*"
@@ -921,6 +994,14 @@ service InstanceService {
   // Requires: READ_INSTANCE_AUDIT_LOGS permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc GetAuditLog (InstanceAuditLogRequest) returns (InstanceAuditLogResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "The audit log of one project."
+      ts_name: "auditLog"
+      py_name: "audit_log"
+      params: {name: "id" ts_positional: true py_positional: true required: true ts_name: "instanceId" py_name: "instance_id"}
+      returns_field: "entry"
+    };
     option (google.api.http) = { get: "/v1/instances/{id}/audit-log" };
     option (soulfire.v1.api_method) = {
       display_name: "Get audit log"

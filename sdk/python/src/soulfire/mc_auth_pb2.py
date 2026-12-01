@@ -26,9 +26,10 @@ from soulfire import common_pb2 as soulfire_dot_common__pb2
 from soulfire import api_docs_pb2 as soulfire_dot_api__docs__pb2
 from google.api import annotations_pb2 as google_dot_api_dot_annotations__pb2
 from google.api import field_behavior_pb2 as google_dot_api_dot_field__behavior__pb2
+from soulfire import sdk_options_pb2 as soulfire_dot_sdk__options__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16soulfire/mc-auth.proto\x12\x0bsoulfire.v1\x1a\x15soulfire/common.proto\x1a\x17soulfire/api_docs.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xab\x01\n\x16\x43redentialsAuthRequest\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12\x42\n\x07service\x18\x02 \x01(\x0e\x32#.soulfire.v1.AccountTypeCredentialsB\x03\xe0\x41\x02R\x07service\x12\x1d\n\x07payload\x18\x03 \x03(\tB\x03\xe0\x41\x02R\x07payload\"^\n\x19\x43redentialsAuthOneSuccess\x12\x41\n\x07\x61\x63\x63ount\x18\x01 \x01(\x0b\x32\".soulfire.v1.MinecraftAccountProtoB\x03\xe0\x41\x02R\x07\x61\x63\x63ount\"\x1b\n\x19\x43redentialsAuthOneFailure\"\x14\n\x12\x43redentialsAuthEnd\"\xec\x01\n\x17\x43redentialsAuthResponse\x12I\n\x0bone_success\x18\x02 \x01(\x0b\x32&.soulfire.v1.CredentialsAuthOneSuccessH\x00R\noneSuccess\x12I\n\x0bone_failure\x18\x03 \x01(\x0b\x32&.soulfire.v1.CredentialsAuthOneFailureH\x00R\noneFailure\x12\x33\n\x03\x65nd\x18\x04 \x01(\x0b\x32\x1f.soulfire.v1.CredentialsAuthEndH\x00R\x03\x65ndB\x06\n\x04\x64\x61ta\"\x8a\x01\n\x15\x44\x65viceCodeAuthRequest\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12\x41\n\x07service\x18\x02 \x01(\x0e\x32\".soulfire.v1.AccountTypeDeviceCodeB\x03\xe0\x41\x02R\x07service\"\xd3\x01\n\nDeviceCode\x12$\n\x0b\x64\x65vice_code\x18\x01 \x01(\tB\x03\xe0\x41\x02R\ndeviceCode\x12 \n\tuser_code\x18\x02 \x01(\tB\x03\xe0\x41\x02R\x08userCode\x12\x37\n\x10verification_uri\x18\x03 \x01(\tB\x0c\xe0\x41\x02\xd2\xf3\x18\x05\n\x03uriR\x0fverificationUri\x12\x44\n\x17\x64irect_verification_uri\x18\x04 \x01(\tB\x0c\xe0\x41\x02\xd2\xf3\x18\x05\n\x03uriR\x15\x64irectVerificationUri\"\x9c\x01\n\x16\x44\x65viceCodeAuthResponse\x12>\n\x07\x61\x63\x63ount\x18\x01 \x01(\x0b\x32\".soulfire.v1.MinecraftAccountProtoH\x00R\x07\x61\x63\x63ount\x12:\n\x0b\x64\x65vice_code\x18\x02 \x01(\x0b\x32\x17.soulfire.v1.DeviceCodeH\x00R\ndeviceCodeB\x06\n\x04\x64\x61ta\"\x83\x01\n\x0eRefreshRequest\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12\x41\n\x07\x61\x63\x63ount\x18\x02 \x01(\x0b\x32\".soulfire.v1.MinecraftAccountProtoB\x03\xe0\x41\x02R\x07\x61\x63\x63ount\"T\n\x0fRefreshResponse\x12\x41\n\x07\x61\x63\x63ount\x18\x01 \x01(\x0b\x32\".soulfire.v1.MinecraftAccountProtoB\x03\xe0\x41\x02R\x07\x61\x63\x63ount2\x86\x06\n\rMCAuthService\x12\xfb\x01\n\x10LoginCredentials\x12#.soulfire.v1.CredentialsAuthRequest\x1a$.soulfire.v1.CredentialsAuthResponse\"\x99\x01\xca\xf3\x18\x94\x01\n\x1f\x41uthenticate Minecraft accounts\x1a\x17\x41UTHENTICATE_MC_ACCOUNT\"\x08instance2\x10Server streaming:<Streams per-account authentication results as they complete.0\x01\x12\x84\x02\n\x0fLoginDeviceCode\x12\".soulfire.v1.DeviceCodeAuthRequest\x1a#.soulfire.v1.DeviceCodeAuthResponse\"\xa5\x01\xca\xf3\x18\xa0\x01\n Start device-code Minecraft auth\x1a\x17\x41UTHENTICATE_MC_ACCOUNT\"\x08instance2\x10Server streaming:GStreams device-code instructions followed by the authenticated account.0\x01\x12\xef\x01\n\x07Refresh\x12\x1b.soulfire.v1.RefreshRequest\x1a\x1c.soulfire.v1.RefreshResponse\"\xa8\x01\xca\xf3\x18n\n\x19Refresh Minecraft account\x1a\x17\x41UTHENTICATE_MC_ACCOUNT\"\x08instance:.Refreshes the account\'s authentication tokens.\x82\xd3\xe4\x93\x02\x30\"+/v1/instances/{instance_id}/mc-auth:refresh:\x01*B!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x16soulfire/mc-auth.proto\x12\x0bsoulfire.v1\x1a\x15soulfire/common.proto\x1a\x17soulfire/api_docs.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1asoulfire/sdk_options.proto\"\xab\x01\n\x16\x43redentialsAuthRequest\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12\x42\n\x07service\x18\x02 \x01(\x0e\x32#.soulfire.v1.AccountTypeCredentialsB\x03\xe0\x41\x02R\x07service\x12\x1d\n\x07payload\x18\x03 \x03(\tB\x03\xe0\x41\x02R\x07payload\"^\n\x19\x43redentialsAuthOneSuccess\x12\x41\n\x07\x61\x63\x63ount\x18\x01 \x01(\x0b\x32\".soulfire.v1.MinecraftAccountProtoB\x03\xe0\x41\x02R\x07\x61\x63\x63ount\"\x1b\n\x19\x43redentialsAuthOneFailure\"\x14\n\x12\x43redentialsAuthEnd\"\xec\x01\n\x17\x43redentialsAuthResponse\x12I\n\x0bone_success\x18\x02 \x01(\x0b\x32&.soulfire.v1.CredentialsAuthOneSuccessH\x00R\noneSuccess\x12I\n\x0bone_failure\x18\x03 \x01(\x0b\x32&.soulfire.v1.CredentialsAuthOneFailureH\x00R\noneFailure\x12\x33\n\x03\x65nd\x18\x04 \x01(\x0b\x32\x1f.soulfire.v1.CredentialsAuthEndH\x00R\x03\x65ndB\x06\n\x04\x64\x61ta\"\x8a\x01\n\x15\x44\x65viceCodeAuthRequest\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12\x41\n\x07service\x18\x02 \x01(\x0e\x32\".soulfire.v1.AccountTypeDeviceCodeB\x03\xe0\x41\x02R\x07service\"\xd3\x01\n\nDeviceCode\x12$\n\x0b\x64\x65vice_code\x18\x01 \x01(\tB\x03\xe0\x41\x02R\ndeviceCode\x12 \n\tuser_code\x18\x02 \x01(\tB\x03\xe0\x41\x02R\x08userCode\x12\x37\n\x10verification_uri\x18\x03 \x01(\tB\x0c\xe0\x41\x02\xd2\xf3\x18\x05\n\x03uriR\x0fverificationUri\x12\x44\n\x17\x64irect_verification_uri\x18\x04 \x01(\tB\x0c\xe0\x41\x02\xd2\xf3\x18\x05\n\x03uriR\x15\x64irectVerificationUri\"\x9c\x01\n\x16\x44\x65viceCodeAuthResponse\x12>\n\x07\x61\x63\x63ount\x18\x01 \x01(\x0b\x32\".soulfire.v1.MinecraftAccountProtoH\x00R\x07\x61\x63\x63ount\x12:\n\x0b\x64\x65vice_code\x18\x02 \x01(\x0b\x32\x17.soulfire.v1.DeviceCodeH\x00R\ndeviceCodeB\x06\n\x04\x64\x61ta\"\x83\x01\n\x0eRefreshRequest\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12\x41\n\x07\x61\x63\x63ount\x18\x02 \x01(\x0b\x32\".soulfire.v1.MinecraftAccountProtoB\x03\xe0\x41\x02R\x07\x61\x63\x63ount\"T\n\x0fRefreshResponse\x12\x41\n\x07\x61\x63\x63ount\x18\x01 \x01(\x0b\x32\".soulfire.v1.MinecraftAccountProtoB\x03\xe0\x41\x02R\x07\x61\x63\x63ount2\xab\t\n\rMCAuthService\x12\x8f\x03\n\x10LoginCredentials\x12#.soulfire.v1.CredentialsAuthRequest\x1a$.soulfire.v1.CredentialsAuthResponse\"\xad\x02\xca\xf3\x18\x94\x01\n\x1f\x41uthenticate Minecraft accounts\x1a\x17\x41UTHENTICATE_MC_ACCOUNT\"\x08instance2\x10Server streaming:<Streams per-account authentication results as they complete.\xea\xf3\x18\x8f\x01\n\x08instance\"ESigns in Minecraft accounts with credentials and streams the results.*\x1a\n\x0binstance_id\x12\x0binstance_id:\x0e\n\x07service(\x01\xb0\x01\x01:\x0e\n\x07payload(\x01\xb0\x01\x01@\x01\x30\x01\x12\x89\x03\n\x0fLoginDeviceCode\x12\".soulfire.v1.DeviceCodeAuthRequest\x1a#.soulfire.v1.DeviceCodeAuthResponse\"\xaa\x02\xca\xf3\x18\xa0\x01\n Start device-code Minecraft auth\x1a\x17\x41UTHENTICATE_MC_ACCOUNT\"\x08instance2\x10Server streaming:GStreams device-code instructions followed by the authenticated account.\xea\xf3\x18\x80\x01\n\x08instance\"FSigns in a Minecraft account with a device code and streams the steps.*\x1a\n\x0binstance_id\x12\x0binstance_id:\x0e\n\x07service(\x01\xb0\x01\x01@\x01\x30\x01\x12\xfb\x02\n\x07Refresh\x12\x1b.soulfire.v1.RefreshRequest\x1a\x1c.soulfire.v1.RefreshResponse\"\xb4\x02\xca\xf3\x18n\n\x19Refresh Minecraft account\x1a\x17\x41UTHENTICATE_MC_ACCOUNT\"\x08instance:.Refreshes the account\'s authentication tokens.\xea\xf3\x18\x87\x01\n\x08instance\x12\x0erefreshAccount\x1a\x0frefresh_account\",Refreshes the tokens of a Minecraft account.*\x1a\n\x0binstance_id\x12\x0binstance_id:\x0e\n\x07\x61\x63\x63ount(\x01\xb0\x01\x01@\x01\x82\xd3\xe4\x93\x02\x30\"+/v1/instances/{instance_id}/mc-auth:refresh:\x01*B!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -63,31 +64,31 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_REFRESHRESPONSE'].fields_by_name['account']._loaded_options = None
   _globals['_REFRESHRESPONSE'].fields_by_name['account']._serialized_options = b'\340A\002'
   _globals['_MCAUTHSERVICE'].methods_by_name['LoginCredentials']._loaded_options = None
-  _globals['_MCAUTHSERVICE'].methods_by_name['LoginCredentials']._serialized_options = b'\312\363\030\224\001\n\037Authenticate Minecraft accounts\032\027AUTHENTICATE_MC_ACCOUNT\"\010instance2\020Server streaming:<Streams per-account authentication results as they complete.'
+  _globals['_MCAUTHSERVICE'].methods_by_name['LoginCredentials']._serialized_options = b'\312\363\030\224\001\n\037Authenticate Minecraft accounts\032\027AUTHENTICATE_MC_ACCOUNT\"\010instance2\020Server streaming:<Streams per-account authentication results as they complete.\352\363\030\217\001\n\010instance\"ESigns in Minecraft accounts with credentials and streams the results.*\032\n\013instance_id\022\013instance_id:\016\n\007service(\001\260\001\001:\016\n\007payload(\001\260\001\001@\001'
   _globals['_MCAUTHSERVICE'].methods_by_name['LoginDeviceCode']._loaded_options = None
-  _globals['_MCAUTHSERVICE'].methods_by_name['LoginDeviceCode']._serialized_options = b'\312\363\030\240\001\n Start device-code Minecraft auth\032\027AUTHENTICATE_MC_ACCOUNT\"\010instance2\020Server streaming:GStreams device-code instructions followed by the authenticated account.'
+  _globals['_MCAUTHSERVICE'].methods_by_name['LoginDeviceCode']._serialized_options = b'\312\363\030\240\001\n Start device-code Minecraft auth\032\027AUTHENTICATE_MC_ACCOUNT\"\010instance2\020Server streaming:GStreams device-code instructions followed by the authenticated account.\352\363\030\200\001\n\010instance\"FSigns in a Minecraft account with a device code and streams the steps.*\032\n\013instance_id\022\013instance_id:\016\n\007service(\001\260\001\001@\001'
   _globals['_MCAUTHSERVICE'].methods_by_name['Refresh']._loaded_options = None
-  _globals['_MCAUTHSERVICE'].methods_by_name['Refresh']._serialized_options = b'\312\363\030n\n\031Refresh Minecraft account\032\027AUTHENTICATE_MC_ACCOUNT\"\010instance:.Refreshes the account\'s authentication tokens.\202\323\344\223\0020\"+/v1/instances/{instance_id}/mc-auth:refresh:\001*'
-  _globals['_CREDENTIALSAUTHREQUEST']._serialized_start=151
-  _globals['_CREDENTIALSAUTHREQUEST']._serialized_end=322
-  _globals['_CREDENTIALSAUTHONESUCCESS']._serialized_start=324
-  _globals['_CREDENTIALSAUTHONESUCCESS']._serialized_end=418
-  _globals['_CREDENTIALSAUTHONEFAILURE']._serialized_start=420
-  _globals['_CREDENTIALSAUTHONEFAILURE']._serialized_end=447
-  _globals['_CREDENTIALSAUTHEND']._serialized_start=449
-  _globals['_CREDENTIALSAUTHEND']._serialized_end=469
-  _globals['_CREDENTIALSAUTHRESPONSE']._serialized_start=472
-  _globals['_CREDENTIALSAUTHRESPONSE']._serialized_end=708
-  _globals['_DEVICECODEAUTHREQUEST']._serialized_start=711
-  _globals['_DEVICECODEAUTHREQUEST']._serialized_end=849
-  _globals['_DEVICECODE']._serialized_start=852
-  _globals['_DEVICECODE']._serialized_end=1063
-  _globals['_DEVICECODEAUTHRESPONSE']._serialized_start=1066
-  _globals['_DEVICECODEAUTHRESPONSE']._serialized_end=1222
-  _globals['_REFRESHREQUEST']._serialized_start=1225
-  _globals['_REFRESHREQUEST']._serialized_end=1356
-  _globals['_REFRESHRESPONSE']._serialized_start=1358
-  _globals['_REFRESHRESPONSE']._serialized_end=1442
-  _globals['_MCAUTHSERVICE']._serialized_start=1445
-  _globals['_MCAUTHSERVICE']._serialized_end=2219
+  _globals['_MCAUTHSERVICE'].methods_by_name['Refresh']._serialized_options = b'\312\363\030n\n\031Refresh Minecraft account\032\027AUTHENTICATE_MC_ACCOUNT\"\010instance:.Refreshes the account\'s authentication tokens.\352\363\030\207\001\n\010instance\022\016refreshAccount\032\017refresh_account\",Refreshes the tokens of a Minecraft account.*\032\n\013instance_id\022\013instance_id:\016\n\007account(\001\260\001\001@\001\202\323\344\223\0020\"+/v1/instances/{instance_id}/mc-auth:refresh:\001*'
+  _globals['_CREDENTIALSAUTHREQUEST']._serialized_start=179
+  _globals['_CREDENTIALSAUTHREQUEST']._serialized_end=350
+  _globals['_CREDENTIALSAUTHONESUCCESS']._serialized_start=352
+  _globals['_CREDENTIALSAUTHONESUCCESS']._serialized_end=446
+  _globals['_CREDENTIALSAUTHONEFAILURE']._serialized_start=448
+  _globals['_CREDENTIALSAUTHONEFAILURE']._serialized_end=475
+  _globals['_CREDENTIALSAUTHEND']._serialized_start=477
+  _globals['_CREDENTIALSAUTHEND']._serialized_end=497
+  _globals['_CREDENTIALSAUTHRESPONSE']._serialized_start=500
+  _globals['_CREDENTIALSAUTHRESPONSE']._serialized_end=736
+  _globals['_DEVICECODEAUTHREQUEST']._serialized_start=739
+  _globals['_DEVICECODEAUTHREQUEST']._serialized_end=877
+  _globals['_DEVICECODE']._serialized_start=880
+  _globals['_DEVICECODE']._serialized_end=1091
+  _globals['_DEVICECODEAUTHRESPONSE']._serialized_start=1094
+  _globals['_DEVICECODEAUTHRESPONSE']._serialized_end=1250
+  _globals['_REFRESHREQUEST']._serialized_start=1253
+  _globals['_REFRESHREQUEST']._serialized_end=1384
+  _globals['_REFRESHRESPONSE']._serialized_start=1386
+  _globals['_REFRESHRESPONSE']._serialized_end=1470
+  _globals['_MCAUTHSERVICE']._serialized_start=1473
+  _globals['_MCAUTHSERVICE']._serialized_end=2668
 # @@protoc_insertion_point(module_scope)

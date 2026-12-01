@@ -1,6 +1,7 @@
 import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
 import type { CallOptions, Client } from "@connectrpc/connect";
 import { Effect } from "effect";
+import { GeneratedSoulFireWorld } from "./world.generated.js";
 import { operationError, type SoulFireOperationError } from "./errors.js";
 import { rpc, withSignal } from "./transport.js";
 
@@ -11,20 +12,6 @@ import type {
 } from "./generated/soulfire/domain_pb.js";
 import type {
   WorldService,
-  CanSeeBlockRequestSchema,
-  CanSeeBlockResponse,
-  EstimateDigTimeRequestSchema,
-  EstimateDigTimeResponse,
-  EstimateExplosionDamageRequestSchema,
-  EstimateExplosionDamageResponse,
-  GetWorldBlockRequestSchema,
-  GetWorldBlockResponse,
-  GetWorldEntityRequestSchema,
-  GetWorldEntityResponse,
-  QueryBlocksRequestSchema,
-  QueryBlocksResponse,
-  QueryEntitiesRequestSchema,
-  QueryEntitiesResponse,
   RaycastRequestSchema,
   RaycastResponse,
 } from "./generated/soulfire/world_pb.js";
@@ -36,12 +23,22 @@ type BotScoped<T extends DescMessage> = Omit<
 
 type PlayerRaycastRequest = Omit<BotScoped<typeof RaycastRequestSchema>, "direction" | "origin">;
 
-export class SoulFireWorld {
+export class SoulFireWorld extends GeneratedSoulFireWorld {
   public constructor(
     private readonly instanceId: string,
     private readonly botId: string,
     private readonly client: Client<typeof WorldService>,
-  ) {}
+  ) {
+    super();
+  }
+
+  protected override worldServiceClient(): Client<typeof WorldService> {
+    return this.client;
+  }
+
+  protected override scopeValue(source: "bot_id" | "instance_id"): string {
+    return source === "bot_id" ? this.botId : this.instanceId;
+  }
 
   public player(options?: CallOptions): Effect.Effect<PlayerSnapshot, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
@@ -58,69 +55,6 @@ export class SoulFireWorld {
       }
       return response.player;
     });
-  }
-
-  public block(
-    request: BotScoped<typeof GetWorldBlockRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<GetWorldBlockResponse, SoulFireOperationError> {
-    return rpc("SoulFireWorld.block", (signal) =>
-      this.client.getWorldBlock({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
-  }
-
-  /**
-   * Blocks matching `selector` in `region`, in loaded chunks only. `region`
-   * defaults to a sphere of radius 16 around the bot; a sphere's radius is at
-   * most 128, and a box of more than 4,194,304 blocks is refused. Sorted
-   * nearest to the region's center first unless `sort` says otherwise.
-   * `pageSize` defaults to 100, at most 500; pass `nextPageToken` back as
-   * `pageToken` for the next page.
-   */
-  public queryBlocks(
-    request: BotScoped<typeof QueryBlocksRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<QueryBlocksResponse, SoulFireOperationError> {
-    return rpc("SoulFireWorld.queryBlocks", (signal) =>
-      this.client.queryBlocks({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
-  }
-
-  public entity(
-    request: BotScoped<typeof GetWorldEntityRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<GetWorldEntityResponse, SoulFireOperationError> {
-    return rpc("SoulFireWorld.entity", (signal) =>
-      this.client.getWorldEntity({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
-  }
-
-  /**
-   * Entities within `radius` of `origin`, the bot itself excluded. `origin`
-   * defaults to the bot's position, and `radius` to 32, at most 256. Sorted and
-   * paged like `queryBlocks`.
-   */
-  public queryEntities(
-    request: BotScoped<typeof QueryEntitiesRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<QueryEntitiesResponse, SoulFireOperationError> {
-    return rpc("SoulFireWorld.queryEntities", (signal) =>
-      this.client.queryEntities({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
-  }
-
-  /**
-   * The first thing a ray hits: a block, or an entity (with `includeEntities`)
-   * if one is closer. `origin` defaults to the bot's eyes, `direction` to where
-   * it looks, and `maximumDistance` to 6, at most 256.
-   */
-  public raycast(
-    request: BotScoped<typeof RaycastRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<RaycastResponse, SoulFireOperationError> {
-    return rpc("SoulFireWorld.raycast", (signal) =>
-      this.client.raycast({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
   }
 
   /**
@@ -169,49 +103,6 @@ export class SoulFireWorld {
       );
       return response.entity;
     });
-  }
-
-  /**
-   * Damage `target` would take from an explosion of `power` at `center`, after
-   * its armor, resistance, enchantments and absorption. The damage radius is
-   * twice `power`; `power` must be above 0 and at most 128. Target and center
-   * must be observable in the bot's dimension.
-   */
-  public estimateExplosionDamage(
-    request: BotScoped<typeof EstimateExplosionDamageRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<EstimateExplosionDamageResponse, SoulFireOperationError> {
-    return rpc("SoulFireWorld.estimateExplosionDamage", (signal) =>
-      this.client.estimateExplosionDamage(
-        { ...request, ...this.scope() },
-        withSignal(options, signal),
-      ),
-    );
-  }
-
-  /**
-   * Whether a ray from the bot's eyes to the center of the block reaches it.
-   */
-  public canSeeBlock(
-    request: BotScoped<typeof CanSeeBlockRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<CanSeeBlockResponse, SoulFireOperationError> {
-    return rpc("SoulFireWorld.canSeeBlock", (signal) =>
-      this.client.canSeeBlock({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
-  }
-
-  /**
-   * How long the bot would take to break the block with what it holds now,
-   * counting its effects, attributes and surroundings.
-   */
-  public estimateDigTime(
-    request: BotScoped<typeof EstimateDigTimeRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<EstimateDigTimeResponse, SoulFireOperationError> {
-    return rpc("SoulFireWorld.estimateDigTime", (signal) =>
-      this.client.estimateDigTime({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
   }
 
   private scope(): { instanceId: string; botId: string } {

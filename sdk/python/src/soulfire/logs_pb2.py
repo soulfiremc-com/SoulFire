@@ -26,9 +26,10 @@ from soulfire import api_docs_pb2 as soulfire_dot_api__docs__pb2
 from google.api import annotations_pb2 as google_dot_api_dot_annotations__pb2
 from google.api import field_behavior_pb2 as google_dot_api_dot_field__behavior__pb2
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
+from soulfire import sdk_options_pb2 as soulfire_dot_sdk__options__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x13soulfire/logs.proto\x12\x0bsoulfire.v1\x1a\x17soulfire/api_docs.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\xe3\x04\n\tLogString\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07message\x18\x02 \x01(\tR\x07message\x12\x30\n\x0binstance_id\x18\x03 \x01(\tB\n\xd2\xf3\x18\x06\n\x04uuidH\x00R\ninstanceId\x88\x01\x01\x12\x35\n\x0e\x62ot_account_id\x18\x04 \x01(\tB\n\xd2\xf3\x18\x06\n\x04uuidH\x01R\x0c\x62otAccountId\x88\x01\x01\x12,\n\tscript_id\x18\x05 \x01(\tB\n\xd2\xf3\x18\x06\n\x04uuidH\x02R\x08scriptId\x88\x01\x01\x12\x1a\n\x08personal\x18\x06 \x01(\x08R\x08personal\x12(\n\rinstance_name\x18\x07 \x01(\tH\x03R\x0cinstanceName\x88\x01\x01\x12-\n\x10\x62ot_account_name\x18\x08 \x01(\tH\x04R\x0e\x62otAccountName\x88\x01\x01\x12\x38\n\ttimestamp\x18\t \x01(\x0b\x32\x1a.google.protobuf.TimestampR\ttimestamp\x12$\n\x0blogger_name\x18\n \x01(\tH\x05R\nloggerName\x88\x01\x01\x12\x19\n\x05level\x18\x0b \x01(\tH\x06R\x05level\x88\x01\x01\x12\x33\n\x15terminal_interactions\x18\x0c \x01(\x08R\x14terminalInteractionsB\x0e\n\x0c_instance_idB\x11\n\x0f_bot_account_idB\x0c\n\n_script_idB\x10\n\x0e_instance_nameB\x13\n\x11_bot_account_nameB\x0e\n\x0c_logger_nameB\x08\n\x06_level\"\x10\n\x0eGlobalLogScope\"B\n\x10InstanceLogScope\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\"c\n\x0b\x42otLogScope\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12$\n\x06\x62ot_id\x18\x02 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\x05\x62otId\"t\n\x16InstanceScriptLogScope\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12*\n\tscript_id\x18\x02 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\x08scriptId\"\x12\n\x10PersonalLogScope\"\xc2\x02\n\x08LogScope\x12\x35\n\x06global\x18\x01 \x01(\x0b\x32\x1b.soulfire.v1.GlobalLogScopeH\x00R\x06global\x12;\n\x08instance\x18\x02 \x01(\x0b\x32\x1d.soulfire.v1.InstanceLogScopeH\x00R\x08instance\x12,\n\x03\x62ot\x18\x03 \x01(\x0b\x32\x18.soulfire.v1.BotLogScopeH\x00R\x03\x62ot\x12N\n\x0finstance_script\x18\x05 \x01(\x0b\x32#.soulfire.v1.InstanceScriptLogScopeH\x00R\x0einstanceScript\x12;\n\x08personal\x18\x06 \x01(\x0b\x32\x1d.soulfire.v1.PersonalLogScopeH\x00R\x08personalB\x07\n\x05scope\"a\n\x12PreviousLogRequest\x12\x30\n\x05scope\x18\x04 \x01(\x0b\x32\x15.soulfire.v1.LogScopeB\x03\xe0\x41\x02R\x05scope\x12\x19\n\x05\x63ount\x18\x03 \x01(\x05\x42\x03\xe0\x41\x02R\x05\x63ount\"N\n\x13PreviousLogResponse\x12\x37\n\x08messages\x18\x01 \x03(\x0b\x32\x16.soulfire.v1.LogStringB\x03\xe0\x41\x02R\x08messages\">\n\nLogRequest\x12\x30\n\x05scope\x18\x03 \x01(\x0b\x32\x15.soulfire.v1.LogScopeB\x03\xe0\x41\x02R\x05scope\"D\n\x0bLogResponse\x12\x35\n\x07message\x18\x01 \x01(\x0b\x32\x16.soulfire.v1.LogStringB\x03\xe0\x41\x02R\x07message2\xda\x02\n\x0bLogsService\x12\x8d\x01\n\x0bGetPrevious\x12\x1f.soulfire.v1.PreviousLogRequest\x1a .soulfire.v1.PreviousLogResponse\";\xca\xf3\x18\x1c\n\x0fGet log history\"\tlog.scope\x82\xd3\xe4\x93\x02\x15\"\x10/v1/logs:history:\x01*\x12\xba\x01\n\tSubscribe\x12\x17.soulfire.v1.LogRequest\x1a\x18.soulfire.v1.LogResponse\"x\xca\xf3\x18t\n\x11Subscribe to logs\"\tlog.scope2\x10Server streaming:BOpens a live log stream until the client cancels the subscription.0\x01\x42!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x13soulfire/logs.proto\x12\x0bsoulfire.v1\x1a\x17soulfire/api_docs.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1asoulfire/sdk_options.proto\"\xe3\x04\n\tLogString\x12\x0e\n\x02id\x18\x01 \x01(\tR\x02id\x12\x18\n\x07message\x18\x02 \x01(\tR\x07message\x12\x30\n\x0binstance_id\x18\x03 \x01(\tB\n\xd2\xf3\x18\x06\n\x04uuidH\x00R\ninstanceId\x88\x01\x01\x12\x35\n\x0e\x62ot_account_id\x18\x04 \x01(\tB\n\xd2\xf3\x18\x06\n\x04uuidH\x01R\x0c\x62otAccountId\x88\x01\x01\x12,\n\tscript_id\x18\x05 \x01(\tB\n\xd2\xf3\x18\x06\n\x04uuidH\x02R\x08scriptId\x88\x01\x01\x12\x1a\n\x08personal\x18\x06 \x01(\x08R\x08personal\x12(\n\rinstance_name\x18\x07 \x01(\tH\x03R\x0cinstanceName\x88\x01\x01\x12-\n\x10\x62ot_account_name\x18\x08 \x01(\tH\x04R\x0e\x62otAccountName\x88\x01\x01\x12\x38\n\ttimestamp\x18\t \x01(\x0b\x32\x1a.google.protobuf.TimestampR\ttimestamp\x12$\n\x0blogger_name\x18\n \x01(\tH\x05R\nloggerName\x88\x01\x01\x12\x19\n\x05level\x18\x0b \x01(\tH\x06R\x05level\x88\x01\x01\x12\x33\n\x15terminal_interactions\x18\x0c \x01(\x08R\x14terminalInteractionsB\x0e\n\x0c_instance_idB\x11\n\x0f_bot_account_idB\x0c\n\n_script_idB\x10\n\x0e_instance_nameB\x13\n\x11_bot_account_nameB\x0e\n\x0c_logger_nameB\x08\n\x06_level\"\x10\n\x0eGlobalLogScope\"B\n\x10InstanceLogScope\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\"c\n\x0b\x42otLogScope\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12$\n\x06\x62ot_id\x18\x02 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\x05\x62otId\"t\n\x16InstanceScriptLogScope\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\x12*\n\tscript_id\x18\x02 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\x08scriptId\"\x12\n\x10PersonalLogScope\"\xc2\x02\n\x08LogScope\x12\x35\n\x06global\x18\x01 \x01(\x0b\x32\x1b.soulfire.v1.GlobalLogScopeH\x00R\x06global\x12;\n\x08instance\x18\x02 \x01(\x0b\x32\x1d.soulfire.v1.InstanceLogScopeH\x00R\x08instance\x12,\n\x03\x62ot\x18\x03 \x01(\x0b\x32\x18.soulfire.v1.BotLogScopeH\x00R\x03\x62ot\x12N\n\x0finstance_script\x18\x05 \x01(\x0b\x32#.soulfire.v1.InstanceScriptLogScopeH\x00R\x0einstanceScript\x12;\n\x08personal\x18\x06 \x01(\x0b\x32\x1d.soulfire.v1.PersonalLogScopeH\x00R\x08personalB\x07\n\x05scope\"a\n\x12PreviousLogRequest\x12\x30\n\x05scope\x18\x04 \x01(\x0b\x32\x15.soulfire.v1.LogScopeB\x03\xe0\x41\x02R\x05scope\x12\x19\n\x05\x63ount\x18\x03 \x01(\x05\x42\x03\xe0\x41\x02R\x05\x63ount\"N\n\x13PreviousLogResponse\x12\x37\n\x08messages\x18\x01 \x03(\x0b\x32\x16.soulfire.v1.LogStringB\x03\xe0\x41\x02R\x08messages\">\n\nLogRequest\x12\x30\n\x05scope\x18\x03 \x01(\x0b\x32\x15.soulfire.v1.LogScopeB\x03\xe0\x41\x02R\x05scope\"D\n\x0bLogResponse\x12\x35\n\x07message\x18\x01 \x01(\x0b\x32\x16.soulfire.v1.LogStringB\x03\xe0\x41\x02R\x07message2\x8c\x04\n\x0bLogsService\x12\xf3\x01\n\x0bGetPrevious\x12\x1f.soulfire.v1.PreviousLogRequest\x1a .soulfire.v1.PreviousLogResponse\"\xa0\x01\xca\xf3\x18\x1c\n\x0fGet log history\"\tlog.scope\xea\xf3\x18\x61\n\x05\x61\x64min\x12\x0cpreviousLogs\x1a\rprevious_logs\"\x11Recent log lines.:\x0c\n\x05scope(\x01\xb0\x01\x01:\x0e\n\x05\x63ount(\x01\x32\x03\x10\xac\x02@\x01Z\x08messages\x82\xd3\xe4\x93\x02\x15\"\x10/v1/logs:history:\x01*\x12\x86\x02\n\tSubscribe\x12\x17.soulfire.v1.LogRequest\x1a\x18.soulfire.v1.LogResponse\"\xc3\x01\xca\xf3\x18t\n\x11Subscribe to logs\"\tlog.scope2\x10Server streaming:BOpens a live log stream until the client cancels the subscription.\xea\xf3\x18G\n\x05\x61\x64min\x12\x04logs\x1a\x04logs\"\"New log lines as they are written.:\x0c\n\x05scope(\x01\xb0\x01\x01@\x01\x30\x01\x42!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -63,31 +64,31 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_LOGRESPONSE'].fields_by_name['message']._loaded_options = None
   _globals['_LOGRESPONSE'].fields_by_name['message']._serialized_options = b'\340A\002'
   _globals['_LOGSSERVICE'].methods_by_name['GetPrevious']._loaded_options = None
-  _globals['_LOGSSERVICE'].methods_by_name['GetPrevious']._serialized_options = b'\312\363\030\034\n\017Get log history\"\tlog.scope\202\323\344\223\002\025\"\020/v1/logs:history:\001*'
+  _globals['_LOGSSERVICE'].methods_by_name['GetPrevious']._serialized_options = b'\312\363\030\034\n\017Get log history\"\tlog.scope\352\363\030a\n\005admin\022\014previousLogs\032\rprevious_logs\"\021Recent log lines.:\014\n\005scope(\001\260\001\001:\016\n\005count(\0012\003\020\254\002@\001Z\010messages\202\323\344\223\002\025\"\020/v1/logs:history:\001*'
   _globals['_LOGSSERVICE'].methods_by_name['Subscribe']._loaded_options = None
-  _globals['_LOGSSERVICE'].methods_by_name['Subscribe']._serialized_options = b'\312\363\030t\n\021Subscribe to logs\"\tlog.scope2\020Server streaming:BOpens a live log stream until the client cancels the subscription.'
-  _globals['_LOGSTRING']._serialized_start=158
-  _globals['_LOGSTRING']._serialized_end=769
-  _globals['_GLOBALLOGSCOPE']._serialized_start=771
-  _globals['_GLOBALLOGSCOPE']._serialized_end=787
-  _globals['_INSTANCELOGSCOPE']._serialized_start=789
-  _globals['_INSTANCELOGSCOPE']._serialized_end=855
-  _globals['_BOTLOGSCOPE']._serialized_start=857
-  _globals['_BOTLOGSCOPE']._serialized_end=956
-  _globals['_INSTANCESCRIPTLOGSCOPE']._serialized_start=958
-  _globals['_INSTANCESCRIPTLOGSCOPE']._serialized_end=1074
-  _globals['_PERSONALLOGSCOPE']._serialized_start=1076
-  _globals['_PERSONALLOGSCOPE']._serialized_end=1094
-  _globals['_LOGSCOPE']._serialized_start=1097
-  _globals['_LOGSCOPE']._serialized_end=1419
-  _globals['_PREVIOUSLOGREQUEST']._serialized_start=1421
-  _globals['_PREVIOUSLOGREQUEST']._serialized_end=1518
-  _globals['_PREVIOUSLOGRESPONSE']._serialized_start=1520
-  _globals['_PREVIOUSLOGRESPONSE']._serialized_end=1598
-  _globals['_LOGREQUEST']._serialized_start=1600
-  _globals['_LOGREQUEST']._serialized_end=1662
-  _globals['_LOGRESPONSE']._serialized_start=1664
-  _globals['_LOGRESPONSE']._serialized_end=1732
-  _globals['_LOGSSERVICE']._serialized_start=1735
-  _globals['_LOGSSERVICE']._serialized_end=2081
+  _globals['_LOGSSERVICE'].methods_by_name['Subscribe']._serialized_options = b'\312\363\030t\n\021Subscribe to logs\"\tlog.scope2\020Server streaming:BOpens a live log stream until the client cancels the subscription.\352\363\030G\n\005admin\022\004logs\032\004logs\"\"New log lines as they are written.:\014\n\005scope(\001\260\001\001@\001'
+  _globals['_LOGSTRING']._serialized_start=186
+  _globals['_LOGSTRING']._serialized_end=797
+  _globals['_GLOBALLOGSCOPE']._serialized_start=799
+  _globals['_GLOBALLOGSCOPE']._serialized_end=815
+  _globals['_INSTANCELOGSCOPE']._serialized_start=817
+  _globals['_INSTANCELOGSCOPE']._serialized_end=883
+  _globals['_BOTLOGSCOPE']._serialized_start=885
+  _globals['_BOTLOGSCOPE']._serialized_end=984
+  _globals['_INSTANCESCRIPTLOGSCOPE']._serialized_start=986
+  _globals['_INSTANCESCRIPTLOGSCOPE']._serialized_end=1102
+  _globals['_PERSONALLOGSCOPE']._serialized_start=1104
+  _globals['_PERSONALLOGSCOPE']._serialized_end=1122
+  _globals['_LOGSCOPE']._serialized_start=1125
+  _globals['_LOGSCOPE']._serialized_end=1447
+  _globals['_PREVIOUSLOGREQUEST']._serialized_start=1449
+  _globals['_PREVIOUSLOGREQUEST']._serialized_end=1546
+  _globals['_PREVIOUSLOGRESPONSE']._serialized_start=1548
+  _globals['_PREVIOUSLOGRESPONSE']._serialized_end=1626
+  _globals['_LOGREQUEST']._serialized_start=1628
+  _globals['_LOGREQUEST']._serialized_end=1690
+  _globals['_LOGRESPONSE']._serialized_start=1692
+  _globals['_LOGRESPONSE']._serialized_end=1760
+  _globals['_LOGSSERVICE']._serialized_start=1763
+  _globals['_LOGSSERVICE']._serialized_end=2287
 # @@protoc_insertion_point(module_scope)

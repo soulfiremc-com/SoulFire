@@ -20,8 +20,9 @@ import {
 import { makeEffectHttpClientFetch } from "./platform.js";
 import { rpc, rpcStream, withSignal, withWatchSignal } from "./transport.js";
 
-import { requireCompletedAction } from "./actions.js";
 import { SoulFireAdmin } from "./admin.js";
+import { GeneratedSoulFireBot } from "./bot.generated.js";
+import { GeneratedSoulFireInstance } from "./instance.generated.js";
 import { SoulFireCamera } from "./camera.js";
 import { SoulFireChat } from "./chat.js";
 import {
@@ -36,44 +37,13 @@ import { SoulFireFleet } from "./fleet.js";
 import {
   type BotEventFilterSchema,
   BotLiveService,
-  type AttackEntityRequestSchema,
-  type BotActionResult,
   type BotControlLease,
   type BotEvent,
-  type DigBlockRequestSchema,
-  type FindBlocksRequestSchema,
-  type FindBlocksResponse,
-  type GetBlockRequestSchema,
-  type GetBlockResponse,
-  type GoToRequestSchema,
-  type InteractBlockRequestSchema,
-  type InteractEntityRequestSchema,
-  type ListNearbyEntitiesRequestSchema,
-  type ListNearbyEntitiesResponse,
-  type MountEntityRequestSchema,
-  type MountEntityResponse,
-  type PathfindProgress,
-  type PlaceBlockRequestSchema,
-  type RespondResourcePackRequestSchema,
-  type SetCreativeSlotRequestSchema,
-  type SetFlyingRequestSchema,
-  type SetVehicleControlRequestSchema,
-  type SetVehicleControlResponse,
-  type SleepRequestSchema,
-  type SwingArmRequestSchema,
-  type UpdateSignRequestSchema,
-  type UseItemRequestSchema,
-  type WaitForChunksRequestSchema,
-  type WaitForChunksResponse,
-  type WriteBookRequestSchema,
 } from "./generated/soulfire/bot_live_pb.js";
 import {
   BotDesiredState,
   BotService,
   ClickType,
-  type BotGetDialogResponse,
-  type BotInfoResponse,
-  type BotInventoryStateResponse,
   type BotListEntry,
   type BotLiveState,
   type BotRenderPovResponse,
@@ -85,7 +55,6 @@ import { ChatService } from "./generated/soulfire/chat_pb.js";
 import {
   AccountTypeDeviceCode,
   type MinecraftAccountProto,
-  type ProxyProto,
 } from "./generated/soulfire/common_pb.js";
 import {
   type InstanceEventFilterSchema,
@@ -97,21 +66,10 @@ import {
   InstanceService,
   type InstanceInfo,
   type InstanceListResponse_Instance,
-  type InstanceUpdateConfigEntryRequestSchema,
-  type InstanceUpdateMetaRequestSchema,
 } from "./generated/soulfire/instance_pb.js";
 import { InventoryService } from "./generated/soulfire/inventory_pb.js";
 import { LoginService, type NextAuthFlowResponse } from "./generated/soulfire/login_pb.js";
-import {
-  MCAuthService,
-  type CredentialsAuthRequestSchema,
-  type CredentialsAuthResponse,
-  type DeviceCodeAuthRequestSchema,
-  type DeviceCodeAuthResponse,
-  type DeviceCode,
-  type RefreshRequestSchema,
-  type RefreshResponse,
-} from "./generated/soulfire/mc-auth_pb.js";
+import { MCAuthService, type DeviceCode } from "./generated/soulfire/mc-auth_pb.js";
 import { PathfinderService } from "./generated/soulfire/pathfinding_pb.js";
 import { BotProtocolService } from "./generated/soulfire/protocol_pb.js";
 import { RecipeService } from "./generated/soulfire/recipe_pb.js";
@@ -250,14 +208,6 @@ export interface LocalServerController {
 type ScopedRequest<T extends DescMessage> = Omit<
   MessageInitShape<T>,
   "$typeName" | "botId" | "instanceId"
->;
-
-/** Request for an RPC whose only fields are the bot and instance IDs the SDK fills in. */
-type EmptyScopedRequest = Readonly<Record<string, never>>;
-
-type InstanceScopedRequest<T extends DescMessage> = Omit<
-  MessageInitShape<T>,
-  "$typeName" | "id" | "instanceId"
 >;
 
 export type BotMovement = ScopedRequest<typeof BotSetMovementStateRequestSchema>;
@@ -694,7 +644,7 @@ export class SoulFireClient {
  * The instance persists after the client scope closes.
  * @category Bots
  */
-export class SoulFireInstance {
+export class SoulFireInstance extends GeneratedSoulFireInstance {
   readonly #botClient: Client<typeof BotService>;
   readonly #botLiveClient: Client<typeof BotLiveService>;
   readonly #instanceClient: Client<typeof InstanceService>;
@@ -729,6 +679,7 @@ export class SoulFireInstance {
     instanceLiveClient?: Client<typeof InstanceLiveService>,
     instanceScopes: InstanceScopes = new InstanceScopes(),
   ) {
+    super();
     this.#botClient = botClient;
     this.#botLiveClient = botLiveClient;
     this.#taskClient = taskClient;
@@ -903,177 +854,8 @@ export class SoulFireInstance {
     });
   }
 
-  public updateMetadata(
-    request: InstanceScopedRequest<typeof InstanceUpdateMetaRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.updateMetadata", (signal) =>
-        this.#instanceClient.updateInstanceMeta(
-          { ...request, id: this.id },
-          withSignal(options, signal),
-        ),
-      ),
-    );
-  }
-
-  public setConfigEntry(
-    request: InstanceScopedRequest<typeof InstanceUpdateConfigEntryRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.setConfigEntry", (signal) =>
-        this.#instanceClient.updateInstanceConfigEntry(
-          { ...request, id: this.id },
-          withSignal(options, signal),
-        ),
-      ),
-    );
-  }
-
-  public addAccounts(
-    accounts: readonly MinecraftAccountProto[],
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.addAccounts", (signal) =>
-        this.#instanceClient.addInstanceAccountsBatch(
-          { id: this.id, accounts: [...accounts] },
-          withSignal(options, signal),
-        ),
-      ),
-    );
-  }
-
   /** Atomically replaces all accounts, preserving the other instance configuration. */
-  public replaceAccounts(
-    accounts: readonly MinecraftAccountProto[],
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.replaceAccounts", (signal) =>
-        this.#instanceClient.replaceInstanceAccounts(
-          { id: this.id, accounts: [...accounts] },
-          withSignal(options, signal),
-        ),
-      ),
-    );
-  }
-
-  public removeAccounts(
-    profileIds: readonly string[],
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.removeAccounts", (signal) =>
-        this.#instanceClient.removeInstanceAccountsBatch(
-          { id: this.id, profileIds: [...new Set(profileIds)] },
-          withSignal(options, signal),
-        ),
-      ),
-    );
-  }
-
-  public addProxies(
-    proxies: readonly ProxyProto[],
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.addProxies", (signal) =>
-        this.#instanceClient.addInstanceProxiesBatch(
-          { id: this.id, proxies: [...proxies] },
-          withSignal(options, signal),
-        ),
-      ),
-    );
-  }
-
-  public removeProxies(
-    addresses: readonly string[],
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.removeProxies", (signal) =>
-        this.#instanceClient.removeInstanceProxiesBatch(
-          { id: this.id, addresses: [...new Set(addresses)] },
-          withSignal(options, signal),
-        ),
-      ),
-    );
-  }
-
   /** Removes one matching occurrence of each proxy, including its type and credentials. */
-  public removeProxyEntries(
-    proxies: readonly ProxyProto[],
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.removeProxyEntries", (signal) =>
-        this.#instanceClient.removeInstanceProxyEntries(
-          { id: this.id, proxies: [...proxies] },
-          withSignal(options, signal),
-        ),
-      ),
-    );
-  }
-
-  public loginCredentials(
-    request: InstanceScopedRequest<typeof CredentialsAuthRequestSchema>,
-    options?: CallOptions,
-  ): Stream.Stream<CredentialsAuthResponse, SoulFireOperationError> {
-    return Stream.unwrap(
-      Effect.sync(() =>
-        rpcStream("SoulFireInstance.loginCredentials", (signal) =>
-          this.#requireMcAuthClient().loginCredentials(
-            { ...request, instanceId: this.id },
-            withSignal(options, signal),
-          ),
-        ),
-      ),
-    );
-  }
-
-  public loginDeviceCode(
-    request: InstanceScopedRequest<typeof DeviceCodeAuthRequestSchema>,
-    options?: CallOptions,
-  ): Stream.Stream<DeviceCodeAuthResponse, SoulFireOperationError> {
-    return Stream.unwrap(
-      Effect.sync(() =>
-        rpcStream("SoulFireInstance.loginDeviceCode", (signal) =>
-          this.#requireMcAuthClient().loginDeviceCode(
-            { ...request, instanceId: this.id },
-            withSignal(options, signal),
-          ),
-        ),
-      ),
-    );
-  }
-
-  public refreshAccount(
-    request: InstanceScopedRequest<typeof RefreshRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<RefreshResponse, SoulFireOperationError> {
-    return rpc("SoulFireInstance.refreshAccount", (signal) =>
-      this.#requireMcAuthClient().refresh(
-        { ...request, instanceId: this.id },
-        withSignal(options, signal),
-      ),
-    );
-  }
-
-  /**
-   * Every bot of the instance, online or not. Online ones come with their live
-   * state, without the inventory.
-   */
-  public bots(options?: CallOptions): Effect.Effect<BotListEntry[], SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireInstance.bots", (signal) =>
-        this.#botClient.getBotList({ instanceId: this.id }, withSignal(options, signal)),
-      );
-      return response.bots;
-    });
-  }
-
   /**
    * A snapshot of every bot's desired and runtime state, then each change.
    */
@@ -1262,6 +1044,22 @@ export class SoulFireInstance {
     });
   }
 
+  protected override botServiceClient(): Client<typeof BotService> {
+    return this.#botClient;
+  }
+
+  protected override instanceServiceClient(): Client<typeof InstanceService> {
+    return this.#instanceClient;
+  }
+
+  protected override mcAuthServiceClient(): Client<typeof MCAuthService> {
+    return this.#requireMcAuthClient();
+  }
+
+  protected override scopeValue(_source: "instance_id"): string {
+    return this.id;
+  }
+
   #requireMcAuthClient(): Client<typeof MCAuthService> {
     if (this.#mcAuthClient === undefined) {
       throw new Error("Minecraft authentication is unavailable");
@@ -1284,7 +1082,7 @@ export class SoulFireInstance {
  * collection until completion and cancels unfinished work on interruption.
  * @category Bots
  */
-export class SoulFireBot {
+export class SoulFireBot extends GeneratedSoulFireBot {
   #controlToken: string | undefined;
   #session: BotSession | undefined;
 
@@ -1402,7 +1200,25 @@ export class SoulFireBot {
     private readonly worldClient?: Client<typeof WorldService> | undefined,
     private readonly protocolClient?: Client<typeof BotProtocolService> | undefined,
     private readonly instanceScopes: InstanceScopes = new InstanceScopes(),
-  ) {}
+  ) {
+    super();
+  }
+
+  protected override botServiceClient(): Client<typeof BotService> {
+    return this.botClient;
+  }
+
+  protected override botLiveServiceClient(): Client<typeof BotLiveService> {
+    return this.liveClient;
+  }
+
+  protected override scopeValue(source: "bot_id" | "instance_id"): string {
+    return source === "bot_id" ? this.id : this.instanceId;
+  }
+
+  protected override controlCallOptions(options: CallOptions | undefined): CallOptions | undefined {
+    return this.#actionOptions(options);
+  }
 
   /**
    * Durable server jobs for this bot.
@@ -1589,18 +1405,6 @@ export class SoulFireBot {
   }
 
   /**
-   * Status, and while online the live state with the full inventory.
-   */
-  public info(options?: CallOptions): Effect.Effect<BotInfoResponse, SoulFireOperationError> {
-    return rpc("SoulFireBot.info", (signal) =>
-      this.botClient.getBotInfo(
-        { instanceId: this.instanceId, botId: this.id },
-        withSignal(options, signal),
-      ),
-    );
-  }
-
-  /**
    * Fails through the Effect error channel if the bot has no live state.
    */
   public liveState(options?: CallOptions): Effect.Effect<BotLiveState, SoulFireOperationError> {
@@ -1709,712 +1513,6 @@ export class SoulFireBot {
   }
 
   /**
-   * A chat message, or a command if it starts with `/`.
-   */
-  public sendChat(
-    message: string,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.sendChat", (signal) =>
-        this.liveClient.sendChat(
-          {
-            instanceId: this.instanceId,
-            botId: this.id,
-            message,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      return yield* Effect.try({
-        try: () => requireCompletedAction(response.result),
-        catch: (cause) => operationError("SoulFireBot.sendChat", cause),
-      });
-    });
-  }
-
-  /**
-   * The block at `position`, if its chunk is loaded.
-   */
-  public getBlock(
-    request: ScopedRequest<typeof GetBlockRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<GetBlockResponse, SoulFireOperationError> {
-    return rpc("SoulFireBot.getBlock", (signal) =>
-      this.liveClient.getBlock(
-        {
-          ...request,
-          instanceId: this.instanceId,
-          botId: this.id,
-        },
-        withSignal(options, signal),
-      ),
-    );
-  }
-
-  /**
-   * Blocks with one of `blockIds`, nearest first: `maxCount` of them (at most
-   * 256) within `maxDistance` of the bot (at most 128).
-   */
-  public findBlocks(
-    request: ScopedRequest<typeof FindBlocksRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<FindBlocksResponse, SoulFireOperationError> {
-    return rpc("SoulFireBot.findBlocks", (signal) =>
-      this.liveClient.findBlocks(
-        {
-          ...request,
-          instanceId: this.instanceId,
-          botId: this.id,
-        },
-        withSignal(options, signal),
-      ),
-    );
-  }
-
-  /**
-   * Entities within `radius` of the bot (at most 128), only of `entityTypes` if
-   * given. Players only with `includePlayers: true`.
-   */
-  public listNearbyEntities(
-    request: ScopedRequest<typeof ListNearbyEntitiesRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<ListNearbyEntitiesResponse, SoulFireOperationError> {
-    return rpc("SoulFireBot.listNearbyEntities", (signal) =>
-      this.liveClient.listNearbyEntities(
-        {
-          ...request,
-          instanceId: this.instanceId,
-          botId: this.id,
-        },
-        withSignal(options, signal),
-      ),
-    );
-  }
-
-  /**
-   * Breaks the block at `position` with what the main hand holds, and resolves
-   * once it's broken. `cancel: true` stops a dig in progress instead. Needs the
-   * block within reach; times out after a minute.
-   */
-  public digBlock(
-    request: ScopedRequest<typeof DigBlockRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.digBlock", (signal) =>
-        this.liveClient.digBlock(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.digBlock", cause),
-        }),
-    );
-  }
-
-  /**
-   * Places the held block against the `face` of `against`, like a right click
-   * on it: the new block goes on that side.
-   */
-  public placeBlock(
-    request: ScopedRequest<typeof PlaceBlockRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.placeBlock", (signal) =>
-        this.liveClient.placeBlock(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.placeBlock", cause),
-        }),
-    );
-  }
-
-  /**
-   * Right-clicks a block face: doors, buttons, beds, levers. `sneaking` sneaks
-   * for this click, so the held item's own use doesn't take over.
-   */
-  public interactBlock(
-    request: ScopedRequest<typeof InteractBlockRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.interactBlock", (signal) =>
-        this.liveClient.interactBlock(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.interactBlock", cause),
-        }),
-    );
-  }
-
-  /**
-   * Uses the item in `hand`: eat, drink, throw, draw a bow. `releaseItem` ends
-   * it.
-   */
-  public useItem(
-    request: ScopedRequest<typeof UseItemRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.useItem", (signal) =>
-        this.liveClient.useItem(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.useItem", cause),
-        }),
-    );
-  }
-
-  /**
-   * Lets go of an item in use: fires a drawn bow, stops eating.
-   */
-  public releaseItem(
-    request: EmptyScopedRequest = {},
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.releaseItem", (signal) =>
-        this.liveClient.releaseItem(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.releaseItem", cause),
-        }),
-    );
-  }
-
-  /**
-   * Hits an entity within reach once, by network id.
-   */
-  public attackEntity(
-    request: ScopedRequest<typeof AttackEntityRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.attackEntity", (signal) =>
-        this.liveClient.attackEntity(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.attackEntity", cause),
-        }),
-    );
-  }
-
-  /**
-   * Right-clicks an entity within reach: trading, mounting.
-   */
-  public interactEntity(
-    request: ScopedRequest<typeof InteractEntityRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.interactEntity", (signal) =>
-        this.liveClient.interactEntity(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.interactEntity", cause),
-        }),
-    );
-  }
-
-  /**
-   * Only the animation.
-   */
-  public swingArm(
-    request: ScopedRequest<typeof SwingArmRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.swingArm", (signal) =>
-        this.liveClient.swingArm(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.swingArm", cause),
-        }),
-    );
-  }
-
-  /**
-   * Respawns a dead bot, or leaves the End credits.
-   */
-  public respawn(
-    request: EmptyScopedRequest = {},
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.respawn", (signal) =>
-        this.liveClient.respawn(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.respawn", cause),
-        }),
-    );
-  }
-
-  /**
-   * Uses a bed within reach and resolves once the server confirms the bot is
-   * sleeping.
-   */
-  public sleep(
-    request: ScopedRequest<typeof SleepRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.sleep", (signal) =>
-        this.liveClient.sleep(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.sleep", cause),
-        }),
-    );
-  }
-
-  public wake(options?: CallOptions): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.wake", (signal) =>
-        this.liveClient.wake(
-          {
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.wake", cause),
-        }),
-    );
-  }
-
-  /**
-   * Rides an entity and resolves once the server confirms it.
-   */
-  public mount(
-    request: ScopedRequest<typeof MountEntityRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<MountEntityResponse, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.mount", (signal) =>
-        this.liveClient.mountEntity(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => requireCompletedAction(response.result),
-        catch: (cause) => operationError("SoulFireBot.mount", cause),
-      });
-      return response;
-    });
-  }
-
-  public dismount(
-    request: EmptyScopedRequest = {},
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.dismount", (signal) =>
-        this.liveClient.dismount(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.dismount", cause),
-        }),
-    );
-  }
-
-  /**
-   * Movement input while controlling a vehicle. It stays until changed; unset
-   * fields keep theirs.
-   */
-  public setVehicleControl(
-    request: ScopedRequest<typeof SetVehicleControlRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<SetVehicleControlResponse, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.setVehicleControl", (signal) =>
-        this.liveClient.setVehicleControl(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => requireCompletedAction(response.result),
-        catch: (cause) => operationError("SoulFireBot.setVehicleControl", cause),
-      });
-      return response;
-    });
-  }
-
-  /**
-   * Writes a sign: exactly four `lines` (an empty string clears one), on the
-   * front if `frontText`.
-   */
-  public updateSign(
-    request: ScopedRequest<typeof UpdateSignRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.updateSign", (signal) =>
-        this.liveClient.updateSign(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.updateSign", cause),
-        }),
-    );
-  }
-
-  /**
-   * Writes the writable book in hotbar slot `inventorySlot` (0-8). A `title`
-   * signs it.
-   */
-  public writeBook(
-    request: ScopedRequest<typeof WriteBookRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.writeBook", (signal) =>
-        this.liveClient.writeBook(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.writeBook", cause),
-        }),
-    );
-  }
-
-  public respondResourcePack(
-    request: ScopedRequest<typeof RespondResourcePackRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.respondResourcePack", (signal) =>
-        this.liveClient.respondResourcePack(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.respondResourcePack", cause),
-        }),
-    );
-  }
-
-  public setFlying(
-    request: ScopedRequest<typeof SetFlyingRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.setFlying", (signal) =>
-        this.liveClient.setFlying(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.setFlying", cause),
-        }),
-    );
-  }
-
-  /**
-   * Starts gliding. The bot must be falling with a usable elytra.
-   */
-  public startElytraFlight(
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.startElytraFlight", (signal) =>
-        this.liveClient.startElytraFlight(
-          {
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.startElytraFlight", cause),
-        }),
-    );
-  }
-
-  /**
-   * Sets slot 0-45 of the inventory menu; no `item` clears it.
-   */
-  public setCreativeSlot(
-    request: ScopedRequest<typeof SetCreativeSlotRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.setCreativeSlot", (signal) =>
-        this.liveClient.setCreativeSlot(
-          {
-            ...request,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-      (response) =>
-        Effect.try({
-          try: () => requireCompletedAction(response.result),
-          catch: (cause) => operationError("SoulFireBot.setCreativeSlot", cause),
-        }),
-    );
-  }
-
-  /**
-   * Waits until every chunk within `radiusChunks` of the bot's chunk is loaded:
-   * 0 (the default) means its own chunk, and it's at most 16. Times out after
-   * `timeoutMs`, which defaults to 30 s, at most 5 min.
-   */
-  public waitForChunks(
-    request: ScopedRequest<typeof WaitForChunksRequestSchema> = {},
-    options?: CallOptions,
-  ): Effect.Effect<WaitForChunksResponse, SoulFireOperationError> {
-    return rpc("SoulFireBot.waitForChunks", (signal) =>
-      this.liveClient.waitForChunks(
-        {
-          ...request,
-          instanceId: this.instanceId,
-          botId: this.id,
-        },
-        withSignal(options, signal),
-      ),
-    );
-  }
-
-  /**
-   * Pathfinds to `goal`, streaming progress until COMPLETED, FAILED or
-   * CANCELLED. A new `goTo` cancels this one. Times out after
-   * `options.timeoutSeconds`, which defaults to 5 min, at most 1 h.
-   */
-  public goTo(
-    request: ScopedRequest<typeof GoToRequestSchema>,
-    options?: CallOptions,
-  ): Stream.Stream<PathfindProgress, SoulFireOperationError> {
-    return Stream.unwrap(
-      Effect.sync(() =>
-        rpcStream("SoulFireBot.goTo", (signal) =>
-          this.liveClient.goTo(
-            {
-              ...request,
-              instanceId: this.instanceId,
-              botId: this.id,
-            },
-            withSignal(this.#actionOptions(options), signal),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /**
-   * Cancels the `goTo` in progress.
-   */
-  public stopPathfinding(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireBot.stopPathfinding", (signal) =>
-        this.liveClient.stopPathfinding(
-          {
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      ),
-    );
-  }
-
-  /**
-   * The open menu, or the player's inventory: layout, slots and the carried
-   * item.
-   */
-  public inventoryState(
-    options?: CallOptions,
-  ): Effect.Effect<BotInventoryStateResponse, SoulFireOperationError> {
-    return rpc("SoulFireBot.inventoryState", (signal) =>
-      this.botClient.getInventoryState(
-        { instanceId: this.instanceId, botId: this.id },
-        withSignal(options, signal),
-      ),
-    );
-  }
-
-  /**
-   * Clicks `slot` of the open menu like a mouse; -999 clicks outside it,
-   * dropping what the cursor holds. `clickType` defaults to LEFT_CLICK.
-   * `hotbarSlot` (0-8) is the slot SWAP_HOTBAR swaps with, and defaults to 0.
-   */
-  public clickInventory(
-    slot: number,
-    clickType: ClickType = ClickType.LEFT_CLICK,
-    hotbarSlot = 0,
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.clickInventory", (signal) =>
-        this.botClient.clickInventorySlot(
-          {
-            instanceId: this.instanceId,
-            botId: this.id,
-            slot,
-            clickType,
-            hotbarSlot,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => {
-          requireSuccess(response, "Inventory click failed");
-        },
-        catch: (cause) => operationError("SoulFireBot.clickInventory", cause),
-      });
-    });
-  }
-
-  /**
    * Shift-clicks `slot`: its stack moves to the other part of the menu.
    */
   public transferInventorySlot(
@@ -2453,179 +1551,6 @@ export class SoulFireBot {
         yield* this.clickInventory(fromSlot, ClickType.LEFT_CLICK, 0, options);
       }
     });
-  }
-
-  /**
-   * Selects hotbar slot `slot`, from 0 to 8.
-   */
-  public selectHotbar(
-    slot: number,
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.selectHotbar", (signal) =>
-        this.botClient.setHotbarSlot(
-          { instanceId: this.instanceId, botId: this.id, slot },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => {
-          requireSuccess(response, "Selecting a hotbar slot failed");
-        },
-        catch: (cause) => operationError("SoulFireBot.selectHotbar", cause),
-      });
-    });
-  }
-
-  /**
-   * Presses or releases movement keys. Keys left out keep their state, and a
-   * pressed key stays pressed until changed or `resetMovement`. Sprinting needs
-   * `forward` and a food level of 6 or more.
-   */
-  public setMovement(
-    movement: BotMovement,
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.setMovement", (signal) =>
-        this.botClient.setMovementState(
-          {
-            ...movement,
-            instanceId: this.instanceId,
-            botId: this.id,
-          },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => {
-          requireSuccess(response, "Updating movement failed");
-        },
-        catch: (cause) => operationError("SoulFireBot.setMovement", cause),
-      });
-    });
-  }
-
-  /**
-   * Releases every movement key.
-   */
-  public resetMovement(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.resetMovement", (signal) =>
-        this.botClient.resetMovement(
-          { instanceId: this.instanceId, botId: this.id },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => {
-          requireSuccess(response, "Resetting movement failed");
-        },
-        catch: (cause) => operationError("SoulFireBot.resetMovement", cause),
-      });
-    });
-  }
-
-  /**
-   * Turns the bot. `yaw` is in degrees: 0 south, 90 west, -90 east, 180 north.
-   * `pitch` too: -90 up, 0 level, 90 down.
-   */
-  public look(
-    yaw: number,
-    pitch: number,
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.look", (signal) =>
-        this.botClient.setRotation(
-          { instanceId: this.instanceId, botId: this.id, yaw, pitch },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => {
-          requireSuccess(response, "Updating rotation failed");
-        },
-        catch: (cause) => operationError("SoulFireBot.look", cause),
-      });
-    });
-  }
-
-  public openInventory(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.openInventory", (signal) =>
-        this.botClient.openInventory(
-          { instanceId: this.instanceId, botId: this.id },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => {
-          requireSuccess(response, "Opening inventory failed");
-        },
-        catch: (cause) => operationError("SoulFireBot.openInventory", cause),
-      });
-    });
-  }
-
-  public closeContainer(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.closeContainer", (signal) =>
-        this.botClient.closeContainer(
-          { instanceId: this.instanceId, botId: this.id },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => {
-          requireSuccess(response, "Closing container failed");
-        },
-        catch: (cause) => operationError("SoulFireBot.closeContainer", cause),
-      });
-    });
-  }
-
-  /**
-   * Clicks a button of the open container: a stonecutter recipe or a loom
-   * pattern (its position in the menu's list), an enchanting option (0-2), or
-   * a lectern's previous page (1), next page (2) or take book (3). Villagers,
-   * beacons, crafters and other containers don't react to it on a vanilla
-   * server. Doesn't wait for the server, which may refuse the click (too few
-   * levels, no such recipe) without an error.
-   */
-  public clickContainerButton(
-    buttonId: number,
-    options?: CallOptions,
-  ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.gen({ self: this }, function* () {
-      const response = yield* rpc("SoulFireBot.clickContainerButton", (signal) =>
-        this.botClient.clickContainerButton(
-          { instanceId: this.instanceId, botId: this.id, buttonId },
-          withSignal(this.#actionOptions(options), signal),
-        ),
-      );
-      yield* Effect.try({
-        try: () => {
-          requireSuccess(response, "Clicking a container button failed");
-        },
-        catch: (cause) => operationError("SoulFireBot.clickContainerButton", cause),
-      });
-    });
-  }
-
-  /**
-   * The server dialog on screen (Minecraft 1.21.6+), if any.
-   */
-  public dialog(
-    options?: CallOptions,
-  ): Effect.Effect<BotGetDialogResponse, SoulFireOperationError> {
-    return rpc("SoulFireBot.dialog", (signal) =>
-      this.botClient.getDialog(
-        { instanceId: this.instanceId, botId: this.id },
-        withSignal(options, signal),
-      ),
-    );
   }
 
   /**
@@ -2881,15 +1806,6 @@ function requiredBotStatus(statuses: readonly BotStatus[], botId: string): BotSt
     throw new Error(`SoulFire did not return status for bot ${botId}`);
   }
   return status;
-}
-
-function requireSuccess(
-  response: { success: boolean; error?: string | undefined },
-  fallback: string,
-): void {
-  if (!response.success) {
-    throw new Error(response.error ?? fallback);
-  }
 }
 
 const SoulFireServiceBase: Context.ServiceClass<

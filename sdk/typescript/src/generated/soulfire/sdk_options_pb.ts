@@ -4,7 +4,7 @@
 
 import type { GenExtension, GenFile, GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { extDesc, fileDesc, messageDesc } from "@bufbuild/protobuf/codegenv2";
-import type { FieldOptions, MessageOptions } from "@bufbuild/protobuf/wkt";
+import type { FieldOptions, MessageOptions, MethodOptions } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_descriptor } from "@bufbuild/protobuf/wkt";
 import type { Message } from "@bufbuild/protobuf";
 
@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file soulfire/sdk_options.proto.
  */
 export const file_soulfire_sdk_options: GenFile = /*@__PURE__*/
-  fileDesc("Chpzb3VsZmlyZS9zZGtfb3B0aW9ucy5wcm90bxILc291bGZpcmUudjEi0QEKDlNka1Rhc2tPcHRpb25zEg4KBm1ldGhvZBgBIAEoCRIOCgZyZXN1bHQYAiABKAkSCwoDZG9jGAMgASgJEjIKDGV4dHJhX3BhcmFtcxgEIAMoCzIcLnNvdWxmaXJlLnYxLlNka1BhcmFtT3B0aW9ucxISCgp0c19vcHRpb25zGAUgASgJEgwKBG9taXQYBiADKAkSKQoFZml4ZWQYByADKAsyGi5zb3VsZmlyZS52MS5TZGtGaXhlZFZhbHVlEhEKCXZhbGlkYXRvchgIIAEoCSJECg1TZGtGaXhlZFZhbHVlEg0KBWZpZWxkGAEgASgJEiQKBXZhbHVlGAIgASgLMhUuc291bGZpcmUudjEuU2RrVmFsdWUibQoIU2RrVmFsdWUSFAoKYm9vbF92YWx1ZRgBIAEoCEgAEhMKCWludF92YWx1ZRgCIAEoA0gAEhYKDGRvdWJsZV92YWx1ZRgDIAEoAUgAEhYKDHN0cmluZ192YWx1ZRgEIAEoCUgAQgYKBGtpbmQioQQKD1Nka1BhcmFtT3B0aW9ucxIMCgRuYW1lGAEgASgJEg8KB3RzX25hbWUYAiABKAkSDwoHcHlfbmFtZRgDIAEoCRIVCg10c19wb3NpdGlvbmFsGAQgASgIEhUKDXB5X3Bvc2l0aW9uYWwYBSABKAgSLAoNZGVmYXVsdF92YWx1ZRgGIAEoCzIVLnNvdWxmaXJlLnYxLlNka1ZhbHVlEjAKEXJ1bl9kZWZhdWx0X3ZhbHVlGAcgASgLMhUuc291bGZpcmUudjEuU2RrVmFsdWUSEAoDbWluGAggASgBSACIAQESFQoNbWluX2V4Y2x1c2l2ZRgJIAEoCBIQCgNtYXgYCiABKAFIAYgBARILCgNkb2MYCyABKAkSDwoHYWRhcHRlchgMIAEoCRIUCgxhZGFwdGVyX2FyZ3MYDSADKAkSDwoHdHNfdHlwZRgOIAEoCRIPCgdweV90eXBlGA8gASgJEhUKDW1heF9leGNsdXNpdmUYECABKAgSEQoJbWluX3BhcmFtGBEgASgJEhEKCW1heF9wYXJhbRgSIAEoCRIXCgptaW5fbGVuZ3RoGBMgASgNSAKIAQESFwoKbWF4X2xlbmd0aBgUIAEoDUgDiAEBEhAKCG9wdGlvbmFsGBUgASgIEhAKCHJlcXVpcmVkGBYgASgIQgYKBF9taW5CBgoEX21heEINCgtfbWluX2xlbmd0aEINCgtfbWF4X2xlbmd0aDpZCghzZGtfdGFzaxIfLmdvb2dsZS5wcm90b2J1Zi5NZXNzYWdlT3B0aW9ucxi7jgMgAygLMhsuc291bGZpcmUudjEuU2RrVGFza09wdGlvbnNSB3Nka1Rhc2s6WgoJc2RrX3BhcmFtEh0uZ29vZ2xlLnByb3RvYnVmLkZpZWxkT3B0aW9ucxi8jgMgASgLMhwuc291bGZpcmUudjEuU2RrUGFyYW1PcHRpb25zUghzZGtQYXJhbUIyCh1jb20uc291bGZpcmVtYy5ncnBjLmdlbmVyYXRlZEIPU2RrT3B0aW9uc1Byb3RvUAFiBnByb3RvMw", [file_google_protobuf_descriptor]);
+  fileDesc("Chpzb3VsZmlyZS9zZGtfb3B0aW9ucy5wcm90bxILc291bGZpcmUudjEi0QEKDlNka1Rhc2tPcHRpb25zEg4KBm1ldGhvZBgBIAEoCRIOCgZyZXN1bHQYAiABKAkSCwoDZG9jGAMgASgJEjIKDGV4dHJhX3BhcmFtcxgEIAMoCzIcLnNvdWxmaXJlLnYxLlNka1BhcmFtT3B0aW9ucxISCgp0c19vcHRpb25zGAUgASgJEgwKBG9taXQYBiADKAkSKQoFZml4ZWQYByADKAsyGi5zb3VsZmlyZS52MS5TZGtGaXhlZFZhbHVlEhEKCXZhbGlkYXRvchgIIAEoCSJECg1TZGtGaXhlZFZhbHVlEg0KBWZpZWxkGAEgASgJEiQKBXZhbHVlGAIgASgLMhUuc291bGZpcmUudjEuU2RrVmFsdWUibQoIU2RrVmFsdWUSFAoKYm9vbF92YWx1ZRgBIAEoCEgAEhMKCWludF92YWx1ZRgCIAEoA0gAEhYKDGRvdWJsZV92YWx1ZRgDIAEoAUgAEhYKDHN0cmluZ192YWx1ZRgEIAEoCUgAQgYKBGtpbmQiwwQKD1Nka1BhcmFtT3B0aW9ucxIMCgRuYW1lGAEgASgJEg8KB3RzX25hbWUYAiABKAkSDwoHcHlfbmFtZRgDIAEoCRIVCg10c19wb3NpdGlvbmFsGAQgASgIEhUKDXB5X3Bvc2l0aW9uYWwYBSABKAgSLAoNZGVmYXVsdF92YWx1ZRgGIAEoCzIVLnNvdWxmaXJlLnYxLlNka1ZhbHVlEjAKEXJ1bl9kZWZhdWx0X3ZhbHVlGAcgASgLMhUuc291bGZpcmUudjEuU2RrVmFsdWUSEAoDbWluGAggASgBSACIAQESFQoNbWluX2V4Y2x1c2l2ZRgJIAEoCBIQCgNtYXgYCiABKAFIAYgBARILCgNkb2MYCyABKAkSDwoHYWRhcHRlchgMIAEoCRIUCgxhZGFwdGVyX2FyZ3MYDSADKAkSDwoHdHNfdHlwZRgOIAEoCRIPCgdweV90eXBlGA8gASgJEhUKDW1heF9leGNsdXNpdmUYECABKAgSEQoJbWluX3BhcmFtGBEgASgJEhEKCW1heF9wYXJhbRgSIAEoCRIXCgptaW5fbGVuZ3RoGBMgASgNSAKIAQESFwoKbWF4X2xlbmd0aBgUIAEoDUgDiAEBEhAKCG9wdGlvbmFsGBUgASgIEhAKCHJlcXVpcmVkGBYgASgIEg8KB3RzX3NraXAYFyABKAgSDwoHcHlfc2tpcBgYIAEoCEIGCgRfbWluQgYKBF9tYXhCDQoLX21pbl9sZW5ndGhCDQoLX21heF9sZW5ndGgi1wMKEFNka01ldGhvZE9wdGlvbnMSDgoGdGFyZ2V0GAEgASgJEg8KB3RzX25hbWUYAiABKAkSDwoHcHlfbmFtZRgDIAEoCRILCgNkb2MYBCABKAkSKQoFc2NvcGUYBSADKAsyGi5zb3VsZmlyZS52MS5TZGtTY29wZUZpZWxkEikKBWZpeGVkGAYgAygLMhouc291bGZpcmUudjEuU2RrRml4ZWRWYWx1ZRIsCgZwYXJhbXMYByADKAsyHC5zb3VsZmlyZS52MS5TZGtQYXJhbU9wdGlvbnMSGQoRdHNfcmVxdWVzdF9vYmplY3QYCCABKAgSGQoRcHlfcmVxdWVzdF9vYmplY3QYCSABKAgSGAoQcmVxdWVzdF9vcHRpb25hbBgKIAEoCBIVCg1yZXR1cm5zX2ZpZWxkGAsgASgJEhQKDHJldHVybnNfdm9pZBgMIAEoCBINCgVjaGVjaxgNIAEoCRITCgtjaGVja19maWVsZBgOIAEoCRIVCg1yZXR1cm5zX2NoZWNrGA8gASgIEg8KB2NvbnRyb2wYECABKAgSFQoNY2hlY2tfbWVzc2FnZRgRIAEoCRIPCgd0c19za2lwGBIgASgIEg8KB3B5X3NraXAYEyABKAgiLgoNU2RrU2NvcGVGaWVsZBINCgVmaWVsZBgBIAEoCRIOCgZzb3VyY2UYAiABKAk6XgoKc2RrX21ldGhvZBIeLmdvb2dsZS5wcm90b2J1Zi5NZXRob2RPcHRpb25zGL2OAyADKAsyHS5zb3VsZmlyZS52MS5TZGtNZXRob2RPcHRpb25zUglzZGtNZXRob2Q6WQoIc2RrX3Rhc2sSHy5nb29nbGUucHJvdG9idWYuTWVzc2FnZU9wdGlvbnMYu44DIAMoCzIbLnNvdWxmaXJlLnYxLlNka1Rhc2tPcHRpb25zUgdzZGtUYXNrOloKCXNka19wYXJhbRIdLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE9wdGlvbnMYvI4DIAEoCzIcLnNvdWxmaXJlLnYxLlNka1BhcmFtT3B0aW9uc1IIc2RrUGFyYW1CMgodY29tLnNvdWxmaXJlbWMuZ3JwYy5nZW5lcmF0ZWRCD1Nka09wdGlvbnNQcm90b1ABYgZwcm90bzM", [file_google_protobuf_descriptor]);
 
 /**
  * Describes one pair of SDK methods generated for a task input message.
@@ -317,6 +317,19 @@ export type SdkParamOptions = Message<"soulfire.v1.SdkParamOptions"> & {
    * @generated from field: bool required = 22;
    */
   required: boolean;
+
+  /**
+   * Leaves the parameter out of the TypeScript or the Python method. The
+   * field then keeps its default.
+   *
+   * @generated from field: bool ts_skip = 23;
+   */
+  tsSkip: boolean;
+
+  /**
+   * @generated from field: bool py_skip = 24;
+   */
+  pySkip: boolean;
 };
 
 /**
@@ -327,13 +340,194 @@ export const SdkParamOptionsSchema: GenMessage<SdkParamOptions> = /*@__PURE__*/
   messageDesc(file_soulfire_sdk_options, 3);
 
 /**
+ * Describes one SDK method generated for an RPC.
+ *
+ * The method belongs to a generated base class that a hand-written class
+ * extends, such as SoulFireAdmin. The hand-written class supplies the service
+ * clients and the values of scope fields.
+ *
+ * @generated from message soulfire.v1.SdkMethodOptions
+ */
+export type SdkMethodOptions = Message<"soulfire.v1.SdkMethodOptions"> & {
+  /**
+   * Generated class that gets the method, such as "admin" or "bot".
+   *
+   * @generated from field: string target = 1;
+   */
+  target: string;
+
+  /**
+   * TypeScript method name. Defaults to the camelCase RPC name.
+   *
+   * @generated from field: string ts_name = 2;
+   */
+  tsName: string;
+
+  /**
+   * Python method name. Defaults to the snake_case RPC name.
+   *
+   * @generated from field: string py_name = 3;
+   */
+  pyName: string;
+
+  /**
+   * Summary for the generated method.
+   *
+   * @generated from field: string doc = 4;
+   */
+  doc: string;
+
+  /**
+   * Request fields that the class fills in, such as the bot ID.
+   *
+   * @generated from field: repeated soulfire.v1.SdkScopeField scope = 5;
+   */
+  scope: SdkScopeField[];
+
+  /**
+   * Request fields set to a fixed value.
+   *
+   * @generated from field: repeated soulfire.v1.SdkFixedValue fixed = 6;
+   */
+  fixed: SdkFixedValue[];
+
+  /**
+   * Parameter options for request fields, by field name.
+   *
+   * @generated from field: repeated soulfire.v1.SdkParamOptions params = 7;
+   */
+  params: SdkParamOptions[];
+
+  /**
+   * TypeScript takes the fields that are not positional as one request object.
+   *
+   * @generated from field: bool ts_request_object = 8;
+   */
+  tsRequestObject: boolean;
+
+  /**
+   * Python takes the fields that are not positional as one request message.
+   *
+   * @generated from field: bool py_request_object = 9;
+   */
+  pyRequestObject: boolean;
+
+  /**
+   * Lets callers leave out the request object.
+   *
+   * @generated from field: bool request_optional = 10;
+   */
+  requestOptional: boolean;
+
+  /**
+   * Response field to return instead of the whole response.
+   *
+   * @generated from field: string returns_field = 11;
+   */
+  returnsField: string;
+
+  /**
+   * Returns nothing.
+   *
+   * @generated from field: bool returns_void = 12;
+   */
+  returnsVoid: boolean;
+
+  /**
+   * Hand-written function that checks the response, or check_field of it.
+   * It fails the method when the response reports an error.
+   *
+   * @generated from field: string check = 13;
+   */
+  check: string;
+
+  /**
+   * @generated from field: string check_field = 14;
+   */
+  checkField: string;
+
+  /**
+   * Returns the value of the check function.
+   *
+   * @generated from field: bool returns_check = 15;
+   */
+  returnsCheck: boolean;
+
+  /**
+   * Sends the bot control lease with the request.
+   *
+   * @generated from field: bool control = 16;
+   */
+  control: boolean;
+
+  /**
+   * Message that the check function uses when the response has no error text.
+   *
+   * @generated from field: string check_message = 17;
+   */
+  checkMessage: string;
+
+  /**
+   * Leaves the method out of the TypeScript or the Python SDK, where a
+   * hand-written method takes its place.
+   *
+   * @generated from field: bool ts_skip = 18;
+   */
+  tsSkip: boolean;
+
+  /**
+   * @generated from field: bool py_skip = 19;
+   */
+  pySkip: boolean;
+};
+
+/**
+ * Describes the message soulfire.v1.SdkMethodOptions.
+ * Use `create(SdkMethodOptionsSchema)` to create a new message.
+ */
+export const SdkMethodOptionsSchema: GenMessage<SdkMethodOptions> = /*@__PURE__*/
+  messageDesc(file_soulfire_sdk_options, 4);
+
+/**
+ * @generated from message soulfire.v1.SdkScopeField
+ */
+export type SdkScopeField = Message<"soulfire.v1.SdkScopeField"> & {
+  /**
+   * Request field, such as "bot_id".
+   *
+   * @generated from field: string field = 1;
+   */
+  field: string;
+
+  /**
+   * Value that the class supplies, such as "bot_id".
+   *
+   * @generated from field: string source = 2;
+   */
+  source: string;
+};
+
+/**
+ * Describes the message soulfire.v1.SdkScopeField.
+ * Use `create(SdkScopeFieldSchema)` to create a new message.
+ */
+export const SdkScopeFieldSchema: GenMessage<SdkScopeField> = /*@__PURE__*/
+  messageDesc(file_soulfire_sdk_options, 5);
+
+/**
+ * @generated from extension: repeated soulfire.v1.SdkMethodOptions sdk_method = 51005;
+ */
+export const sdk_method: GenExtension<MethodOptions, SdkMethodOptions[]> = /*@__PURE__*/
+  extDesc(file_soulfire_sdk_options, 0);
+
+/**
  * @generated from extension: repeated soulfire.v1.SdkTaskOptions sdk_task = 51003;
  */
 export const sdk_task: GenExtension<MessageOptions, SdkTaskOptions[]> = /*@__PURE__*/
-  extDesc(file_soulfire_sdk_options, 0);
+  extDesc(file_soulfire_sdk_options, 1);
 
 /**
  * @generated from extension: soulfire.v1.SdkParamOptions sdk_param = 51004;
  */
 export const sdk_param: GenExtension<FieldOptions, SdkParamOptions> = /*@__PURE__*/
-  extDesc(file_soulfire_sdk_options, 1);
+  extDesc(file_soulfire_sdk_options, 2);

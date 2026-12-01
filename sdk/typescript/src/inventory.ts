@@ -1,6 +1,7 @@
 import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
 import type { CallOptions, Client } from "@connectrpc/connect";
 import { Effect, type Scope } from "effect";
+import { GeneratedSoulFireInventory } from "./inventory.generated.js";
 import { operationError, type SoulFireOperationError } from "./errors.js";
 import { rpc, withSignal } from "./transport.js";
 import { itemSelector } from "./selectors.js";
@@ -12,18 +13,11 @@ import {
   type InventoryService,
   type ContainerSnapshot,
   type CountItemsRequestSchema,
-  type EquipItemRequestSchema,
-  type FindInventorySlotsRequestSchema,
-  type FindInventorySlotsResponse,
   type InventoryItemRecommendation,
   type InventoryMutationResponse,
-  type MoveInventoryItemRequestSchema,
   type RankInventoryItemsRequestSchema,
   type RankInventoryItemsResponse,
-  type SelectHotbarItemRequestSchema,
-  type TossItemsRequestSchema,
   type TransferItemsRequestSchema,
-  type UnequipItemRequestSchema,
 } from "./generated/soulfire/inventory_pb.js";
 
 type InventoryRequest<T extends DescMessage> = Omit<MessageInitShape<T>, "$typeName" | "scope">;
@@ -209,13 +203,27 @@ export class SoulFireContainerClosedError extends Error {
  * `selectHotbar`, `equip` and `unequip` take an optional `expectedRevision`:
  * when not 0, they fail with ABORTED if the menu changed since that revision.
  */
-export class SoulFireInventory {
+export class SoulFireInventory extends GeneratedSoulFireInventory {
   public constructor(
     private readonly instanceId: string,
     private readonly botId: string,
     private readonly client: Client<typeof InventoryService>,
     private readonly actionOptions: (options?: CallOptions) => CallOptions | undefined,
-  ) {}
+  ) {
+    super();
+  }
+
+  protected override inventoryServiceClient(): Client<typeof InventoryService> {
+    return this.client;
+  }
+
+  protected override scopeValue(source: "bot_id" | "instance_id"): string {
+    return source === "bot_id" ? this.botId : this.instanceId;
+  }
+
+  protected override controlCallOptions(options: CallOptions | undefined): CallOptions | undefined {
+    return this.actionOptions(options);
+  }
 
   /**
    * The open menu (the player's inventory when no container is open), with
@@ -260,22 +268,6 @@ export class SoulFireInventory {
       );
       return response.count;
     });
-  }
-
-  /**
-   * Slots holding items that match `selector`, in `areas` (the same default as
-   * `count`).
-   */
-  public find(
-    request: InventoryRequest<typeof FindInventorySlotsRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<FindInventorySlotsResponse, SoulFireOperationError> {
-    return rpc("SoulFireInventory.find", (signal) =>
-      this.client.findInventorySlots(
-        { ...request, scope: this.scope() },
-        withSignal(options, signal),
-      ),
-    );
   }
 
   /**
@@ -334,104 +326,6 @@ export class SoulFireInventory {
     call?: CallOptions,
   ): Effect.Effect<InventoryItemRecommendation | undefined, SoulFireOperationError> {
     return this.best(InventoryRecommendationKind.SCAFFOLD, options, call);
-  }
-
-  /**
-   * Moves items from `sourceSlot` to `destinationSlot` of the open menu;
-   * `count` defaults to the whole stack.
-   */
-  public move(
-    request: InventoryRequest<typeof MoveInventoryItemRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<InventoryMutationResponse, SoulFireOperationError> {
-    return rpc("SoulFireInventory.move", (signal) =>
-      this.client.moveInventoryItem(
-        { ...request, scope: this.scope() },
-        withSignal(this.actionOptions(options), signal),
-      ),
-    );
-  }
-
-  /**
-   * Moves `count` items matching `selector` from area `from` to area `to`
-   * (`PLAYER` is main and hotbar). Fails if fewer are available or they don't
-   * fit, or if `menuId` is set and that menu isn't open.
-   */
-  public transfer(
-    request: InventoryRequest<typeof TransferItemsRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<InventoryMutationResponse, SoulFireOperationError> {
-    return rpc("SoulFireInventory.transfer", (signal) =>
-      this.client.transferItems(
-        { ...request, scope: this.scope() },
-        withSignal(this.actionOptions(options), signal),
-      ),
-    );
-  }
-
-  /**
-   * Drops `count` items matching `selector` on the ground.
-   */
-  public toss(
-    request: InventoryRequest<typeof TossItemsRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<InventoryMutationResponse, SoulFireOperationError> {
-    return rpc("SoulFireInventory.toss", (signal) =>
-      this.client.tossItems(
-        { ...request, scope: this.scope() },
-        withSignal(this.actionOptions(options), signal),
-      ),
-    );
-  }
-
-  /**
-   * Selects `hotbarSlot` (0-8), or the item matching `selector`: a hotbar slot
-   * that holds one, or else a matching item swapped into the selected slot.
-   */
-  public selectHotbar(
-    request: InventoryRequest<typeof SelectHotbarItemRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<InventoryMutationResponse, SoulFireOperationError> {
-    return rpc("SoulFireInventory.selectHotbar", (signal) =>
-      this.client.selectHotbarItem(
-        { ...request, scope: this.scope() },
-        withSignal(this.actionOptions(options), signal),
-      ),
-    );
-  }
-
-  /**
-   * Puts an item matching `selector` in `equipmentSlot`: mainhand, offhand,
-   * head, chest, legs or feet. Closes an open container first, except for
-   * mainhand (which selects it as `selectHotbar` does).
-   */
-  public equip(
-    request: InventoryRequest<typeof EquipItemRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<InventoryMutationResponse, SoulFireOperationError> {
-    return rpc("SoulFireInventory.equip", (signal) =>
-      this.client.equipItem(
-        { ...request, scope: this.scope() },
-        withSignal(this.actionOptions(options), signal),
-      ),
-    );
-  }
-
-  /**
-   * Moves the item in `equipmentSlot` (mainhand, offhand, head, chest, legs or
-   * feet) to `destinationArea`: MAIN, HOTBAR or PLAYER. It defaults to PLAYER,
-   * the first free main or hotbar slot.
-   */
-  public unequip(
-    request: InventoryRequest<typeof UnequipItemRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<InventoryMutationResponse, SoulFireOperationError> {
-    return rpc("SoulFireInventory.unequip", (signal) =>
-      this.client.unequipItem(
-        { ...request, scope: this.scope() },
-        withSignal(this.actionOptions(options), signal),
-      ),
-    );
   }
 
   /**

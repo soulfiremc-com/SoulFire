@@ -1,72 +1,22 @@
-import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
-import type { CallOptions, Client } from "@connectrpc/connect";
-import type { Effect } from "effect";
-import type { SoulFireOperationError } from "./errors.js";
-import { rpc, withSignal } from "./transport.js";
+import type { Client } from "@connectrpc/connect";
+import { GeneratedSoulFireRegistry } from "./registry.generated.js";
 
-import type {
-  RegistryService,
-  GetRegistryEntryRequestSchema,
-  GetRegistryEntryResponse,
-  GetRegistryIdentityResponse,
-  ListRegistryEntriesRequestSchema,
-  ListRegistryEntriesResponse,
-  ListRegistryTagsRequestSchema,
-  ListRegistryTagsResponse,
-} from "./generated/soulfire/registry_pb.js";
+import type { RegistryService } from "./generated/soulfire/registry_pb.js";
 
-type RegistryRequest<T extends DescMessage> = Omit<
-  MessageInitShape<T>,
-  "$typeName" | "botId" | "instanceId"
->;
-
-export class SoulFireRegistry {
+export class SoulFireRegistry extends GeneratedSoulFireRegistry {
   public constructor(
     private readonly instanceId: string,
     private readonly botId: string,
     private readonly client: Client<typeof RegistryService>,
-  ) {}
-
-  public identity(
-    options?: CallOptions,
-  ): Effect.Effect<GetRegistryIdentityResponse, SoulFireOperationError> {
-    return rpc("SoulFireRegistry.identity", (signal) =>
-      this.client.getRegistryIdentity(this.scope(), withSignal(options, signal)),
-    );
+  ) {
+    super();
   }
 
-  /**
-   * Entries of one registry, sorted by id, filtered by `idPrefix` and by `tags`
-   * (an entry must have all of them). `pageSize` defaults to 100, at most 1000.
-   */
-  public entries(
-    request: RegistryRequest<typeof ListRegistryEntriesRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<ListRegistryEntriesResponse, SoulFireOperationError> {
-    return rpc("SoulFireRegistry.entries", (signal) =>
-      this.client.listRegistryEntries({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
+  protected override registryServiceClient(): Client<typeof RegistryService> {
+    return this.client;
   }
 
-  public entry(
-    request: RegistryRequest<typeof GetRegistryEntryRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<GetRegistryEntryResponse, SoulFireOperationError> {
-    return rpc("SoulFireRegistry.entry", (signal) =>
-      this.client.getRegistryEntry({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
-  }
-
-  public tags(
-    request: RegistryRequest<typeof ListRegistryTagsRequestSchema>,
-    options?: CallOptions,
-  ): Effect.Effect<ListRegistryTagsResponse, SoulFireOperationError> {
-    return rpc("SoulFireRegistry.tags", (signal) =>
-      this.client.listRegistryTags({ ...request, ...this.scope() }, withSignal(options, signal)),
-    );
-  }
-
-  private scope(): { instanceId: string; botId: string } {
-    return { instanceId: this.instanceId, botId: this.botId };
+  protected override scopeValue(source: "bot_id" | "instance_id"): string {
+    return source === "bot_id" ? this.botId : this.instanceId;
   }
 }

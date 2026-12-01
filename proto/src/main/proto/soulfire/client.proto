@@ -9,6 +9,7 @@ import "soulfire/common.proto";
 import "soulfire/api_docs.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "soulfire/sdk_options.proto";
 
 // Request message for retrieving client data.
 // This is an empty message as the server identifies the client from the authentication context.
@@ -142,6 +143,12 @@ service ClientService {
   //   - PERMISSION_DENIED: User lacks READ_CLIENT_DATA permission
   //   - INTERNAL: Server error while fetching client data
   rpc GetClientData (ClientDataRequest) returns (ClientDataResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "The signed-in user and the server they are connected to."
+      ts_name: "clientData"
+      py_name: "client_data"
+    };
     option (google.api.http) = { get: "/v1/client" };
     option (soulfire.v1.api_method) = {
       display_name: "Get client data"
@@ -157,6 +164,13 @@ service ClientService {
   //   - PERMISSION_DENIED: User lacks GENERATE_SELF_WEBDAV_TOKEN permission
   //   - INTERNAL: Server error while generating token (e.g., user not found)
   rpc GenerateWebDAVToken (GenerateWebDAVTokenRequest) returns (GenerateWebDAVTokenResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Creates a token for the WebDAV file access of the signed-in user."
+      ts_name: "generateWebDavToken"
+      py_name: "generate_webdav_token"
+      returns_field: "token"
+    };
     option (google.api.http) = { post: "/v1/client/tokens/webdav:generate" };
     option (soulfire.v1.api_method) = {
       display_name: "Generate WebDAV token"
@@ -173,6 +187,11 @@ service ClientService {
   //   - PERMISSION_DENIED: User lacks GENERATE_SELF_API_TOKEN permission
   //   - INTERNAL: Server error while generating token (e.g., user not found)
   rpc GenerateAPIToken (GenerateAPITokenRequest) returns (GenerateAPITokenResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Creates an API token for the signed-in user."
+      returns_field: "token"
+    };
     option (google.api.http) = { post: "/v1/client/tokens/api:generate" };
     option (soulfire.v1.api_method) = {
       display_name: "Generate API token"
@@ -189,6 +208,14 @@ service ClientService {
   //   - PERMISSION_DENIED: User lacks UPDATE_SELF_USERNAME permission
   //   - INTERNAL: Server error while updating (e.g., user not found in database)
   rpc UpdateSelfUsername (UpdateSelfUsernameRequest) returns (UpdateSelfUsernameResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Changes the username of the signed-in user."
+      ts_name: "updateUsername"
+      py_name: "update_username"
+      params: {name: "username" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       patch: "/v1/client/username"
       body: "*"
@@ -208,6 +235,14 @@ service ClientService {
   //   - PERMISSION_DENIED: User lacks UPDATE_SELF_EMAIL permission
   //   - INTERNAL: Server error while updating (e.g., user not found in database)
   rpc UpdateSelfEmail (UpdateSelfEmailRequest) returns (UpdateSelfEmailResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Changes the email address of the signed-in user."
+      ts_name: "updateEmail"
+      py_name: "update_email"
+      params: {name: "email" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       patch: "/v1/client/email"
       body: "*"
@@ -229,6 +264,13 @@ service ClientService {
   //   - PERMISSION_DENIED: User lacks INVALIDATE_SELF_SESSIONS permission
   //   - INTERNAL: Server error while invalidating sessions (e.g., user not found)
   rpc InvalidateSelfSessions (InvalidateSelfSessionsRequest) returns (InvalidateSelfSessionsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Signs the signed-in user out everywhere."
+      ts_name: "invalidateOwnSessions"
+      py_name: "invalidate_own_sessions"
+      returns_void: true
+    };
     option (google.api.http) = { post: "/v1/client/sessions:invalidate" };
     option (soulfire.v1.api_method) = {
       display_name: "Invalidate self sessions"

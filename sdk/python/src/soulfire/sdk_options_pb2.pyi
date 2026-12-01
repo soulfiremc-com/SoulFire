@@ -6,6 +6,8 @@ from collections.abc import Iterable as _Iterable, Mapping as _Mapping
 from typing import ClassVar as _ClassVar, Optional as _Optional, Union as _Union
 
 DESCRIPTOR: _descriptor.FileDescriptor
+SDK_METHOD_FIELD_NUMBER: _ClassVar[int]
+sdk_method: _descriptor.FieldDescriptor
 SDK_TASK_FIELD_NUMBER: _ClassVar[int]
 sdk_task: _descriptor.FieldDescriptor
 SDK_PARAM_FIELD_NUMBER: _ClassVar[int]
@@ -52,7 +54,7 @@ class SdkValue(_message.Message):
     def __init__(self, bool_value: bool = ..., int_value: _Optional[int] = ..., double_value: _Optional[float] = ..., string_value: _Optional[str] = ...) -> None: ...
 
 class SdkParamOptions(_message.Message):
-    __slots__ = ("name", "ts_name", "py_name", "ts_positional", "py_positional", "default_value", "run_default_value", "min", "min_exclusive", "max", "doc", "adapter", "adapter_args", "ts_type", "py_type", "max_exclusive", "min_param", "max_param", "min_length", "max_length", "optional", "required")
+    __slots__ = ("name", "ts_name", "py_name", "ts_positional", "py_positional", "default_value", "run_default_value", "min", "min_exclusive", "max", "doc", "adapter", "adapter_args", "ts_type", "py_type", "max_exclusive", "min_param", "max_param", "min_length", "max_length", "optional", "required", "ts_skip", "py_skip")
     NAME_FIELD_NUMBER: _ClassVar[int]
     TS_NAME_FIELD_NUMBER: _ClassVar[int]
     PY_NAME_FIELD_NUMBER: _ClassVar[int]
@@ -75,6 +77,8 @@ class SdkParamOptions(_message.Message):
     MAX_LENGTH_FIELD_NUMBER: _ClassVar[int]
     OPTIONAL_FIELD_NUMBER: _ClassVar[int]
     REQUIRED_FIELD_NUMBER: _ClassVar[int]
+    TS_SKIP_FIELD_NUMBER: _ClassVar[int]
+    PY_SKIP_FIELD_NUMBER: _ClassVar[int]
     name: str
     ts_name: str
     py_name: str
@@ -97,4 +101,56 @@ class SdkParamOptions(_message.Message):
     max_length: int
     optional: bool
     required: bool
-    def __init__(self, name: _Optional[str] = ..., ts_name: _Optional[str] = ..., py_name: _Optional[str] = ..., ts_positional: bool = ..., py_positional: bool = ..., default_value: _Optional[_Union[SdkValue, _Mapping]] = ..., run_default_value: _Optional[_Union[SdkValue, _Mapping]] = ..., min: _Optional[float] = ..., min_exclusive: bool = ..., max: _Optional[float] = ..., doc: _Optional[str] = ..., adapter: _Optional[str] = ..., adapter_args: _Optional[_Iterable[str]] = ..., ts_type: _Optional[str] = ..., py_type: _Optional[str] = ..., max_exclusive: bool = ..., min_param: _Optional[str] = ..., max_param: _Optional[str] = ..., min_length: _Optional[int] = ..., max_length: _Optional[int] = ..., optional: bool = ..., required: bool = ...) -> None: ...
+    ts_skip: bool
+    py_skip: bool
+    def __init__(self, name: _Optional[str] = ..., ts_name: _Optional[str] = ..., py_name: _Optional[str] = ..., ts_positional: bool = ..., py_positional: bool = ..., default_value: _Optional[_Union[SdkValue, _Mapping]] = ..., run_default_value: _Optional[_Union[SdkValue, _Mapping]] = ..., min: _Optional[float] = ..., min_exclusive: bool = ..., max: _Optional[float] = ..., doc: _Optional[str] = ..., adapter: _Optional[str] = ..., adapter_args: _Optional[_Iterable[str]] = ..., ts_type: _Optional[str] = ..., py_type: _Optional[str] = ..., max_exclusive: bool = ..., min_param: _Optional[str] = ..., max_param: _Optional[str] = ..., min_length: _Optional[int] = ..., max_length: _Optional[int] = ..., optional: bool = ..., required: bool = ..., ts_skip: bool = ..., py_skip: bool = ...) -> None: ...
+
+class SdkMethodOptions(_message.Message):
+    __slots__ = ("target", "ts_name", "py_name", "doc", "scope", "fixed", "params", "ts_request_object", "py_request_object", "request_optional", "returns_field", "returns_void", "check", "check_field", "returns_check", "control", "check_message", "ts_skip", "py_skip")
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    TS_NAME_FIELD_NUMBER: _ClassVar[int]
+    PY_NAME_FIELD_NUMBER: _ClassVar[int]
+    DOC_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    FIXED_FIELD_NUMBER: _ClassVar[int]
+    PARAMS_FIELD_NUMBER: _ClassVar[int]
+    TS_REQUEST_OBJECT_FIELD_NUMBER: _ClassVar[int]
+    PY_REQUEST_OBJECT_FIELD_NUMBER: _ClassVar[int]
+    REQUEST_OPTIONAL_FIELD_NUMBER: _ClassVar[int]
+    RETURNS_FIELD_FIELD_NUMBER: _ClassVar[int]
+    RETURNS_VOID_FIELD_NUMBER: _ClassVar[int]
+    CHECK_FIELD_NUMBER: _ClassVar[int]
+    CHECK_FIELD_FIELD_NUMBER: _ClassVar[int]
+    RETURNS_CHECK_FIELD_NUMBER: _ClassVar[int]
+    CONTROL_FIELD_NUMBER: _ClassVar[int]
+    CHECK_MESSAGE_FIELD_NUMBER: _ClassVar[int]
+    TS_SKIP_FIELD_NUMBER: _ClassVar[int]
+    PY_SKIP_FIELD_NUMBER: _ClassVar[int]
+    target: str
+    ts_name: str
+    py_name: str
+    doc: str
+    scope: _containers.RepeatedCompositeFieldContainer[SdkScopeField]
+    fixed: _containers.RepeatedCompositeFieldContainer[SdkFixedValue]
+    params: _containers.RepeatedCompositeFieldContainer[SdkParamOptions]
+    ts_request_object: bool
+    py_request_object: bool
+    request_optional: bool
+    returns_field: str
+    returns_void: bool
+    check: str
+    check_field: str
+    returns_check: bool
+    control: bool
+    check_message: str
+    ts_skip: bool
+    py_skip: bool
+    def __init__(self, target: _Optional[str] = ..., ts_name: _Optional[str] = ..., py_name: _Optional[str] = ..., doc: _Optional[str] = ..., scope: _Optional[_Iterable[_Union[SdkScopeField, _Mapping]]] = ..., fixed: _Optional[_Iterable[_Union[SdkFixedValue, _Mapping]]] = ..., params: _Optional[_Iterable[_Union[SdkParamOptions, _Mapping]]] = ..., ts_request_object: bool = ..., py_request_object: bool = ..., request_optional: bool = ..., returns_field: _Optional[str] = ..., returns_void: bool = ..., check: _Optional[str] = ..., check_field: _Optional[str] = ..., returns_check: bool = ..., control: bool = ..., check_message: _Optional[str] = ..., ts_skip: bool = ..., py_skip: bool = ...) -> None: ...
+
+class SdkScopeField(_message.Message):
+    __slots__ = ("field", "source")
+    FIELD_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_FIELD_NUMBER: _ClassVar[int]
+    field: str
+    source: str
+    def __init__(self, field: _Optional[str] = ..., source: _Optional[str] = ...) -> None: ...

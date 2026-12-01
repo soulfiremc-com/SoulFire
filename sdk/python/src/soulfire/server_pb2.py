@@ -27,9 +27,10 @@ from soulfire import api_docs_pb2 as soulfire_dot_api__docs__pb2
 from google.api import annotations_pb2 as google_dot_api_dot_annotations__pb2
 from google.api import field_behavior_pb2 as google_dot_api_dot_field__behavior__pb2
 from google.protobuf import struct_pb2 as google_dot_protobuf_dot_struct__pb2
+from soulfire import sdk_options_pb2 as soulfire_dot_sdk__options__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15soulfire/server.proto\x12\x0bsoulfire.v1\x1a\x15soulfire/common.proto\x1a\x17soulfire/api_docs.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1cgoogle/protobuf/struct.proto\"O\n\x0cServerConfig\x12?\n\x08settings\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.SettingsNamespaceB\x03\xe0\x41\x06R\x08settings\"\x13\n\x11ServerInfoRequest\"\xa8\x02\n\x12ServerInfoResponse\x12\x36\n\x06\x63onfig\x18\x01 \x01(\x0b\x32\x19.soulfire.v1.ServerConfigB\x03\xe0\x41\x02R\x06\x63onfig\x12W\n\x14settings_definitions\x18\x04 \x03(\x0b\x32\x1f.soulfire.v1.SettingsDefinitionB\x03\xe0\x41\x02R\x13settingsDefinitions\x12G\n\x0fserver_settings\x18\x02 \x03(\x0b\x32\x19.soulfire.v1.SettingsPageB\x03\xe0\x41\x02R\x0eserverSettings\x12\x38\n\x07plugins\x18\x03 \x03(\x0b\x32\x19.soulfire.v1.ServerPluginB\x03\xe0\x41\x02R\x07plugins\"S\n\x19ServerUpdateConfigRequest\x12\x36\n\x06\x63onfig\x18\x01 \x01(\x0b\x32\x19.soulfire.v1.ServerConfigB\x03\xe0\x41\x02R\x06\x63onfig\"\x1c\n\x1aServerUpdateConfigResponse\"\x8d\x01\n\x1eServerUpdateConfigEntryRequest\x12!\n\tnamespace\x18\x01 \x01(\tB\x03\xe0\x41\x02R\tnamespace\x12\x15\n\x03key\x18\x02 \x01(\tB\x03\xe0\x41\x02R\x03key\x12\x31\n\x05value\x18\x03 \x01(\x0b\x32\x16.google.protobuf.ValueB\x03\xe0\x41\x02R\x05value\"!\n\x1fServerUpdateConfigEntryResponse2\xb6\x05\n\rServerService\x12\x95\x01\n\rGetServerInfo\x12\x1e.soulfire.v1.ServerInfoRequest\x1a\x1f.soulfire.v1.ServerInfoResponse\"C\xca\xf3\x18-\n\x0fGet server info\x1a\x12READ_SERVER_CONFIG\"\x06server\x82\xd3\xe4\x93\x02\x0c\x12\n/v1/server\x12\xea\x01\n\x12UpdateServerConfig\x12&.soulfire.v1.ServerUpdateConfigRequest\x1a\'.soulfire.v1.ServerUpdateConfigResponse\"\x82\x01\xca\xf3\x18\x62\n\x14Update server config\x1a\x14UPDATE_SERVER_CONFIG\"\x06server:,Replaces the persisted server configuration.\x82\xd3\xe4\x93\x02\x16\x32\x11/v1/server/config:\x01*\x12\x9f\x02\n\x17UpdateServerConfigEntry\x12+.soulfire.v1.ServerUpdateConfigEntryRequest\x1a,.soulfire.v1.ServerUpdateConfigEntryResponse\"\xa8\x01\xca\xf3\x18\x63\n\x1aUpdate server config entry\x1a\x14UPDATE_SERVER_CONFIG\"\x06server:\'Persists a single server setting entry.\x82\xd3\xe4\x93\x02;\x1a\x36/v1/server/config/namespaces/{namespace}/entries/{key}:\x01*B!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15soulfire/server.proto\x12\x0bsoulfire.v1\x1a\x15soulfire/common.proto\x1a\x17soulfire/api_docs.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1asoulfire/sdk_options.proto\"O\n\x0cServerConfig\x12?\n\x08settings\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.SettingsNamespaceB\x03\xe0\x41\x06R\x08settings\"\x13\n\x11ServerInfoRequest\"\xa8\x02\n\x12ServerInfoResponse\x12\x36\n\x06\x63onfig\x18\x01 \x01(\x0b\x32\x19.soulfire.v1.ServerConfigB\x03\xe0\x41\x02R\x06\x63onfig\x12W\n\x14settings_definitions\x18\x04 \x03(\x0b\x32\x1f.soulfire.v1.SettingsDefinitionB\x03\xe0\x41\x02R\x13settingsDefinitions\x12G\n\x0fserver_settings\x18\x02 \x03(\x0b\x32\x19.soulfire.v1.SettingsPageB\x03\xe0\x41\x02R\x0eserverSettings\x12\x38\n\x07plugins\x18\x03 \x03(\x0b\x32\x19.soulfire.v1.ServerPluginB\x03\xe0\x41\x02R\x07plugins\"S\n\x19ServerUpdateConfigRequest\x12\x36\n\x06\x63onfig\x18\x01 \x01(\x0b\x32\x19.soulfire.v1.ServerConfigB\x03\xe0\x41\x02R\x06\x63onfig\"\x1c\n\x1aServerUpdateConfigResponse\"\x8d\x01\n\x1eServerUpdateConfigEntryRequest\x12!\n\tnamespace\x18\x01 \x01(\tB\x03\xe0\x41\x02R\tnamespace\x12\x15\n\x03key\x18\x02 \x01(\tB\x03\xe0\x41\x02R\x03key\x12\x31\n\x05value\x18\x03 \x01(\x0b\x32\x16.google.protobuf.ValueB\x03\xe0\x41\x02R\x05value\"!\n\x1fServerUpdateConfigEntryResponse2\xb2\x07\n\rServerService\x12\xf7\x01\n\rGetServerInfo\x12\x1e.soulfire.v1.ServerInfoRequest\x1a\x1f.soulfire.v1.ServerInfoResponse\"\xa4\x01\xca\xf3\x18-\n\x0fGet server info\x1a\x12READ_SERVER_CONFIG\"\x06server\xea\xf3\x18]\n\x05\x61\x64min\x12\nserverInfo\x1a\x0bserver_info\";Server settings, their definitions, and the loaded plugins.\x82\xd3\xe4\x93\x02\x0c\x12\n/v1/server\x12\xa7\x02\n\x12UpdateServerConfig\x12&.soulfire.v1.ServerUpdateConfigRequest\x1a\'.soulfire.v1.ServerUpdateConfigResponse\"\xbf\x01\xca\xf3\x18\x62\n\x14Update server config\x1a\x14UPDATE_SERVER_CONFIG\"\x06server:,Replaces the persisted server configuration.\xea\xf3\x18\x39\n\x05\x61\x64min\"\x1dReplaces the server settings.:\x0f\n\x06\x63onfig \x01(\x01\xb0\x01\x01`\x01\x82\xd3\xe4\x93\x02\x16\x32\x11/v1/server/config:\x01*\x12\xfc\x02\n\x17UpdateServerConfigEntry\x12+.soulfire.v1.ServerUpdateConfigEntryRequest\x1a,.soulfire.v1.ServerUpdateConfigEntryResponse\"\x85\x02\xca\xf3\x18\x63\n\x1aUpdate server config entry\x1a\x14UPDATE_SERVER_CONFIG\"\x06server:\'Persists a single server setting entry.\xea\xf3\x18Y\n\x05\x61\x64min\x12\x14setServerConfigEntry\x1a\x17set_server_config_entry\"\x1b\x43hanges one server setting.@\x01H\x01`\x01\x82\xd3\xe4\x93\x02;\x1a\x36/v1/server/config/namespaces/{namespace}/entries/{key}:\x01*B!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -56,25 +57,25 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_SERVERUPDATECONFIGENTRYREQUEST'].fields_by_name['value']._loaded_options = None
   _globals['_SERVERUPDATECONFIGENTRYREQUEST'].fields_by_name['value']._serialized_options = b'\340A\002'
   _globals['_SERVERSERVICE'].methods_by_name['GetServerInfo']._loaded_options = None
-  _globals['_SERVERSERVICE'].methods_by_name['GetServerInfo']._serialized_options = b'\312\363\030-\n\017Get server info\032\022READ_SERVER_CONFIG\"\006server\202\323\344\223\002\014\022\n/v1/server'
+  _globals['_SERVERSERVICE'].methods_by_name['GetServerInfo']._serialized_options = b'\312\363\030-\n\017Get server info\032\022READ_SERVER_CONFIG\"\006server\352\363\030]\n\005admin\022\nserverInfo\032\013server_info\";Server settings, their definitions, and the loaded plugins.\202\323\344\223\002\014\022\n/v1/server'
   _globals['_SERVERSERVICE'].methods_by_name['UpdateServerConfig']._loaded_options = None
-  _globals['_SERVERSERVICE'].methods_by_name['UpdateServerConfig']._serialized_options = b'\312\363\030b\n\024Update server config\032\024UPDATE_SERVER_CONFIG\"\006server:,Replaces the persisted server configuration.\202\323\344\223\002\0262\021/v1/server/config:\001*'
+  _globals['_SERVERSERVICE'].methods_by_name['UpdateServerConfig']._serialized_options = b'\312\363\030b\n\024Update server config\032\024UPDATE_SERVER_CONFIG\"\006server:,Replaces the persisted server configuration.\352\363\0309\n\005admin\"\035Replaces the server settings.:\017\n\006config \001(\001\260\001\001`\001\202\323\344\223\002\0262\021/v1/server/config:\001*'
   _globals['_SERVERSERVICE'].methods_by_name['UpdateServerConfigEntry']._loaded_options = None
-  _globals['_SERVERSERVICE'].methods_by_name['UpdateServerConfigEntry']._serialized_options = b'\312\363\030c\n\032Update server config entry\032\024UPDATE_SERVER_CONFIG\"\006server:\'Persists a single server setting entry.\202\323\344\223\002;\0326/v1/server/config/namespaces/{namespace}/entries/{key}:\001*'
-  _globals['_SERVERCONFIG']._serialized_start=179
-  _globals['_SERVERCONFIG']._serialized_end=258
-  _globals['_SERVERINFOREQUEST']._serialized_start=260
-  _globals['_SERVERINFOREQUEST']._serialized_end=279
-  _globals['_SERVERINFORESPONSE']._serialized_start=282
-  _globals['_SERVERINFORESPONSE']._serialized_end=578
-  _globals['_SERVERUPDATECONFIGREQUEST']._serialized_start=580
-  _globals['_SERVERUPDATECONFIGREQUEST']._serialized_end=663
-  _globals['_SERVERUPDATECONFIGRESPONSE']._serialized_start=665
-  _globals['_SERVERUPDATECONFIGRESPONSE']._serialized_end=693
-  _globals['_SERVERUPDATECONFIGENTRYREQUEST']._serialized_start=696
-  _globals['_SERVERUPDATECONFIGENTRYREQUEST']._serialized_end=837
-  _globals['_SERVERUPDATECONFIGENTRYRESPONSE']._serialized_start=839
-  _globals['_SERVERUPDATECONFIGENTRYRESPONSE']._serialized_end=872
-  _globals['_SERVERSERVICE']._serialized_start=875
-  _globals['_SERVERSERVICE']._serialized_end=1569
+  _globals['_SERVERSERVICE'].methods_by_name['UpdateServerConfigEntry']._serialized_options = b'\312\363\030c\n\032Update server config entry\032\024UPDATE_SERVER_CONFIG\"\006server:\'Persists a single server setting entry.\352\363\030Y\n\005admin\022\024setServerConfigEntry\032\027set_server_config_entry\"\033Changes one server setting.@\001H\001`\001\202\323\344\223\002;\0326/v1/server/config/namespaces/{namespace}/entries/{key}:\001*'
+  _globals['_SERVERCONFIG']._serialized_start=207
+  _globals['_SERVERCONFIG']._serialized_end=286
+  _globals['_SERVERINFOREQUEST']._serialized_start=288
+  _globals['_SERVERINFOREQUEST']._serialized_end=307
+  _globals['_SERVERINFORESPONSE']._serialized_start=310
+  _globals['_SERVERINFORESPONSE']._serialized_end=606
+  _globals['_SERVERUPDATECONFIGREQUEST']._serialized_start=608
+  _globals['_SERVERUPDATECONFIGREQUEST']._serialized_end=691
+  _globals['_SERVERUPDATECONFIGRESPONSE']._serialized_start=693
+  _globals['_SERVERUPDATECONFIGRESPONSE']._serialized_end=721
+  _globals['_SERVERUPDATECONFIGENTRYREQUEST']._serialized_start=724
+  _globals['_SERVERUPDATECONFIGENTRYREQUEST']._serialized_end=865
+  _globals['_SERVERUPDATECONFIGENTRYRESPONSE']._serialized_start=867
+  _globals['_SERVERUPDATECONFIGENTRYRESPONSE']._serialized_end=900
+  _globals['_SERVERSERVICE']._serialized_start=903
+  _globals['_SERVERSERVICE']._serialized_end=1849
 # @@protoc_insertion_point(module_scope)

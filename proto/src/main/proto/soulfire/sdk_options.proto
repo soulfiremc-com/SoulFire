@@ -100,6 +100,67 @@ message SdkParamOptions {
   // Makes callers pass the parameter when the field lacks REQUIRED behavior,
   // such as a member of a oneof.
   bool required = 22;
+  // Leaves the parameter out of the TypeScript or the Python method. The
+  // field then keeps its default.
+  bool ts_skip = 23;
+  bool py_skip = 24;
+}
+
+// Describes one SDK method generated for an RPC.
+//
+// The method belongs to a generated base class that a hand-written class
+// extends, such as SoulFireAdmin. The hand-written class supplies the service
+// clients and the values of scope fields.
+message SdkMethodOptions {
+  // Generated class that gets the method, such as "admin" or "bot".
+  string target = 1;
+  // TypeScript method name. Defaults to the camelCase RPC name.
+  string ts_name = 2;
+  // Python method name. Defaults to the snake_case RPC name.
+  string py_name = 3;
+  // Summary for the generated method.
+  string doc = 4;
+  // Request fields that the class fills in, such as the bot ID.
+  repeated SdkScopeField scope = 5;
+  // Request fields set to a fixed value.
+  repeated SdkFixedValue fixed = 6;
+  // Parameter options for request fields, by field name.
+  repeated SdkParamOptions params = 7;
+  // TypeScript takes the fields that are not positional as one request object.
+  bool ts_request_object = 8;
+  // Python takes the fields that are not positional as one request message.
+  bool py_request_object = 9;
+  // Lets callers leave out the request object.
+  bool request_optional = 10;
+  // Response field to return instead of the whole response.
+  string returns_field = 11;
+  // Returns nothing.
+  bool returns_void = 12;
+  // Hand-written function that checks the response, or check_field of it.
+  // It fails the method when the response reports an error.
+  string check = 13;
+  string check_field = 14;
+  // Returns the value of the check function.
+  bool returns_check = 15;
+  // Sends the bot control lease with the request.
+  bool control = 16;
+  // Message that the check function uses when the response has no error text.
+  string check_message = 17;
+  // Leaves the method out of the TypeScript or the Python SDK, where a
+  // hand-written method takes its place.
+  bool ts_skip = 18;
+  bool py_skip = 19;
+}
+
+message SdkScopeField {
+  // Request field, such as "bot_id".
+  string field = 1;
+  // Value that the class supplies, such as "bot_id".
+  string source = 2;
+}
+
+extend google.protobuf.MethodOptions {
+  repeated SdkMethodOptions sdk_method = 51005;
 }
 
 extend google.protobuf.MessageOptions {

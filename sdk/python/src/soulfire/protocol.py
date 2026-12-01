@@ -4,14 +4,11 @@ from collections.abc import Iterable
 
 from effect_py import EffectGen, fn
 
+from ._protocol_generated import GeneratedSoulFireProtocol
 from .errors import SoulFireOperationError
 from .protocol_connect import BotProtocolServiceClient
 from .protocol_pb2 import (
-    BotProtocolInfo,
-    BotProtocolRequest,
-    ListPacketSchemasRequest,
     PacketDirection,
-    PacketSchema,
     RawPacketEvent,
     SendRawPacketRequest,
     SendRawPacketResponse,
@@ -21,7 +18,7 @@ from .streams import Stream
 from .transport import rpc, rpc_stream
 
 
-class SoulFireProtocol:
+class SoulFireProtocol(GeneratedSoulFireProtocol):
     """Advanced access to SoulFire's native Minecraft packet codec."""
 
     def __init__(self, instance_id: str, bot_id: str, client: BotProtocolServiceClient) -> None:
@@ -29,34 +26,11 @@ class SoulFireProtocol:
         self._bot_id = bot_id
         self._client = client
 
-    @fn("SoulFireProtocol.info")
-    def info(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotProtocolInfo, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireProtocol.info",
-                lambda: self._client.get_protocol_info(
-                    BotProtocolRequest(instance_id=self._instance_id, bot_id=self._bot_id),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
+    def _bot_protocol_service_client(self) -> BotProtocolServiceClient:
+        return self._client
 
-    @fn("SoulFireProtocol.schemas")
-    def schemas(
-        self, direction: PacketDirection, *, timeout_ms: int | None = None
-    ) -> EffectGen[list[PacketSchema], SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireProtocol.schemas",
-            lambda: self._client.list_packet_schemas(
-                ListPacketSchemasRequest(
-                    instance_id=self._instance_id, bot_id=self._bot_id, direction=direction
-                ),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return list(response.packets)
+    def _scope_value(self, source: str) -> str:
+        return self._bot_id if source == "bot_id" else self._instance_id
 
     def packets(
         self,

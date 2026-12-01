@@ -9,6 +9,7 @@ import "soulfire/common.proto";
 import "soulfire/api_docs.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "soulfire/sdk_options.proto";
 
 // Request message for credentials-based Minecraft account authentication.
 // Supports bulk authentication of multiple accounts in a single request.
@@ -176,6 +177,14 @@ service MCAuthService {
   //
   // Timeout: 2 minutes per account
   rpc LoginCredentials (CredentialsAuthRequest) returns (stream CredentialsAuthResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Signs in Minecraft accounts with credentials and streams the results."
+      scope: {field: "instance_id" source: "instance_id"}
+      ts_request_object: true
+      params: {name: "service" py_positional: true required: true}
+      params: {name: "payload" py_positional: true required: true}
+    };
     option (soulfire.v1.api_method) = {
       display_name: "Authenticate Minecraft accounts"
       permissions: "AUTHENTICATE_MC_ACCOUNT"
@@ -200,6 +209,13 @@ service MCAuthService {
   //
   // Timeout: 15 minutes (Microsoft device codes typically expire after this)
   rpc LoginDeviceCode (DeviceCodeAuthRequest) returns (stream DeviceCodeAuthResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Signs in a Minecraft account with a device code and streams the steps."
+      scope: {field: "instance_id" source: "instance_id"}
+      ts_request_object: true
+      params: {name: "service" py_positional: true required: true}
+    };
     option (soulfire.v1.api_method) = {
       display_name: "Start device-code Minecraft auth"
       permissions: "AUTHENTICATE_MC_ACCOUNT"
@@ -223,6 +239,15 @@ service MCAuthService {
   //
   // Timeout: 2 minutes
   rpc Refresh (RefreshRequest) returns (RefreshResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "instance"
+      doc: "Refreshes the tokens of a Minecraft account."
+      scope: {field: "instance_id" source: "instance_id"}
+      ts_name: "refreshAccount"
+      py_name: "refresh_account"
+      ts_request_object: true
+      params: {name: "account" py_positional: true required: true}
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/mc-auth:refresh"
       body: "*"

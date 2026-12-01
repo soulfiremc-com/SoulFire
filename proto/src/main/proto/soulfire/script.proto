@@ -10,6 +10,7 @@ import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/struct.proto";
+import "soulfire/sdk_options.proto";
 
 // The type of connection between nodes in the visual script editor.
 // Determines how data and control flow between nodes.
@@ -845,6 +846,13 @@ service ScriptService {
   // Errors: PERMISSION_DENIED if user lacks script creation permission
   // Errors: INVALID_ARGUMENT if required fields are missing or invalid
   rpc CreateScript (CreateScriptRequest) returns (CreateScriptResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Creates a script."
+      ts_request_object: true
+      py_request_object: true
+      params: {name: "instance_id" ts_positional: true required: true}
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/scripts"
       body: "*"
@@ -862,6 +870,14 @@ service ScriptService {
   // Errors: NOT_FOUND if instance or script does not exist
   // Errors: PERMISSION_DENIED if user lacks script read permission
   rpc GetScript (GetScriptRequest) returns (GetScriptResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "One script."
+      ts_name: "script"
+      py_name: "script"
+      params: {name: "instance_id" ts_positional: true py_positional: true required: true}
+      params: {name: "script_id" ts_positional: true py_positional: true required: true}
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/scripts/{script_id}" };
     option (soulfire.v1.api_method) = {
       display_name: "Get script"
@@ -877,6 +893,13 @@ service ScriptService {
   // Errors: PERMISSION_DENIED if user lacks script update permission
   // Errors: INVALID_ARGUMENT if update data is invalid
   rpc UpdateScript (UpdateScriptRequest) returns (UpdateScriptResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Changes a script."
+      ts_request_object: true
+      py_request_object: true
+      params: {name: "instance_id" ts_positional: true required: true}
+    };
     option (google.api.http) = {
       patch: "/v1/instances/{instance_id}/scripts/{script_id}"
       body: "*"
@@ -895,6 +918,13 @@ service ScriptService {
   // Errors: NOT_FOUND if instance or script does not exist
   // Errors: PERMISSION_DENIED if user lacks script delete permission
   rpc DeleteScript (DeleteScriptRequest) returns (DeleteScriptResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Deletes a script."
+      params: {name: "instance_id" ts_positional: true py_positional: true required: true}
+      params: {name: "script_id" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = { delete: "/v1/instances/{instance_id}/scripts/{script_id}" };
     option (soulfire.v1.api_method) = {
       display_name: "Delete script"
@@ -910,6 +940,13 @@ service ScriptService {
   // Errors: NOT_FOUND if instance does not exist
   // Errors: PERMISSION_DENIED if user lacks script read permission
   rpc ListScripts (ListScriptsRequest) returns (ListScriptsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "The scripts of one project."
+      ts_name: "scripts"
+      params: {name: "instance_id" ts_positional: true py_positional: true required: true}
+      returns_field: "scripts"
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/scripts" };
     option (soulfire.v1.api_method) = {
       display_name: "List scripts"
@@ -927,6 +964,13 @@ service ScriptService {
   // Errors: FAILED_PRECONDITION if script is already active
   // Errors: INVALID_ARGUMENT if script graph is invalid (e.g., no trigger nodes)
   rpc ActivateScript (ActivateScriptRequest) returns (stream ScriptEvent) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Starts a script and streams its events."
+      ts_request_object: true
+      params: {name: "instance_id" ts_positional: true py_positional: true required: true}
+      params: {name: "script_id" py_positional: true required: true}
+    };
     option (soulfire.v1.api_method) = {
       display_name: "Activate script"
       permissions: "EXECUTE_SCRIPT"
@@ -942,6 +986,13 @@ service ScriptService {
   // Errors: PERMISSION_DENIED if user lacks script execution permission
   // Errors: FAILED_PRECONDITION if script is not active
   rpc DeactivateScript (DeactivateScriptRequest) returns (DeactivateScriptResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Stops a script."
+      params: {name: "instance_id" ts_positional: true py_positional: true required: true}
+      params: {name: "script_id" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = { post: "/v1/instances/{instance_id}/scripts/{script_id}:deactivate" };
     option (soulfire.v1.api_method) = {
       display_name: "Deactivate script"
@@ -956,6 +1007,14 @@ service ScriptService {
   // Errors: NOT_FOUND if instance or script does not exist
   // Errors: PERMISSION_DENIED if user lacks script read permission
   rpc GetScriptStatus (GetScriptStatusRequest) returns (GetScriptStatusResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Whether a script runs, and its state."
+      ts_name: "scriptStatus"
+      py_name: "script_status"
+      params: {name: "instance_id" ts_positional: true py_positional: true required: true}
+      params: {name: "script_id" ts_positional: true py_positional: true required: true}
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/scripts/{script_id}/status" };
     option (soulfire.v1.api_method) = {
       display_name: "Get script status"
@@ -970,6 +1029,15 @@ service ScriptService {
   // Errors: NOT_FOUND if instance or script does not exist
   // Errors: PERMISSION_DENIED if user lacks script log subscription permission
   rpc SubscribeScriptLogs (SubscribeScriptLogsRequest) returns (stream ScriptLogEntry) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Log lines of a script as they are written."
+      ts_name: "scriptLogs"
+      py_name: "script_logs"
+      ts_request_object: true
+      py_request_object: true
+      params: {name: "instance_id" ts_positional: true required: true}
+    };
     option (soulfire.v1.api_method) = {
       display_name: "Subscribe to script logs"
       permissions: "READ_SCRIPT"
@@ -985,6 +1053,15 @@ service ScriptService {
   // display names, and all other information needed to render and validate nodes.
   // This endpoint is cacheable - node types only change between server versions.
   rpc GetNodeTypes (GetNodeTypesRequest) returns (GetNodeTypesResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "The node types that scripts can use."
+      ts_name: "nodeTypes"
+      py_name: "node_types"
+      request_optional: true
+      ts_request_object: true
+      py_request_object: true
+    };
     option (google.api.http) = { get: "/v1/scripts/node-types" };
     option (soulfire.v1.api_method) = {
       display_name: "Get node types"
@@ -997,6 +1074,15 @@ service ScriptService {
   // Returns blocks, entities, items, and biomes that can be used in scripts.
   // This endpoint is cacheable - registry data only changes between server versions.
   rpc GetRegistryData (GetRegistryDataRequest) returns (GetRegistryDataResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Blocks, entities, items, and biomes that scripts can refer to."
+      ts_name: "scriptRegistryData"
+      py_name: "script_registry_data"
+      request_optional: true
+      ts_request_object: true
+      py_request_object: true
+    };
     option (google.api.http) = { get: "/v1/scripts/registry" };
     option (soulfire.v1.api_method) = {
       display_name: "Get script registry data"
@@ -1009,6 +1095,13 @@ service ScriptService {
   // Returns all diagnostics (errors and warnings) for the given nodes and edges.
   // Useful for live validation in the editor without requiring a save.
   rpc ValidateScript (ValidateScriptRequest) returns (ValidateScriptResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Checks a script graph without saving it."
+      ts_request_object: true
+      py_request_object: true
+      params: {name: "instance_id" ts_positional: true required: true}
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/scripts:validate"
       body: "*"
@@ -1024,6 +1117,13 @@ service ScriptService {
   // Executes the graph without requiring an active instance.
   // Returns execution events as a stream for the editor to display.
   rpc DryRunScript (DryRunScriptRequest) returns (stream ScriptEvent) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Runs a script with mock inputs and streams its events."
+      ts_request_object: true
+      py_request_object: true
+      params: {name: "instance_id" ts_positional: true required: true}
+    };
     option (soulfire.v1.api_method) = {
       display_name: "Dry-run script"
       permissions: "EXECUTE_SCRIPT"

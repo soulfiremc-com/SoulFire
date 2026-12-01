@@ -20,86 +20,35 @@ from effect_py import (
 )
 from effect_py.errors import catch_tag
 
+from ._bot_generated import GeneratedSoulFireBot
 from .actions import action_headers, require_action
 from .bot_connect import BotServiceClient
 from .bot_live_connect import BotLiveServiceClient
 from .bot_live_pb2 import (
-    HAND_MAIN,
     AcquireBotControlRequest,
-    AttackEntityRequest,
-    BlockFace,
     BotActionResult,
     BotControlLease,
     BotEvent,
     BotEventFilter,
     CreativeItemStack,
-    DigBlockRequest,
-    DismountRequest,
-    FindBlocksRequest,
-    FindBlocksResponse,
-    GetBlockRequest,
-    GetBlockResponse,
-    GoToRequest,
-    Hand,
-    InteractBlockRequest,
-    InteractEntityRequest,
-    ListNearbyEntitiesRequest,
-    ListNearbyEntitiesResponse,
-    MountEntityRequest,
-    MountEntityResponse,
-    PathfindGoal,
     PathfindOptions,
-    PathfindProgress,
-    PlaceBlockRequest,
     ReleaseBotControlRequest,
-    ReleaseItemRequest,
     RenewBotControlRequest,
-    ResourcePackResponse,
-    RespawnRequest,
-    RespondResourcePackRequest,
     SetCreativeSlotRequest,
-    SetFlyingRequest,
-    SetVehicleControlRequest,
-    SetVehicleControlResponse,
-    SleepRequest,
-    StartElytraFlightRequest,
-    StopPathfindingRequest,
-    SwingArmRequest,
-    UpdateSignRequest,
-    UseItemRequest,
-    WaitForChunksRequest,
-    WaitForChunksResponse,
-    WakeRequest,
     WatchBotEventsRequest,
-    WriteBookRequest,
 )
 from .bot_pb2 import (
     BOT_DESIRED_STATE_RUNNING,
     BOT_DESIRED_STATE_STOPPED,
     DROP_ALL,
     DROP_ONE,
-    LEFT_CLICK,
     SHIFT_LEFT_CLICK,
-    BotCloseContainerRequest,
-    BotContainerButtonClickRequest,
-    BotInfoRequest,
-    BotInfoResponse,
-    BotInventoryClickRequest,
-    BotInventoryStateRequest,
-    BotInventoryStateResponse,
-    BotOpenInventoryRequest,
-    BotResetMovementRequest,
-    BotSetHotbarSlotRequest,
-    BotSetMovementStateRequest,
-    BotSetRotationRequest,
     BotStatus,
-    ClickType,
     RestartBotsRequest,
     SetBotsDesiredStateRequest,
 )
 from .camera import SoulFireCamera
 from .chat_connect import ChatServiceClient
-from .common_pb2 import BlockPosition
 from .errors import (
     SoulFireOperationError,
     SoulFireRpcError,
@@ -143,11 +92,6 @@ def default_event_filter() -> BotEventFilter:
     )
 
 
-def _require_success(success: bool, error: str, fallback: str) -> None:
-    if not success:
-        raise RuntimeError(error or fallback)
-
-
 def _required_service[ServiceT](service: ServiceT | None, name: str) -> ServiceT:
     if service is None:
         raise RuntimeError(f"The {name} service is unavailable")
@@ -158,7 +102,7 @@ _require_action = require_action
 _action_headers = action_headers
 
 
-class SoulFireBot:
+class SoulFireBot(GeneratedSoulFireBot):
     """One bot's lifecycle, actions, live state, and server tasks.
 
     Obtain this handle from :meth:`soulfire.SoulFire.create_bot`,
@@ -204,6 +148,18 @@ class SoulFireBot:
         self._protocol_client = protocol_client
         self._control_token: str | None = None
         self._session: BotSession | None = None
+
+    def _bot_service_client(self) -> BotServiceClient:
+        return self._bot_client
+
+    def _bot_live_service_client(self) -> BotLiveServiceClient:
+        return self._live_client
+
+    def _scope_value(self, source: str) -> str:
+        return self.id if source == "bot_id" else self.instance_id
+
+    def _control_headers(self, headers: dict[str, str] | None) -> dict[str, str] | None:
+        return _action_headers(headers, self._control_token)
 
     @property
     def state(self) -> BotSessionState:
@@ -501,20 +457,6 @@ class SoulFireBot:
     ) -> EffectGen[BotStatus, SoulFireOperationError]:
         return (yield from self.info(timeout_ms=timeout_ms)).status
 
-    @fn("SoulFireBot.info")
-    def info(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotInfoResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireBot.info",
-                lambda: self._bot_client.get_bot_info(
-                    BotInfoRequest(instance_id=self.instance_id, bot_id=self.id),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
     @fn("SoulFireBot.wait_for_online")
     def wait_for_online(
         self, *, timeout_ms: int | None = None
@@ -623,446 +565,6 @@ class SoulFireBot:
 
         return (yield from BotSession.open(stream, options, ready_timeout=ready_timeout))
 
-    @fn("SoulFireBot.send_chat")
-    def send_chat(
-        self, message: str, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        from .bot_live_pb2 import SendChatRequest
-
-        response = yield from rpc(
-            "SoulFireBot.send_chat",
-            lambda: self._live_client.send_chat(
-                SendChatRequest(instance_id=self.instance_id, bot_id=self.id, message=message),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.get_block")
-    def get_block(
-        self, position: BlockPosition, *, timeout_ms: int | None = None
-    ) -> EffectGen[GetBlockResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireBot.get_block",
-                lambda: self._live_client.get_block(
-                    GetBlockRequest(
-                        instance_id=self.instance_id, bot_id=self.id, position=position
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireBot.find_blocks")
-    def find_blocks(
-        self,
-        block_ids: Iterable[str],
-        *,
-        max_distance: int,
-        max_count: int,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[FindBlocksResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireBot.find_blocks",
-                lambda: self._live_client.find_blocks(
-                    FindBlocksRequest(
-                        instance_id=self.instance_id,
-                        bot_id=self.id,
-                        block_ids=block_ids,
-                        max_distance=max_distance,
-                        max_count=max_count,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireBot.list_nearby_entities")
-    def list_nearby_entities(
-        self,
-        radius: float,
-        *,
-        entity_types: Iterable[str] = (),
-        include_players: bool = True,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[ListNearbyEntitiesResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireBot.list_nearby_entities",
-                lambda: self._live_client.list_nearby_entities(
-                    ListNearbyEntitiesRequest(
-                        instance_id=self.instance_id,
-                        bot_id=self.id,
-                        radius=radius,
-                        entity_types=entity_types,
-                        include_players=include_players,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireBot.dig_block")
-    def dig_block(
-        self, position: BlockPosition, *, cancel: bool = False, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.dig_block",
-            lambda: self._live_client.dig_block(
-                DigBlockRequest(
-                    instance_id=self.instance_id, bot_id=self.id, position=position, cancel=cancel
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.place_block")
-    def place_block(
-        self,
-        against: BlockPosition,
-        face: BlockFace,
-        hand: Hand = HAND_MAIN,
-        *,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.place_block",
-            lambda: self._live_client.place_block(
-                PlaceBlockRequest(
-                    instance_id=self.instance_id,
-                    bot_id=self.id,
-                    against=against,
-                    face=face,
-                    hand=hand,
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.interact_block")
-    def interact_block(
-        self,
-        position: BlockPosition,
-        face: BlockFace,
-        hand: Hand = HAND_MAIN,
-        *,
-        sneaking: bool = False,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.interact_block",
-            lambda: self._live_client.interact_block(
-                InteractBlockRequest(
-                    instance_id=self.instance_id,
-                    bot_id=self.id,
-                    position=position,
-                    face=face,
-                    hand=hand,
-                    sneaking=sneaking,
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.use_item")
-    def use_item(
-        self, hand: Hand = HAND_MAIN, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.use_item",
-            lambda: self._live_client.use_item(
-                UseItemRequest(instance_id=self.instance_id, bot_id=self.id, hand=hand),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.release_item")
-    def release_item(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.release_item",
-            lambda: self._live_client.release_item(
-                ReleaseItemRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.attack_entity")
-    def attack_entity(
-        self, entity_id: int, *, sprinting: bool = False, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.attack_entity",
-            lambda: self._live_client.attack_entity(
-                AttackEntityRequest(
-                    instance_id=self.instance_id,
-                    bot_id=self.id,
-                    entity_id=entity_id,
-                    sprinting=sprinting,
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.interact_entity")
-    def interact_entity(
-        self,
-        entity_id: int,
-        *,
-        hand: Hand = HAND_MAIN,
-        sneaking: bool = False,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.interact_entity",
-            lambda: self._live_client.interact_entity(
-                InteractEntityRequest(
-                    instance_id=self.instance_id,
-                    bot_id=self.id,
-                    entity_id=entity_id,
-                    hand=hand,
-                    sneaking=sneaking,
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.swing_arm")
-    def swing_arm(
-        self, hand: Hand = HAND_MAIN, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.swing_arm",
-            lambda: self._live_client.swing_arm(
-                SwingArmRequest(instance_id=self.instance_id, bot_id=self.id, hand=hand),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.respawn")
-    def respawn(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.respawn",
-            lambda: self._live_client.respawn(
-                RespawnRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.sleep")
-    def sleep(
-        self, bed: BlockPosition, hand: Hand = HAND_MAIN, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.sleep",
-            lambda: self._live_client.sleep(
-                SleepRequest(instance_id=self.instance_id, bot_id=self.id, bed=bed, hand=hand),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.wake")
-    def wake(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.wake",
-            lambda: self._live_client.wake(
-                WakeRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.mount")
-    def mount(
-        self, entity_id: int, hand: Hand = HAND_MAIN, *, timeout_ms: int | None = None
-    ) -> EffectGen[MountEntityResponse, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.mount",
-            lambda: self._live_client.mount_entity(
-                MountEntityRequest(
-                    instance_id=self.instance_id, bot_id=self.id, entity_id=entity_id, hand=hand
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        _require_action(response.result)
-        return response
-
-    @fn("SoulFireBot.dismount")
-    def dismount(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.dismount",
-            lambda: self._live_client.dismount(
-                DismountRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.set_vehicle_control")
-    def set_vehicle_control(
-        self,
-        *,
-        forward: bool | None = None,
-        backward: bool | None = None,
-        left: bool | None = None,
-        right: bool | None = None,
-        jump: bool | None = None,
-        sneak: bool | None = None,
-        sprint: bool | None = None,
-        yaw: float | None = None,
-        pitch: float | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[SetVehicleControlResponse, SoulFireOperationError]:
-        request = SetVehicleControlRequest(instance_id=self.instance_id, bot_id=self.id)
-        _apply_vehicle_control(
-            request,
-            forward=forward,
-            backward=backward,
-            left=left,
-            right=right,
-            jump=jump,
-            sneak=sneak,
-            sprint=sprint,
-            yaw=yaw,
-            pitch=pitch,
-        )
-        response = yield from rpc(
-            "SoulFireBot.set_vehicle_control",
-            lambda: self._live_client.set_vehicle_control(
-                request, headers=_action_headers(None, self._control_token), timeout_ms=timeout_ms
-            ),
-        )
-        _require_action(response.result)
-        return response
-
-    @fn("SoulFireBot.update_sign")
-    def update_sign(
-        self,
-        position: BlockPosition,
-        lines: Iterable[str],
-        *,
-        front_text: bool = True,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.update_sign",
-            lambda: self._live_client.update_sign(
-                UpdateSignRequest(
-                    instance_id=self.instance_id,
-                    bot_id=self.id,
-                    position=position,
-                    front_text=front_text,
-                    lines=list(lines),
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.write_book")
-    def write_book(
-        self,
-        inventory_slot: int,
-        pages: Iterable[str],
-        *,
-        title: str | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.write_book",
-            lambda: self._live_client.write_book(
-                WriteBookRequest(
-                    instance_id=self.instance_id,
-                    bot_id=self.id,
-                    inventory_slot=inventory_slot,
-                    pages=list(pages),
-                    **{} if title is None else {"title": title},
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.respond_resource_pack")
-    def respond_resource_pack(
-        self, pack_id: str, response: ResourcePackResponse, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        result = yield from rpc(
-            "SoulFireBot.respond_resource_pack",
-            lambda: self._live_client.respond_resource_pack(
-                RespondResourcePackRequest(
-                    instance_id=self.instance_id, bot_id=self.id, pack_id=pack_id, response=response
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return _require_action(result.result)
-
-    @fn("SoulFireBot.set_flying")
-    def set_flying(
-        self, flying: bool, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.set_flying",
-            lambda: self._live_client.set_flying(
-                SetFlyingRequest(instance_id=self.instance_id, bot_id=self.id, flying=flying),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
-    @fn("SoulFireBot.start_elytra_flight")
-    def start_elytra_flight(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotActionResult, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.start_elytra_flight",
-            lambda: self._live_client.start_elytra_flight(
-                StartElytraFlightRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        return (yield from validate(lambda: _require_action(response.result)))
-
     @fn("SoulFireBot.set_creative_slot")
     def set_creative_slot(
         self,
@@ -1089,97 +591,6 @@ class SoulFireBot:
         )
         return (yield from validate(lambda: _require_action(response.result)))
 
-    @fn("SoulFireBot.wait_for_chunks")
-    def wait_for_chunks(
-        self, radius_chunks: int = 0, *, wait_timeout_ms: int = 0, timeout_ms: int | None = None
-    ) -> EffectGen[WaitForChunksResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireBot.wait_for_chunks",
-                lambda: self._live_client.wait_for_chunks(
-                    WaitForChunksRequest(
-                        instance_id=self.instance_id,
-                        bot_id=self.id,
-                        radius_chunks=radius_chunks,
-                        timeout_ms=wait_timeout_ms,
-                    ),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    def go_to(
-        self,
-        goal: PathfindGoal,
-        options: PathfindOptions | None = None,
-        *,
-        timeout_ms: int | None = None,
-    ) -> Stream[PathfindProgress, SoulFireOperationError]:
-        return rpc_stream(
-            "SoulFireBot.go_to",
-            lambda: self._live_client.go_to(
-                GoToRequest(
-                    instance_id=self.instance_id, bot_id=self.id, goal=goal, options=options
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-
-    @fn("SoulFireBot.stop_pathfinding")
-    def stop_pathfinding(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[None, SoulFireOperationError]:
-        yield from rpc(
-            "SoulFireBot.stop_pathfinding",
-            lambda: self._live_client.stop_pathfinding(
-                StopPathfindingRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-
-    @fn("SoulFireBot.inventory_state")
-    def inventory_state(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[BotInventoryStateResponse, SoulFireOperationError]:
-        return (
-            yield from rpc(
-                "SoulFireBot.inventory_state",
-                lambda: self._bot_client.get_inventory_state(
-                    BotInventoryStateRequest(instance_id=self.instance_id, bot_id=self.id),
-                    timeout_ms=timeout_ms,
-                ),
-            )
-        )
-
-    @fn("SoulFireBot.click_inventory")
-    def click_inventory(
-        self,
-        slot: int,
-        click_type: ClickType = LEFT_CLICK,
-        *,
-        hotbar_slot: int = 0,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[None, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.click_inventory",
-            lambda: self._bot_client.click_inventory_slot(
-                BotInventoryClickRequest(
-                    instance_id=self.instance_id,
-                    bot_id=self.id,
-                    slot=slot,
-                    click_type=click_type,
-                    hotbar_slot=hotbar_slot,
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        yield from validate(
-            lambda: _require_success(response.success, response.error, "Inventory click failed")
-        )
-
     @fn("SoulFireBot.transfer_inventory_slot")
     def transfer_inventory_slot(
         self, slot: int, *, timeout_ms: int | None = None
@@ -1201,148 +612,6 @@ class SoulFireBot:
         state = yield from self.inventory_state(timeout_ms=timeout_ms)
         if state.HasField("carried_item") and state.carried_item.count > 0:
             yield from self.click_inventory(from_slot, timeout_ms=timeout_ms)
-
-    @fn("SoulFireBot.select_hotbar")
-    def select_hotbar(
-        self, slot: int, *, timeout_ms: int | None = None
-    ) -> EffectGen[None, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.select_hotbar",
-            lambda: self._bot_client.set_hotbar_slot(
-                BotSetHotbarSlotRequest(instance_id=self.instance_id, bot_id=self.id, slot=slot),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        yield from validate(
-            lambda: _require_success(
-                response.success, response.error, "Selecting a hotbar slot failed"
-            )
-        )
-
-    @fn("SoulFireBot.set_movement")
-    def set_movement(
-        self,
-        *,
-        forward: bool | None = None,
-        backward: bool | None = None,
-        left: bool | None = None,
-        right: bool | None = None,
-        jump: bool | None = None,
-        sneak: bool | None = None,
-        sprint: bool | None = None,
-        timeout_ms: int | None = None,
-    ) -> EffectGen[None, SoulFireOperationError]:
-        values = {
-            key: value
-            for key, value in {
-                "forward": forward,
-                "backward": backward,
-                "left": left,
-                "right": right,
-                "jump": jump,
-                "sneak": sneak,
-                "sprint": sprint,
-            }.items()
-            if value is not None
-        }
-        response = yield from rpc(
-            "SoulFireBot.set_movement",
-            lambda: self._bot_client.set_movement_state(
-                BotSetMovementStateRequest(instance_id=self.instance_id, bot_id=self.id, **values),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        yield from validate(
-            lambda: _require_success(response.success, response.error, "Updating movement failed")
-        )
-
-    @fn("SoulFireBot.reset_movement")
-    def reset_movement(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[None, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.reset_movement",
-            lambda: self._bot_client.reset_movement(
-                BotResetMovementRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        yield from validate(
-            lambda: _require_success(response.success, response.error, "Resetting movement failed")
-        )
-
-    @fn("SoulFireBot.look")
-    def look(
-        self, yaw: float, pitch: float, *, timeout_ms: int | None = None
-    ) -> EffectGen[None, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.look",
-            lambda: self._bot_client.set_rotation(
-                BotSetRotationRequest(
-                    instance_id=self.instance_id, bot_id=self.id, yaw=yaw, pitch=pitch
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        yield from validate(
-            lambda: _require_success(response.success, response.error, "Updating rotation failed")
-        )
-
-    @fn("SoulFireBot.open_inventory")
-    def open_inventory(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[None, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.open_inventory",
-            lambda: self._bot_client.open_inventory(
-                BotOpenInventoryRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        yield from validate(
-            lambda: _require_success(response.success, "", "Opening inventory failed")
-        )
-
-    @fn("SoulFireBot.close_container")
-    def close_container(
-        self, *, timeout_ms: int | None = None
-    ) -> EffectGen[None, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.close_container",
-            lambda: self._bot_client.close_container(
-                BotCloseContainerRequest(instance_id=self.instance_id, bot_id=self.id),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        yield from validate(
-            lambda: _require_success(response.success, "", "Closing container failed")
-        )
-
-    @fn("SoulFireBot.click_container_button")
-    def click_container_button(
-        self, button_id: int, *, timeout_ms: int | None = None
-    ) -> EffectGen[None, SoulFireOperationError]:
-        response = yield from rpc(
-            "SoulFireBot.click_container_button",
-            lambda: self._bot_client.click_container_button(
-                BotContainerButtonClickRequest(
-                    instance_id=self.instance_id, bot_id=self.id, button_id=button_id
-                ),
-                headers=_action_headers(None, self._control_token),
-                timeout_ms=timeout_ms,
-            ),
-        )
-        yield from validate(
-            lambda: _require_success(
-                response.success, response.error, "Clicking a container button failed"
-            )
-        )
 
     def acquire_control(
         self, *, ttl_seconds: int = 30, timeout_ms: int | None = None
@@ -1492,39 +761,6 @@ class SoulFireBotControlLease:
             return
         yield from self._bot.release_control(self._lease, timeout_ms)
         self._lease = None
-
-
-def _apply_vehicle_control(
-    request: SetVehicleControlRequest,
-    *,
-    forward: bool | None,
-    backward: bool | None,
-    left: bool | None,
-    right: bool | None,
-    jump: bool | None,
-    sneak: bool | None,
-    sprint: bool | None,
-    yaw: float | None,
-    pitch: float | None,
-) -> None:
-    if forward is not None:
-        request.forward = forward
-    if backward is not None:
-        request.backward = backward
-    if left is not None:
-        request.left = left
-    if right is not None:
-        request.right = right
-    if jump is not None:
-        request.jump = jump
-    if sneak is not None:
-        request.sneak = sneak
-    if sprint is not None:
-        request.sprint = sprint
-    if yaw is not None:
-        request.yaw = yaw
-    if pitch is not None:
-        request.pitch = pitch
 
 
 def _required_status(statuses: Iterable[BotStatus], bot_id: str) -> BotStatus:

@@ -292,6 +292,18 @@ message VillagerTradeTaskResult {
 
 service RecipeService {
   rpc ListRecipes (ListRecipesRequest) returns (ListRecipesResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "recipes"
+      doc: "Recipes that the bot's server knows."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_name: "list"
+      py_name: "list"
+      ts_request_object: true
+      request_optional: true
+      params: {name: "page_size" default_value: {int_value: 0}}
+      params: {name: "page_token" default_value: {string_value: ""}}
+    };
     option (google.api.http) = { get: "/v1/recipes" };
     option (soulfire.v1.api_method) = {
       display_name: "List recipes"
@@ -301,6 +313,15 @@ service RecipeService {
   }
 
   rpc CanCraft (CanCraftRequest) returns (CanCraftResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "recipes"
+      doc: "Whether the bot can craft a recipe now, and what is missing."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+      ts_request_object: true
+      params: {name: "recipe_id" py_positional: true required: true}
+      params: {name: "count" default_value: {int_value: 1}}
+    };
     option (google.api.http) = { post: "/v1/recipes:canCraft" body: "*" };
     option (soulfire.v1.api_method) = {
       display_name: "Check recipe materials"
@@ -310,6 +331,12 @@ service RecipeService {
   }
 
   rpc ListVillagerTrades (ListVillagerTradesRequest) returns (ListVillagerTradesResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "recipes"
+      doc: "The offers of the merchant menu the bot has open."
+      scope: {field: "scope.instance_id" source: "instance_id"}
+      scope: {field: "scope.bot_id" source: "bot_id"}
+    };
     option (google.api.http) = { get: "/v1/recipes/villager-trades" };
     option (soulfire.v1.api_method) = {
       display_name: "List villager trades"

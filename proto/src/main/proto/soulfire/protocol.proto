@@ -9,6 +9,7 @@ import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
 import "soulfire/api_docs.proto";
+import "soulfire/sdk_options.proto";
 
 enum PacketDirection {
   PACKET_DIRECTION_UNSPECIFIED = 0;
@@ -91,6 +92,14 @@ message SendRawPacketResponse {
 
 service BotProtocolService {
   rpc GetProtocolInfo (BotProtocolRequest) returns (BotProtocolInfo) {
+    option (soulfire.v1.sdk_method) = {
+      target: "protocol"
+      doc: "The protocol version and state of the bot's connection."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "info"
+      py_name: "info"
+    };
     option (google.api.http) = {
       get: "/v1/instances/{instance_id}/bots/{bot_id}/protocol"
     };
@@ -102,6 +111,16 @@ service BotProtocolService {
   }
 
   rpc ListPacketSchemas (ListPacketSchemasRequest) returns (ListPacketSchemasResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "protocol"
+      doc: "The packets the bot can send or receive in one direction."
+      scope: {field: "instance_id" source: "instance_id"}
+      scope: {field: "bot_id" source: "bot_id"}
+      ts_name: "schemas"
+      py_name: "schemas"
+      params: {name: "direction" ts_positional: true py_positional: true required: true}
+      returns_field: "packets"
+    };
     option (google.api.http) = {
       get: "/v1/instances/{instance_id}/bots/{bot_id}/protocol/packets"
     };

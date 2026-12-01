@@ -11,6 +11,7 @@ import "soulfire/plugin_api.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
+import "soulfire/sdk_options.proto";
 
 // Request message for creating a new user account in the SoulFire system.
 // The created user will have no password; authentication is done via JWT tokens.
@@ -231,6 +232,13 @@ service UserService {
   //   - INTERNAL: If username or email already exists, or validation fails
   //   - PERMISSION_DENIED: If caller lacks CREATE_USER permission
   rpc CreateUser (UserCreateRequest) returns (UserCreateResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Creates a user and returns its ID."
+      returns_field: "id"
+      ts_request_object: true
+      py_request_object: true
+    };
     option (google.api.http) = {
       post: "/v1/users"
       body: "*"
@@ -251,6 +259,12 @@ service UserService {
   //   - INTERNAL: If user not found, or attempting to delete self/root user
   //   - PERMISSION_DENIED: If caller lacks DELETE_USER permission
   rpc DeleteUser (UserDeleteRequest) returns (UserDeleteResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Deletes a user."
+      params: {name: "id" ts_positional: true py_positional: true required: true ts_name: "userId" py_name: "user_id"}
+      returns_void: true
+    };
     option (google.api.http) = { delete: "/v1/users/{id}" };
     option (soulfire.v1.api_method) = {
       display_name: "Delete user"
@@ -267,6 +281,12 @@ service UserService {
   //   - INTERNAL: If database query fails
   //   - PERMISSION_DENIED: If caller lacks READ_USER permission
   rpc ListUsers (UserListRequest) returns (UserListResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "All users of the server."
+      ts_name: "users"
+      returns_field: "users"
+    };
     option (google.api.http) = { get: "/v1/users" };
     option (soulfire.v1.api_method) = {
       display_name: "List users"
@@ -281,6 +301,13 @@ service UserService {
   //   - INTERNAL: If user not found
   //   - PERMISSION_DENIED: If caller lacks READ_USER permission
   rpc GetUserInfo (UserInfoRequest) returns (UserInfoResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "One user, by ID."
+      ts_name: "user"
+      py_name: "user"
+      params: {name: "id" ts_positional: true py_positional: true required: true ts_name: "userId" py_name: "user_id"}
+    };
     option (google.api.http) = { get: "/v1/users/{id}" };
     option (soulfire.v1.api_method) = {
       display_name: "Get user"
@@ -297,6 +324,14 @@ service UserService {
   //   - INTERNAL: If user not found, or attempting to invalidate self/root user sessions
   //   - PERMISSION_DENIED: If caller lacks INVALIDATE_SESSIONS permission
   rpc InvalidateSessions (InvalidateSessionsRequest) returns (InvalidateSessionsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Signs a user out everywhere."
+      ts_name: "invalidateUserSessions"
+      py_name: "invalidate_user_sessions"
+      params: {name: "id" ts_positional: true py_positional: true required: true ts_name: "userId" py_name: "user_id"}
+      returns_void: true
+    };
     option (google.api.http) = { post: "/v1/users/{id}/sessions:invalidate" };
     option (soulfire.v1.api_method) = {
       display_name: "Invalidate user sessions"
@@ -313,6 +348,13 @@ service UserService {
   //   - INTERNAL: If user not found, attempting to update self/root user, or validation fails
   //   - PERMISSION_DENIED: If caller lacks UPDATE_USER permission
   rpc UpdateUser (UpdateUserRequest) returns (UpdateUserResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Changes a user."
+      returns_void: true
+      ts_request_object: true
+      py_request_object: true
+    };
     option (google.api.http) = {
       patch: "/v1/users/{id}"
       body: "*"
@@ -333,6 +375,13 @@ service UserService {
   //   - INTERNAL: If user not found, or attempting to generate token for self/root user
   //   - PERMISSION_DENIED: If caller lacks GENERATE_API_TOKEN permission
   rpc GenerateUserAPIToken (GenerateUserAPITokenRequest) returns (GenerateUserAPITokenResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Creates an API token for a user."
+      ts_name: "generateUserApiToken"
+      params: {name: "id" ts_positional: true py_positional: true required: true ts_name: "userId" py_name: "user_id"}
+      returns_field: "token"
+    };
     option (google.api.http) = { post: "/v1/users/{id}/tokens/api:generate" };
     option (soulfire.v1.api_method) = {
       display_name: "Generate user API token"
@@ -345,6 +394,14 @@ service UserService {
   // Lists explicit dynamic plugin permission overrides for one user,
   // including inactive grants retained for plugins that are not installed.
   rpc ListUserPluginPermissionGrants (ListUserPluginPermissionGrantsRequest) returns (ListUserPluginPermissionGrantsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "The plugin permissions granted to a user."
+      ts_name: "userPluginPermissionGrants"
+      py_name: "user_plugin_permission_grants"
+      params: {name: "user_id" ts_positional: true py_positional: true required: true}
+      returns_field: "grants"
+    };
     option (google.api.http) = { get: "/v1/users/{user_id}/plugin-permissions" };
     option (soulfire.v1.api_method) = {
       display_name: "List user plugin permission grants"
@@ -355,6 +412,15 @@ service UserService {
 
   // Creates or replaces one explicit plugin permission override.
   rpc SetUserPluginPermissionGrant (SetUserPluginPermissionGrantRequest) returns (UserPluginPermissionGrant) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Grants or denies a plugin permission to a user."
+      ts_request_object: true
+      params: {name: "user_id" ts_positional: true py_positional: true required: true}
+      params: {name: "permission_id" py_positional: true required: true}
+      params: {name: "scope" py_positional: true required: true}
+      params: {name: "granted" default_value: {bool_value: true}}
+    };
     option (google.api.http) = {
       put: "/v1/users/{user_id}/plugin-permissions/{permission_id}"
       body: "*"
@@ -370,6 +436,15 @@ service UserService {
   // Removes one explicit override so the plugin permission's default grant
   // policy applies again.
   rpc DeleteUserPluginPermissionGrant (DeleteUserPluginPermissionGrantRequest) returns (DeleteUserPluginPermissionGrantResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Removes a plugin permission grant from a user."
+      ts_request_object: true
+      params: {name: "user_id" ts_positional: true py_positional: true required: true}
+      params: {name: "permission_id" py_positional: true required: true}
+      params: {name: "scope" py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       delete: "/v1/users/{user_id}/plugin-permissions/{permission_id}"
     };

@@ -9,6 +9,7 @@ import "soulfire/api_docs.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
+import "soulfire/sdk_options.proto";
 
 // ============================================================================
 // PluginStatsService - Plugin runtime statistics
@@ -74,6 +75,14 @@ service PluginStatsService {
   // Requires: READ_BOT_INFO permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc GetInstancePluginStats (GetInstancePluginStatsRequest) returns (GetInstancePluginStatsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Runtime statistics of the plugins of one project."
+      ts_name: "pluginStats"
+      py_name: "plugin_stats"
+      params: {name: "instance_id" ts_positional: true py_positional: true required: true}
+      returns_field: "stats"
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/plugin-stats" };
     option (soulfire.v1.api_method) = {
       display_name: "Get instance plugin stats"

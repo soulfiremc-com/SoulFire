@@ -9,6 +9,7 @@ import "soulfire/common.proto";
 import "soulfire/api_docs.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
+import "soulfire/sdk_options.proto";
 
 // Represents a single HTTP header as a key-value pair.
 // Used for both request headers (sent to the target server) and
@@ -111,6 +112,12 @@ service DownloadService {
   //   PERMISSION_DENIED - Caller lacks DOWNLOAD_URL permission for the instance
   //   INTERNAL - Network error, connection timeout, invalid URI, or other server error
   rpc Download (DownloadRequest) returns (DownloadResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Downloads a URL through the server, optionally through a proxy."
+      ts_request_object: true
+      py_request_object: true
+    };
     option (google.api.http) = {
       post: "/v1/instances/{instance_id}/downloads:fetch"
       body: "*"

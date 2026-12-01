@@ -20,6 +20,7 @@ import "soulfire/api_docs.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/struct.proto";
+import "soulfire/sdk_options.proto";
 
 // ServerConfig represents the complete server-level configuration.
 // It contains all settings organized by namespace, where each namespace groups
@@ -149,6 +150,12 @@ service ServerService {
   // Errors: PERMISSION_DENIED if caller lacks READ_SERVER_CONFIG permission
   //         INTERNAL if a database error occurs while retrieving configuration
   rpc GetServerInfo (ServerInfoRequest) returns (ServerInfoResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Server settings, their definitions, and the loaded plugins."
+      ts_name: "serverInfo"
+      py_name: "server_info"
+    };
     option (google.api.http) = { get: "/v1/server" };
     option (soulfire.v1.api_method) = {
       display_name: "Get server info"
@@ -173,6 +180,12 @@ service ServerService {
   // Errors: PERMISSION_DENIED if caller lacks UPDATE_SERVER_CONFIG permission
   //         INTERNAL if a database error occurs while saving configuration
   rpc UpdateServerConfig (ServerUpdateConfigRequest) returns (ServerUpdateConfigResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Replaces the server settings."
+      params: {name: "config" ts_positional: true py_positional: true required: true}
+      returns_void: true
+    };
     option (google.api.http) = {
       patch: "/v1/server/config"
       body: "*"
@@ -204,6 +217,15 @@ service ServerService {
   // Errors: PERMISSION_DENIED if caller lacks UPDATE_SERVER_CONFIG permission
   //         INTERNAL if a database error occurs while saving the entry
   rpc UpdateServerConfigEntry (ServerUpdateConfigEntryRequest) returns (ServerUpdateConfigEntryResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Changes one server setting."
+      ts_name: "setServerConfigEntry"
+      py_name: "set_server_config_entry"
+      returns_void: true
+      ts_request_object: true
+      py_request_object: true
+    };
     option (google.api.http) = {
       put: "/v1/server/config/namespaces/{namespace}/entries/{key}"
       body: "*"

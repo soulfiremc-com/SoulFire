@@ -26,9 +26,10 @@ from soulfire import api_docs_pb2 as soulfire_dot_api__docs__pb2
 from google.api import annotations_pb2 as google_dot_api_dot_annotations__pb2
 from google.api import field_behavior_pb2 as google_dot_api_dot_field__behavior__pb2
 from google.protobuf import timestamp_pb2 as google_dot_protobuf_dot_timestamp__pb2
+from soulfire import sdk_options_pb2 as soulfire_dot_sdk__options__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1bsoulfire/plugin_stats.proto\x12\x0bsoulfire.v1\x1a\x17soulfire/api_docs.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9e\x01\n\x0cPluginMetric\x12\x15\n\x03key\x18\x01 \x01(\tB\x03\xe0\x41\x02R\x03key\x12&\n\x0c\x64isplay_name\x18\x02 \x01(\tB\x03\xe0\x41\x02R\x0b\x64isplayName\x12\x19\n\x05value\x18\x03 \x01(\x01\x42\x03\xe0\x41\x02R\x05value\x12\x12\n\x04unit\x18\x04 \x01(\tR\x04unit\x12\x17\n\x04icon\x18\x05 \x01(\tH\x00R\x04icon\x88\x01\x01\x42\x07\n\x05_icon\"\xf9\x01\n\x11PluginRuntimeStat\x12 \n\tplugin_id\x18\x01 \x01(\tB\x03\xe0\x41\x02R\x08pluginId\x12\x1d\n\x07\x65nabled\x18\x02 \x01(\x08\x42\x03\xe0\x41\x02R\x07\x65nabled\x12-\n\x10\x61\x63tive_bot_count\x18\x03 \x01(\x05\x42\x03\xe0\x41\x02R\x0e\x61\x63tiveBotCount\x12?\n\rrunning_since\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.TimestampR\x0crunningSince\x12\x33\n\x07metrics\x18\x05 \x03(\x0b\x32\x19.soulfire.v1.PluginMetricR\x07metrics\"O\n\x1dGetInstancePluginStatsRequest\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\"[\n\x1eGetInstancePluginStatsResponse\x12\x39\n\x05stats\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.PluginRuntimeStatB\x03\xe0\x41\x02R\x05stats2\xf2\x01\n\x12PluginStatsService\x12\xdb\x01\n\x16GetInstancePluginStats\x12*.soulfire.v1.GetInstancePluginStatsRequest\x1a+.soulfire.v1.GetInstancePluginStatsResponse\"h\xca\xf3\x18\x34\n\x19Get instance plugin stats\x1a\rREAD_BOT_INFO\"\x08instance\x82\xd3\xe4\x93\x02*\x12(/v1/instances/{instance_id}/plugin-statsB!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x1bsoulfire/plugin_stats.proto\x12\x0bsoulfire.v1\x1a\x17soulfire/api_docs.proto\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1asoulfire/sdk_options.proto\"\x9e\x01\n\x0cPluginMetric\x12\x15\n\x03key\x18\x01 \x01(\tB\x03\xe0\x41\x02R\x03key\x12&\n\x0c\x64isplay_name\x18\x02 \x01(\tB\x03\xe0\x41\x02R\x0b\x64isplayName\x12\x19\n\x05value\x18\x03 \x01(\x01\x42\x03\xe0\x41\x02R\x05value\x12\x12\n\x04unit\x18\x04 \x01(\tR\x04unit\x12\x17\n\x04icon\x18\x05 \x01(\tH\x00R\x04icon\x88\x01\x01\x42\x07\n\x05_icon\"\xf9\x01\n\x11PluginRuntimeStat\x12 \n\tplugin_id\x18\x01 \x01(\tB\x03\xe0\x41\x02R\x08pluginId\x12\x1d\n\x07\x65nabled\x18\x02 \x01(\x08\x42\x03\xe0\x41\x02R\x07\x65nabled\x12-\n\x10\x61\x63tive_bot_count\x18\x03 \x01(\x05\x42\x03\xe0\x41\x02R\x0e\x61\x63tiveBotCount\x12?\n\rrunning_since\x18\x04 \x01(\x0b\x32\x1a.google.protobuf.TimestampR\x0crunningSince\x12\x33\n\x07metrics\x18\x05 \x03(\x0b\x32\x19.soulfire.v1.PluginMetricR\x07metrics\"O\n\x1dGetInstancePluginStatsRequest\x12.\n\x0binstance_id\x18\x01 \x01(\tB\r\xe0\x41\x02\xd2\xf3\x18\x06\n\x04uuidR\ninstanceId\"[\n\x1eGetInstancePluginStatsResponse\x12\x39\n\x05stats\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.PluginRuntimeStatB\x03\xe0\x41\x02R\x05stats2\xe9\x02\n\x12PluginStatsService\x12\xd2\x02\n\x16GetInstancePluginStats\x12*.soulfire.v1.GetInstancePluginStatsRequest\x1a+.soulfire.v1.GetInstancePluginStatsResponse\"\xde\x01\xca\xf3\x18\x34\n\x19Get instance plugin stats\x1a\rREAD_BOT_INFO\"\x08instance\xea\xf3\x18r\n\x05\x61\x64min\x12\x0bpluginStats\x1a\x0cplugin_stats\"1Runtime statistics of the plugins of one project.:\x14\n\x0binstance_id \x01(\x01\xb0\x01\x01Z\x05stats\x82\xd3\xe4\x93\x02*\x12(/v1/instances/{instance_id}/plugin-statsB!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -53,15 +54,15 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_GETINSTANCEPLUGINSTATSRESPONSE'].fields_by_name['stats']._loaded_options = None
   _globals['_GETINSTANCEPLUGINSTATSRESPONSE'].fields_by_name['stats']._serialized_options = b'\340A\002'
   _globals['_PLUGINSTATSSERVICE'].methods_by_name['GetInstancePluginStats']._loaded_options = None
-  _globals['_PLUGINSTATSSERVICE'].methods_by_name['GetInstancePluginStats']._serialized_options = b'\312\363\0304\n\031Get instance plugin stats\032\rREAD_BOT_INFO\"\010instance\202\323\344\223\002*\022(/v1/instances/{instance_id}/plugin-stats'
-  _globals['_PLUGINMETRIC']._serialized_start=166
-  _globals['_PLUGINMETRIC']._serialized_end=324
-  _globals['_PLUGINRUNTIMESTAT']._serialized_start=327
-  _globals['_PLUGINRUNTIMESTAT']._serialized_end=576
-  _globals['_GETINSTANCEPLUGINSTATSREQUEST']._serialized_start=578
-  _globals['_GETINSTANCEPLUGINSTATSREQUEST']._serialized_end=657
-  _globals['_GETINSTANCEPLUGINSTATSRESPONSE']._serialized_start=659
-  _globals['_GETINSTANCEPLUGINSTATSRESPONSE']._serialized_end=750
-  _globals['_PLUGINSTATSSERVICE']._serialized_start=753
-  _globals['_PLUGINSTATSSERVICE']._serialized_end=995
+  _globals['_PLUGINSTATSSERVICE'].methods_by_name['GetInstancePluginStats']._serialized_options = b'\312\363\0304\n\031Get instance plugin stats\032\rREAD_BOT_INFO\"\010instance\352\363\030r\n\005admin\022\013pluginStats\032\014plugin_stats\"1Runtime statistics of the plugins of one project.:\024\n\013instance_id \001(\001\260\001\001Z\005stats\202\323\344\223\002*\022(/v1/instances/{instance_id}/plugin-stats'
+  _globals['_PLUGINMETRIC']._serialized_start=194
+  _globals['_PLUGINMETRIC']._serialized_end=352
+  _globals['_PLUGINRUNTIMESTAT']._serialized_start=355
+  _globals['_PLUGINRUNTIMESTAT']._serialized_end=604
+  _globals['_GETINSTANCEPLUGINSTATSREQUEST']._serialized_start=606
+  _globals['_GETINSTANCEPLUGINSTATSREQUEST']._serialized_end=685
+  _globals['_GETINSTANCEPLUGINSTATSRESPONSE']._serialized_start=687
+  _globals['_GETINSTANCEPLUGINSTATSRESPONSE']._serialized_end=778
+  _globals['_PLUGINSTATSSERVICE']._serialized_start=781
+  _globals['_PLUGINSTATSSERVICE']._serialized_end=1142
 # @@protoc_insertion_point(module_scope)

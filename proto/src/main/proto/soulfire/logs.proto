@@ -9,6 +9,7 @@ import "soulfire/api_docs.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
+import "soulfire/sdk_options.proto";
 
 // Represents a single log entry from the SoulFire logging system.
 // Log entries can be associated with specific instances, bots, or scripts,
@@ -176,6 +177,16 @@ service LogsService {
   // - INVALID_ARGUMENT: Scope not set or invalid UUID format
   // - INTERNAL: Server error while retrieving logs
   rpc GetPrevious (PreviousLogRequest) returns (PreviousLogResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Recent log lines."
+      ts_name: "previousLogs"
+      py_name: "previous_logs"
+      ts_request_object: true
+      params: {name: "scope" py_positional: true required: true}
+      params: {name: "count" py_positional: true default_value: {int_value: 300}}
+      returns_field: "messages"
+    };
     option (google.api.http) = {
       post: "/v1/logs:history"
       body: "*"
@@ -203,6 +214,14 @@ service LogsService {
   // - INVALID_ARGUMENT: Scope not set or invalid UUID format
   // - INTERNAL: Server error while setting up subscription
   rpc Subscribe (LogRequest) returns (stream LogResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "New log lines as they are written."
+      ts_name: "logs"
+      py_name: "logs"
+      ts_request_object: true
+      params: {name: "scope" py_positional: true required: true}
+    };
     option (soulfire.v1.api_method) = {
       display_name: "Subscribe to logs"
       scope: "log.scope"

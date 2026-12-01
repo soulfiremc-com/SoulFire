@@ -9,6 +9,7 @@ import "soulfire/api_docs.proto";
 import "google/api/annotations.proto";
 import "google/api/field_behavior.proto";
 import "google/protobuf/timestamp.proto";
+import "soulfire/sdk_options.proto";
 
 // ============================================================================
 // MetricsService - Instance Metrics and Monitoring Service
@@ -194,6 +195,14 @@ service MetricsService {
   // Requires: READ_BOT_INFO permission on the instance
   // Errors: NOT_FOUND if instance does not exist
   rpc GetInstanceMetrics (GetInstanceMetricsRequest) returns (GetInstanceMetricsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Metrics of one project, optionally only those after `since`."
+      ts_name: "instanceMetrics"
+      py_name: "instance_metrics"
+      params: {name: "instance_id" ts_positional: true py_positional: true required: true}
+      params: {name: "since" ts_positional: true py_positional: true}
+    };
     option (google.api.http) = { get: "/v1/instances/{instance_id}/metrics" };
     option (soulfire.v1.api_method) = {
       display_name: "Get instance metrics"
@@ -206,6 +215,13 @@ service MetricsService {
   // Supports incremental fetching via the "since" parameter.
   // Requires: READ_SERVER_CONFIG global permission
   rpc GetServerMetrics (GetServerMetricsRequest) returns (GetServerMetricsResponse) {
+    option (soulfire.v1.sdk_method) = {
+      target: "admin"
+      doc: "Server metrics, optionally only those after `since`."
+      ts_name: "serverMetrics"
+      py_name: "server_metrics"
+      params: {name: "since" ts_positional: true py_positional: true}
+    };
     option (google.api.http) = { get: "/v1/server/metrics" };
     option (soulfire.v1.api_method) = {
       display_name: "Get server metrics"
