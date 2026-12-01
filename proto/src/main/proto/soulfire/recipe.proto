@@ -12,6 +12,7 @@ import "soulfire/bot_live.proto";
 import "soulfire/common.proto";
 import "soulfire/domain.proto";
 import "soulfire/inventory.proto";
+import "soulfire/sdk_options.proto";
 
 message IngredientChoice {
   repeated string item_ids = 1;
@@ -68,13 +69,39 @@ message CanCraftResponse {
 }
 
 message CraftTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "craft"
+    result: "CraftTaskResult"
+    doc: "Crafts a recipe from `recipes.list`, such as \"display:42\". It must be a `minecraft:crafting_shaped` or `minecraft:crafting_shapeless` recipe."
+  };
+
   // Recipe display ID returned by ListRecipes, such as "display:42". It must
   // be a minecraft:crafting_shaped or minecraft:crafting_shapeless recipe.
-  string recipe_id = 1;
+  string recipe_id = 1 [
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      min_length: 1
+      doc: "Recipe ID."
+    }
+  ];
   // Number of recipe operations to perform, not the number of output items.
-  int32 count = 2;
+  int32 count = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      min: 0
+      min_exclusive: true
+      ts_positional: true
+      doc: "Recipe operations, not output items. At most 4096."
+    }
+  ];
   // Required for recipes that need a crafting table unless one is already open.
-  optional BlockPosition station = 3;
+  optional BlockPosition station = 3 [
+    (soulfire.v1.sdk_param) = {
+      doc: "A crafting table, for recipes that need one, unless one is already open."
+    }
+  ];
 }
 
 message CraftTaskResult {
@@ -84,14 +111,43 @@ message CraftTaskResult {
 }
 
 message SmeltTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "smelt"
+    result: "SmeltTaskResult"
+    doc: "Cooks items in a furnace."
+  };
+
   // Selects inventory items accepted by a known cooking recipe.
-  ItemSelector input = 1;
+  ItemSelector input = 1 [
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      doc: "Items to cook. They must fit a known cooking recipe."
+    }
+  ];
   // Number of input items to cook.
-  int32 count = 2;
+  int32 count = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      min: 0
+      min_exclusive: true
+      ts_positional: true
+      doc: "Input items to cook. At most 4096."
+    }
+  ];
   // Optional fuel restriction. SoulFire otherwise selects any valid fuel.
-  optional ItemSelector fuel = 3;
+  optional ItemSelector fuel = 3 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Limits the fuel, which defaults to any valid fuel."
+    }
+  ];
   // Required unless a compatible furnace menu is already open.
-  optional BlockPosition station = 4;
+  optional BlockPosition station = 4 [
+    (soulfire.v1.sdk_param) = {
+      doc: "The furnace to use. Needed unless a furnace menu is already open."
+    }
+  ];
 }
 
 message SmeltTaskResult {
@@ -100,18 +156,58 @@ message SmeltTaskResult {
 }
 
 message BrewTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "brew"
+    result: "BrewTaskResult"
+    doc: "Brews potion bottles, using one ingredient per bottle."
+  };
+
   // Selects potion bottles accepted as input by the requested ingredient.
-  ItemSelector input = 1;
+  ItemSelector input = 1 [
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      doc: "Potion bottles to brew."
+    }
+  ];
   // Selects the brewing ingredient to consume for each bottle.
-  ItemSelector ingredient = 2;
+  ItemSelector ingredient = 2 [
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      doc: "Ingredient to add."
+    }
+  ];
   // Number of individual bottles to brew.
-  int32 count = 3;
+  int32 count = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      min: 0
+      min_exclusive: true
+      ts_positional: true
+      doc: "Bottles to brew. At most 4096."
+    }
+  ];
   // Optional fuel restriction. SoulFire otherwise selects blaze powder.
-  optional ItemSelector fuel = 4;
+  optional ItemSelector fuel = 4 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Limits the fuel, which defaults to blaze powder."
+    }
+  ];
   // Required unless a brewing stand menu is already open.
-  optional BlockPosition station = 5;
+  optional BlockPosition station = 5 [
+    (soulfire.v1.sdk_param) = {
+      doc: "The brewing stand to use. Needed unless one is already open."
+    }
+  ];
   // Refuses to brew when the predicted output no longer matches this selector.
-  optional ItemSelector expected_result = 6;
+  optional ItemSelector expected_result = 6 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Refuses to brew if the predicted potion no longer matches."
+    }
+  ];
 }
 
 message BrewTaskResult {
@@ -149,14 +245,44 @@ message ListVillagerTradesResponse {
 }
 
 message VillagerTradeTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "villager_trade"
+    result: "VillagerTradeTaskResult"
+    doc: "Trades with the merchant menu the bot has open."
+  };
+
   // Zero-based index from ListVillagerTrades.
-  uint32 offer_index = 1;
+  uint32 offer_index = 1 [
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      doc: "Zero-based offer index from `recipes.listVillagerTrades`."
+    }
+  ];
   // Exact number of individual trades to execute.
-  int32 count = 2;
+  int32 count = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      min: 0
+      min_exclusive: true
+      ts_positional: true
+      doc: "Trades to make. At most 4096."
+    }
+  ];
   // Refuses to trade if the selected offer no longer has this result.
-  optional ItemSelector expected_result = 3;
+  optional ItemSelector expected_result = 3 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Refuses to trade if the offer's result no longer matches."
+    }
+  ];
   // Close the merchant menu after a successful task.
-  bool close_when_done = 4;
+  bool close_when_done = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Closes the trade menu after a successful task."
+    }
+  ];
 }
 
 message VillagerTradeTaskResult {

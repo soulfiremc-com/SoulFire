@@ -19,6 +19,7 @@ on:
       - "sdk/reference/**"
       - "proto/**"
       - "scripts/format-generated-sdks.ts"
+      - "scripts/protoc-gen-soulfire-sdk.ts"
       - "sdk/python/**"
       - "sdk/typescript/**"
   pull_request:
@@ -39,6 +40,7 @@ on:
       - "sdk/reference/**"
       - "proto/**"
       - "scripts/format-generated-sdks.ts"
+      - "scripts/protoc-gen-soulfire-sdk.ts"
       - "sdk/python/**"
       - "sdk/typescript/**"
 
@@ -73,6 +75,8 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Generate SDK bindings
         run: bun run sdk:generate
+      - name: Check generated task methods are current
+        run: git diff --exit-code -- sdk/typescript/src/tasks.generated.ts sdk/python/src/soulfire/_tasks_generated.py
       - name: Lint Protobuf definitions
         run: bun run sdk:lint-proto
       - name: Check Protobuf compatibility

@@ -9,6 +9,7 @@ from soulfire import bot_live_pb2 as _bot_live_pb2
 from soulfire import common_pb2 as _common_pb2
 from soulfire import domain_pb2 as _domain_pb2
 from soulfire import inventory_pb2 as _inventory_pb2
+from soulfire import sdk_options_pb2 as _sdk_options_pb2
 from soulfire import world_pb2 as _world_pb2
 from google.protobuf.internal import containers as _containers
 from google.protobuf.internal import enum_type_wrapper as _enum_type_wrapper

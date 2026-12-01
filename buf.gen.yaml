@@ -14,3 +14,13 @@ plugins:
     out: sdk/python/src
     opt:
       - protobuf=google
+  - local: ["node", "scripts/protoc-gen-soulfire-sdk.ts"]
+    out: sdk/typescript/src
+    strategy: all
+    opt:
+      - lang=typescript
+  - local: ["node", "scripts/protoc-gen-soulfire-sdk.ts"]
+    out: sdk/python/src
+    strategy: all
+    opt:
+      - lang=python

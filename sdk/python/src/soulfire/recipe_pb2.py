@@ -29,9 +29,10 @@ from soulfire import bot_live_pb2 as soulfire_dot_bot__live__pb2
 from soulfire import common_pb2 as soulfire_dot_common__pb2
 from soulfire import domain_pb2 as soulfire_dot_domain__pb2
 from soulfire import inventory_pb2 as soulfire_dot_inventory__pb2
+from soulfire import sdk_options_pb2 as soulfire_dot_sdk__options__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15soulfire/recipe.proto\x12\x0bsoulfire.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x17soulfire/api_docs.proto\x1a\x17soulfire/bot_live.proto\x1a\x15soulfire/common.proto\x1a\x15soulfire/domain.proto\x1a\x18soulfire/inventory.proto\"W\n\x10IngredientChoice\x12\x19\n\x08item_ids\x18\x01 \x03(\tR\x07itemIds\x12\x12\n\x04tags\x18\x02 \x03(\tR\x04tags\x12\x14\n\x05\x63ount\x18\x03 \x01(\x05R\x05\x63ount\"\x84\x03\n\x0eRecipeSnapshot\x12\x1b\n\trecipe_id\x18\x01 \x01(\tR\x08recipeId\x12\x1f\n\x0brecipe_type\x18\x02 \x01(\tR\nrecipeType\x12\x19\n\x05group\x18\x03 \x01(\tH\x00R\x05group\x88\x01\x01\x12?\n\x0bingredients\x18\x04 \x03(\x0b\x32\x1d.soulfire.v1.IngredientChoiceR\x0bingredients\x12\x36\n\x06result\x18\x05 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x06result\x12#\n\nexperience\x18\x06 \x01(\x02H\x01R\nexperience\x88\x01\x01\x12\x31\n\x12\x63ooking_time_ticks\x18\x07 \x01(\x05H\x02R\x10\x63ookingTimeTicks\x88\x01\x01\x12\x18\n\x07special\x18\x08 \x01(\x08R\x07specialB\x08\n\x06_groupB\r\n\x0b_experienceB\x15\n\x13_cooking_time_ticks\"\xb8\x02\n\x12ListRecipesRequest\x12)\n\x0eresult_item_id\x18\x01 \x01(\tH\x00R\x0cresultItemId\x88\x01\x01\x12>\n\ningredient\x18\x02 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorH\x01R\ningredient\x88\x01\x01\x12!\n\x0crecipe_types\x18\x03 \x03(\tR\x0brecipeTypes\x12\x1b\n\tpage_size\x18\x04 \x01(\rR\x08pageSize\x12\x1d\n\npage_token\x18\x05 \x01(\tR\tpageToken\x12\x36\n\x05scope\x18\x06 \x01(\x0b\x32\x1b.soulfire.v1.InventoryScopeB\x03\xe0\x41\x02R\x05scopeB\x11\n\x0f_result_item_idB\r\n\x0b_ingredient\"\x99\x01\n\x13ListRecipesResponse\x12\x35\n\x07recipes\x18\x01 \x03(\x0b\x32\x1b.soulfire.v1.RecipeSnapshotR\x07recipes\x12&\n\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12#\n\rregistry_hash\x18\x03 \x01(\tR\x0cregistryHash\"w\n\x0f\x43\x61nCraftRequest\x12\x31\n\x05scope\x18\x01 \x01(\x0b\x32\x1b.soulfire.v1.InventoryScopeR\x05scope\x12\x1b\n\trecipe_id\x18\x02 \x01(\tR\x08recipeId\x12\x14\n\x05\x63ount\x18\x03 \x01(\x05R\x05\x63ount\"\x8a\x01\n\x11MissingIngredient\x12=\n\ningredient\x18\x01 \x01(\x0b\x32\x1d.soulfire.v1.IngredientChoiceR\ningredient\x12\x1c\n\tavailable\x18\x02 \x01(\x05R\tavailable\x12\x18\n\x07missing\x18\x03 \x01(\x05R\x07missing\"\xde\x01\n\x10\x43\x61nCraftResponse\x12\x1b\n\tcan_craft\x18\x01 \x01(\x08R\x08\x63\x61nCraft\x12.\n\x13maximum_craft_count\x18\x02 \x01(\x05R\x11maximumCraftCount\x12\x38\n\x07missing\x18\x03 \x03(\x0b\x32\x1e.soulfire.v1.MissingIngredientR\x07missing\x12.\n\x10required_station\x18\x04 \x01(\tH\x00R\x0frequiredStation\x88\x01\x01\x42\x13\n\x11_required_station\"\x85\x01\n\tCraftTask\x12\x1b\n\trecipe_id\x18\x01 \x01(\tR\x08recipeId\x12\x14\n\x05\x63ount\x18\x02 \x01(\x05R\x05\x63ount\x12\x39\n\x07station\x18\x03 \x01(\x0b\x32\x1a.soulfire.v1.BlockPositionH\x00R\x07station\x88\x01\x01\x42\n\n\x08_station\"c\n\x0f\x43raftTaskResult\x12\x36\n\x06result\x18\x01 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x06result\x12\x18\n\x07\x63rafted\x18\x02 \x01(\x05R\x07\x63rafted\"\xd6\x01\n\tSmeltTask\x12/\n\x05input\x18\x01 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorR\x05input\x12\x14\n\x05\x63ount\x18\x02 \x01(\x05R\x05\x63ount\x12\x32\n\x04\x66uel\x18\x03 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorH\x00R\x04\x66uel\x88\x01\x01\x12\x39\n\x07station\x18\x04 \x01(\x0b\x32\x1a.soulfire.v1.BlockPositionH\x01R\x07station\x88\x01\x01\x42\x07\n\x05_fuelB\n\n\x08_station\"K\n\x0fSmeltTaskResult\x12\x38\n\x07outputs\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x07outputs\"\xed\x02\n\x08\x42rewTask\x12/\n\x05input\x18\x01 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorR\x05input\x12\x39\n\ningredient\x18\x02 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorR\ningredient\x12\x14\n\x05\x63ount\x18\x03 \x01(\x05R\x05\x63ount\x12\x32\n\x04\x66uel\x18\x04 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorH\x00R\x04\x66uel\x88\x01\x01\x12\x39\n\x07station\x18\x05 \x01(\x0b\x32\x1a.soulfire.v1.BlockPositionH\x01R\x07station\x88\x01\x01\x12G\n\x0f\x65xpected_result\x18\x06 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorH\x02R\x0e\x65xpectedResult\x88\x01\x01\x42\x07\n\x05_fuelB\n\n\x08_stationB\x12\n\x10_expected_result\"J\n\x0e\x42rewTaskResult\x12\x38\n\x07outputs\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x07outputs\"\xab\x04\n\x1aVillagerTradeOfferSnapshot\x12\x1f\n\x0boffer_index\x18\x01 \x01(\rR\nofferIndex\x12=\n\nfirst_cost\x18\x02 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\tfirstCost\x12\x44\n\x0bsecond_cost\x18\x03 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotH\x00R\nsecondCost\x88\x01\x01\x12\x36\n\x06result\x18\x04 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x06result\x12\x12\n\x04uses\x18\x05 \x01(\x05R\x04uses\x12!\n\x0cmaximum_uses\x18\x06 \x01(\x05R\x0bmaximumUses\x12 \n\x0cout_of_stock\x18\x07 \x01(\x08R\noutOfStock\x12-\n\x12rewards_experience\x18\x08 \x01(\x08R\x11rewardsExperience\x12/\n\x13villager_experience\x18\t \x01(\x05R\x12villagerExperience\x12\x16\n\x06\x64\x65mand\x18\n \x01(\x05R\x06\x64\x65mand\x12#\n\rspecial_price\x18\x0b \x01(\x05R\x0cspecialPrice\x12)\n\x10price_multiplier\x18\x0c \x01(\x02R\x0fpriceMultiplierB\x0e\n\x0c_second_cost\"S\n\x19ListVillagerTradesRequest\x12\x36\n\x05scope\x18\x01 \x01(\x0b\x32\x1b.soulfire.v1.InventoryScopeB\x03\xe0\x41\x02R\x05scope\"\xa8\x02\n\x1aListVillagerTradesResponse\x12?\n\x06offers\x18\x01 \x03(\x0b\x32\'.soulfire.v1.VillagerTradeOfferSnapshotR\x06offers\x12%\n\x0evillager_level\x18\x02 \x01(\x05R\rvillagerLevel\x12/\n\x13villager_experience\x18\x03 \x01(\x05R\x12villagerExperience\x12\x1f\n\x0b\x63\x61n_restock\x18\x04 \x01(\x08R\ncanRestock\x12!\n\x0c\x63ontainer_id\x18\x05 \x01(\x05R\x0b\x63ontainerId\x12-\n\x12\x63ontainer_revision\x18\x06 \x01(\x05R\x11\x63ontainerRevision\"\xcf\x01\n\x11VillagerTradeTask\x12\x1f\n\x0boffer_index\x18\x01 \x01(\rR\nofferIndex\x12\x14\n\x05\x63ount\x18\x02 \x01(\x05R\x05\x63ount\x12G\n\x0f\x65xpected_result\x18\x03 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorH\x00R\x0e\x65xpectedResult\x88\x01\x01\x12&\n\x0f\x63lose_when_done\x18\x04 \x01(\x08R\rcloseWhenDoneB\x12\n\x10_expected_result\"~\n\x17VillagerTradeTaskResult\x12\x38\n\x07outputs\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x07outputs\x12)\n\x10\x63ompleted_trades\x18\x02 \x01(\x05R\x0f\x63ompletedTrades2\x8e\x04\n\rRecipeService\x12\x94\x01\n\x0bListRecipes\x12\x1f.soulfire.v1.ListRecipesRequest\x1a .soulfire.v1.ListRecipesResponse\"B\xca\xf3\x18+\n\x0cList recipes\x1a\rREAD_BOT_INFO\"\x0cinstance.bot\x82\xd3\xe4\x93\x02\r\x12\x0b/v1/recipes\x12\xa1\x01\n\x08\x43\x61nCraft\x12\x1c.soulfire.v1.CanCraftRequest\x1a\x1d.soulfire.v1.CanCraftResponse\"X\xca\xf3\x18\x35\n\x16\x43heck recipe materials\x1a\rREAD_BOT_INFO\"\x0cinstance.bot\x82\xd3\xe4\x93\x02\x19\"\x14/v1/recipes:canCraft:\x01*\x12\xc1\x01\n\x12ListVillagerTrades\x12&.soulfire.v1.ListVillagerTradesRequest\x1a\'.soulfire.v1.ListVillagerTradesResponse\"Z\xca\xf3\x18\x33\n\x14List villager trades\x1a\rREAD_BOT_INFO\"\x0cinstance.bot\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/recipes/villager-tradesB!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x15soulfire/recipe.proto\x12\x0bsoulfire.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x17soulfire/api_docs.proto\x1a\x17soulfire/bot_live.proto\x1a\x15soulfire/common.proto\x1a\x15soulfire/domain.proto\x1a\x18soulfire/inventory.proto\x1a\x1asoulfire/sdk_options.proto\"W\n\x10IngredientChoice\x12\x19\n\x08item_ids\x18\x01 \x03(\tR\x07itemIds\x12\x12\n\x04tags\x18\x02 \x03(\tR\x04tags\x12\x14\n\x05\x63ount\x18\x03 \x01(\x05R\x05\x63ount\"\x84\x03\n\x0eRecipeSnapshot\x12\x1b\n\trecipe_id\x18\x01 \x01(\tR\x08recipeId\x12\x1f\n\x0brecipe_type\x18\x02 \x01(\tR\nrecipeType\x12\x19\n\x05group\x18\x03 \x01(\tH\x00R\x05group\x88\x01\x01\x12?\n\x0bingredients\x18\x04 \x03(\x0b\x32\x1d.soulfire.v1.IngredientChoiceR\x0bingredients\x12\x36\n\x06result\x18\x05 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x06result\x12#\n\nexperience\x18\x06 \x01(\x02H\x01R\nexperience\x88\x01\x01\x12\x31\n\x12\x63ooking_time_ticks\x18\x07 \x01(\x05H\x02R\x10\x63ookingTimeTicks\x88\x01\x01\x12\x18\n\x07special\x18\x08 \x01(\x08R\x07specialB\x08\n\x06_groupB\r\n\x0b_experienceB\x15\n\x13_cooking_time_ticks\"\xb8\x02\n\x12ListRecipesRequest\x12)\n\x0eresult_item_id\x18\x01 \x01(\tH\x00R\x0cresultItemId\x88\x01\x01\x12>\n\ningredient\x18\x02 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorH\x01R\ningredient\x88\x01\x01\x12!\n\x0crecipe_types\x18\x03 \x03(\tR\x0brecipeTypes\x12\x1b\n\tpage_size\x18\x04 \x01(\rR\x08pageSize\x12\x1d\n\npage_token\x18\x05 \x01(\tR\tpageToken\x12\x36\n\x05scope\x18\x06 \x01(\x0b\x32\x1b.soulfire.v1.InventoryScopeB\x03\xe0\x41\x02R\x05scopeB\x11\n\x0f_result_item_idB\r\n\x0b_ingredient\"\x99\x01\n\x13ListRecipesResponse\x12\x35\n\x07recipes\x18\x01 \x03(\x0b\x32\x1b.soulfire.v1.RecipeSnapshotR\x07recipes\x12&\n\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12#\n\rregistry_hash\x18\x03 \x01(\tR\x0cregistryHash\"w\n\x0f\x43\x61nCraftRequest\x12\x31\n\x05scope\x18\x01 \x01(\x0b\x32\x1b.soulfire.v1.InventoryScopeR\x05scope\x12\x1b\n\trecipe_id\x18\x02 \x01(\tR\x08recipeId\x12\x14\n\x05\x63ount\x18\x03 \x01(\x05R\x05\x63ount\"\x8a\x01\n\x11MissingIngredient\x12=\n\ningredient\x18\x01 \x01(\x0b\x32\x1d.soulfire.v1.IngredientChoiceR\ningredient\x12\x1c\n\tavailable\x18\x02 \x01(\x05R\tavailable\x12\x18\n\x07missing\x18\x03 \x01(\x05R\x07missing\"\xde\x01\n\x10\x43\x61nCraftResponse\x12\x1b\n\tcan_craft\x18\x01 \x01(\x08R\x08\x63\x61nCraft\x12.\n\x13maximum_craft_count\x18\x02 \x01(\x05R\x11maximumCraftCount\x12\x38\n\x07missing\x18\x03 \x03(\x0b\x32\x1e.soulfire.v1.MissingIngredientR\x07missing\x12.\n\x10required_station\x18\x04 \x01(\tH\x00R\x0frequiredStation\x88\x01\x01\x42\x13\n\x11_required_station\"\xed\x03\n\tCraftTask\x12\x37\n\trecipe_id\x18\x01 \x01(\tB\x1a\xe2\xf3\x18\x16 \x01(\x01Z\nRecipe ID.\x98\x01\x01\xb0\x01\x01R\x08recipeId\x12_\n\x05\x63ount\x18\x02 \x01(\x05\x42I\xe2\xf3\x18\x45 \x01\x32\x02\x10\x01\x41\x00\x00\x00\x00\x00\x00\x00\x00H\x01Z2Recipe operations, not output items. At most 4096.R\x05\x63ount\x12\x89\x01\n\x07station\x18\x03 \x01(\x0b\x32\x1a.soulfire.v1.BlockPositionBN\xe2\xf3\x18JZHA crafting table, for recipes that need one, unless one is already open.H\x00R\x07station\x88\x01\x01:\xad\x01\xda\xf3\x18\xa8\x01\n\x05\x63raft\x12\x0f\x43raftTaskResult\x1a\x8d\x01\x43rafts a recipe from `recipes.list`, such as \"display:42\". It must be a `minecraft:crafting_shaped` or `minecraft:crafting_shapeless` recipe.B\n\n\x08_station\"c\n\x0f\x43raftTaskResult\x12\x36\n\x06result\x18\x01 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x06result\x12\x18\n\x07\x63rafted\x18\x02 \x01(\x05R\x07\x63rafted\"\x91\x04\n\tSmeltTask\x12r\n\x05input\x18\x01 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorBA\xe2\xf3\x18= \x01(\x01Z4Items to cook. They must fit a known cooking recipe.\xb0\x01\x01R\x05input\x12O\n\x05\x63ount\x18\x02 \x01(\x05\x42\x39\xe2\xf3\x18\x35 \x01\x32\x02\x10\x01\x41\x00\x00\x00\x00\x00\x00\x00\x00H\x01Z\"Input items to cook. At most 4096.R\x05\x63ount\x12l\n\x04\x66uel\x18\x03 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorB8\xe2\xf3\x18\x34Z2Limits the fuel, which defaults to any valid fuel.H\x00R\x04\x66uel\x88\x01\x01\x12\x82\x01\n\x07station\x18\x04 \x01(\x0b\x32\x1a.soulfire.v1.BlockPositionBG\xe2\xf3\x18\x43ZAThe furnace to use. Needed unless a furnace menu is already open.H\x01R\x07station\x88\x01\x01:7\xda\xf3\x18\x33\n\x05smelt\x12\x0fSmeltTaskResult\x1a\x19\x43ooks items in a furnace.B\x07\n\x05_fuelB\n\n\x08_station\"K\n\x0fSmeltTaskResult\x12\x38\n\x07outputs\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x07outputs\"\xfe\x05\n\x08\x42rewTask\x12U\n\x05input\x18\x01 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorB$\xe2\xf3\x18  \x01(\x01Z\x17Potion bottles to brew.\xb0\x01\x01R\x05input\x12Z\n\ningredient\x18\x02 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorB\x1f\xe2\xf3\x18\x1b \x01(\x01Z\x12Ingredient to add.\xb0\x01\x01R\ningredient\x12K\n\x05\x63ount\x18\x03 \x01(\x05\x42\x35\xe2\xf3\x18\x31 \x01\x32\x02\x10\x01\x41\x00\x00\x00\x00\x00\x00\x00\x00H\x01Z\x1e\x42ottles to brew. At most 4096.R\x05\x63ount\x12j\n\x04\x66uel\x18\x04 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorB6\xe2\xf3\x18\x32Z0Limits the fuel, which defaults to blaze powder.H\x00R\x04\x66uel\x88\x01\x01\x12}\n\x07station\x18\x05 \x01(\x0b\x32\x1a.soulfire.v1.BlockPositionBB\xe2\xf3\x18>Z<The brewing stand to use. Needed unless one is already open.H\x01R\x07station\x88\x01\x01\x12\x89\x01\n\x0f\x65xpected_result\x18\x06 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorB@\xe2\xf3\x18<Z:Refuses to brew if the predicted potion no longer matches.H\x02R\x0e\x65xpectedResult\x88\x01\x01:R\xda\xf3\x18N\n\x04\x62rew\x12\x0e\x42rewTaskResult\x1a\x36\x42rews potion bottles, using one ingredient per bottle.B\x07\n\x05_fuelB\n\n\x08_stationB\x12\n\x10_expected_result\"J\n\x0e\x42rewTaskResult\x12\x38\n\x07outputs\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x07outputs\"\xab\x04\n\x1aVillagerTradeOfferSnapshot\x12\x1f\n\x0boffer_index\x18\x01 \x01(\rR\nofferIndex\x12=\n\nfirst_cost\x18\x02 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\tfirstCost\x12\x44\n\x0bsecond_cost\x18\x03 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotH\x00R\nsecondCost\x88\x01\x01\x12\x36\n\x06result\x18\x04 \x01(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x06result\x12\x12\n\x04uses\x18\x05 \x01(\x05R\x04uses\x12!\n\x0cmaximum_uses\x18\x06 \x01(\x05R\x0bmaximumUses\x12 \n\x0cout_of_stock\x18\x07 \x01(\x08R\noutOfStock\x12-\n\x12rewards_experience\x18\x08 \x01(\x08R\x11rewardsExperience\x12/\n\x13villager_experience\x18\t \x01(\x05R\x12villagerExperience\x12\x16\n\x06\x64\x65mand\x18\n \x01(\x05R\x06\x64\x65mand\x12#\n\rspecial_price\x18\x0b \x01(\x05R\x0cspecialPrice\x12)\n\x10price_multiplier\x18\x0c \x01(\x02R\x0fpriceMultiplierB\x0e\n\x0c_second_cost\"S\n\x19ListVillagerTradesRequest\x12\x36\n\x05scope\x18\x01 \x01(\x0b\x32\x1b.soulfire.v1.InventoryScopeB\x03\xe0\x41\x02R\x05scope\"\xa8\x02\n\x1aListVillagerTradesResponse\x12?\n\x06offers\x18\x01 \x03(\x0b\x32\'.soulfire.v1.VillagerTradeOfferSnapshotR\x06offers\x12%\n\x0evillager_level\x18\x02 \x01(\x05R\rvillagerLevel\x12/\n\x13villager_experience\x18\x03 \x01(\x05R\x12villagerExperience\x12\x1f\n\x0b\x63\x61n_restock\x18\x04 \x01(\x08R\ncanRestock\x12!\n\x0c\x63ontainer_id\x18\x05 \x01(\x05R\x0b\x63ontainerId\x12-\n\x12\x63ontainer_revision\x18\x06 \x01(\x05R\x11\x63ontainerRevision\"\xa9\x04\n\x11VillagerTradeTask\x12g\n\x0boffer_index\x18\x01 \x01(\rBF\xe2\xf3\x18\x42 \x01(\x01Z9Zero-based offer index from `recipes.listVillagerTrades`.\xb0\x01\x01R\nofferIndex\x12J\n\x05\x63ount\x18\x02 \x01(\x05\x42\x34\xe2\xf3\x18\x30 \x01\x32\x02\x10\x01\x41\x00\x00\x00\x00\x00\x00\x00\x00H\x01Z\x1dTrades to make. At most 4096.R\x05\x63ount\x12\x88\x01\n\x0f\x65xpected_result\x18\x03 \x01(\x0b\x32\x19.soulfire.v1.ItemSelectorB?\xe2\xf3\x18;Z9Refuses to trade if the offer\'s result no longer matches.H\x00R\x0e\x65xpectedResult\x88\x01\x01\x12`\n\x0f\x63lose_when_done\x18\x04 \x01(\x08\x42\x38\xe2\xf3\x18\x34\x32\x02\x08\x00Z.Closes the trade menu after a successful task.R\rcloseWhenDone:^\xda\xf3\x18Z\n\x0evillager_trade\x12\x17VillagerTradeTaskResult\x1a/Trades with the merchant menu the bot has open.B\x12\n\x10_expected_result\"~\n\x17VillagerTradeTaskResult\x12\x38\n\x07outputs\x18\x01 \x03(\x0b\x32\x1e.soulfire.v1.ItemStackSnapshotR\x07outputs\x12)\n\x10\x63ompleted_trades\x18\x02 \x01(\x05R\x0f\x63ompletedTrades2\x8e\x04\n\rRecipeService\x12\x94\x01\n\x0bListRecipes\x12\x1f.soulfire.v1.ListRecipesRequest\x1a .soulfire.v1.ListRecipesResponse\"B\xca\xf3\x18+\n\x0cList recipes\x1a\rREAD_BOT_INFO\"\x0cinstance.bot\x82\xd3\xe4\x93\x02\r\x12\x0b/v1/recipes\x12\xa1\x01\n\x08\x43\x61nCraft\x12\x1c.soulfire.v1.CanCraftRequest\x1a\x1d.soulfire.v1.CanCraftResponse\"X\xca\xf3\x18\x35\n\x16\x43heck recipe materials\x1a\rREAD_BOT_INFO\"\x0cinstance.bot\x82\xd3\xe4\x93\x02\x19\"\x14/v1/recipes:canCraft:\x01*\x12\xc1\x01\n\x12ListVillagerTrades\x12&.soulfire.v1.ListVillagerTradesRequest\x1a\'.soulfire.v1.ListVillagerTradesResponse\"Z\xca\xf3\x18\x33\n\x14List villager trades\x1a\rREAD_BOT_INFO\"\x0cinstance.bot\x82\xd3\xe4\x93\x02\x1d\x12\x1b/v1/recipes/villager-tradesB!\n\x1d\x63om.soulfiremc.grpc.generatedP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -41,50 +42,92 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._serialized_options = b'\n\035com.soulfiremc.grpc.generatedP\001'
   _globals['_LISTRECIPESREQUEST'].fields_by_name['scope']._loaded_options = None
   _globals['_LISTRECIPESREQUEST'].fields_by_name['scope']._serialized_options = b'\340A\002'
+  _globals['_CRAFTTASK'].fields_by_name['recipe_id']._loaded_options = None
+  _globals['_CRAFTTASK'].fields_by_name['recipe_id']._serialized_options = b'\342\363\030\026 \001(\001Z\nRecipe ID.\230\001\001\260\001\001'
+  _globals['_CRAFTTASK'].fields_by_name['count']._loaded_options = None
+  _globals['_CRAFTTASK'].fields_by_name['count']._serialized_options = b'\342\363\030E \0012\002\020\001A\000\000\000\000\000\000\000\000H\001Z2Recipe operations, not output items. At most 4096.'
+  _globals['_CRAFTTASK'].fields_by_name['station']._loaded_options = None
+  _globals['_CRAFTTASK'].fields_by_name['station']._serialized_options = b'\342\363\030JZHA crafting table, for recipes that need one, unless one is already open.'
+  _globals['_CRAFTTASK']._loaded_options = None
+  _globals['_CRAFTTASK']._serialized_options = b'\332\363\030\250\001\n\005craft\022\017CraftTaskResult\032\215\001Crafts a recipe from `recipes.list`, such as \"display:42\". It must be a `minecraft:crafting_shaped` or `minecraft:crafting_shapeless` recipe.'
+  _globals['_SMELTTASK'].fields_by_name['input']._loaded_options = None
+  _globals['_SMELTTASK'].fields_by_name['input']._serialized_options = b'\342\363\030= \001(\001Z4Items to cook. They must fit a known cooking recipe.\260\001\001'
+  _globals['_SMELTTASK'].fields_by_name['count']._loaded_options = None
+  _globals['_SMELTTASK'].fields_by_name['count']._serialized_options = b'\342\363\0305 \0012\002\020\001A\000\000\000\000\000\000\000\000H\001Z\"Input items to cook. At most 4096.'
+  _globals['_SMELTTASK'].fields_by_name['fuel']._loaded_options = None
+  _globals['_SMELTTASK'].fields_by_name['fuel']._serialized_options = b'\342\363\0304Z2Limits the fuel, which defaults to any valid fuel.'
+  _globals['_SMELTTASK'].fields_by_name['station']._loaded_options = None
+  _globals['_SMELTTASK'].fields_by_name['station']._serialized_options = b'\342\363\030CZAThe furnace to use. Needed unless a furnace menu is already open.'
+  _globals['_SMELTTASK']._loaded_options = None
+  _globals['_SMELTTASK']._serialized_options = b'\332\363\0303\n\005smelt\022\017SmeltTaskResult\032\031Cooks items in a furnace.'
+  _globals['_BREWTASK'].fields_by_name['input']._loaded_options = None
+  _globals['_BREWTASK'].fields_by_name['input']._serialized_options = b'\342\363\030  \001(\001Z\027Potion bottles to brew.\260\001\001'
+  _globals['_BREWTASK'].fields_by_name['ingredient']._loaded_options = None
+  _globals['_BREWTASK'].fields_by_name['ingredient']._serialized_options = b'\342\363\030\033 \001(\001Z\022Ingredient to add.\260\001\001'
+  _globals['_BREWTASK'].fields_by_name['count']._loaded_options = None
+  _globals['_BREWTASK'].fields_by_name['count']._serialized_options = b'\342\363\0301 \0012\002\020\001A\000\000\000\000\000\000\000\000H\001Z\036Bottles to brew. At most 4096.'
+  _globals['_BREWTASK'].fields_by_name['fuel']._loaded_options = None
+  _globals['_BREWTASK'].fields_by_name['fuel']._serialized_options = b'\342\363\0302Z0Limits the fuel, which defaults to blaze powder.'
+  _globals['_BREWTASK'].fields_by_name['station']._loaded_options = None
+  _globals['_BREWTASK'].fields_by_name['station']._serialized_options = b'\342\363\030>Z<The brewing stand to use. Needed unless one is already open.'
+  _globals['_BREWTASK'].fields_by_name['expected_result']._loaded_options = None
+  _globals['_BREWTASK'].fields_by_name['expected_result']._serialized_options = b'\342\363\030<Z:Refuses to brew if the predicted potion no longer matches.'
+  _globals['_BREWTASK']._loaded_options = None
+  _globals['_BREWTASK']._serialized_options = b'\332\363\030N\n\004brew\022\016BrewTaskResult\0326Brews potion bottles, using one ingredient per bottle.'
   _globals['_LISTVILLAGERTRADESREQUEST'].fields_by_name['scope']._loaded_options = None
   _globals['_LISTVILLAGERTRADESREQUEST'].fields_by_name['scope']._serialized_options = b'\340A\002'
+  _globals['_VILLAGERTRADETASK'].fields_by_name['offer_index']._loaded_options = None
+  _globals['_VILLAGERTRADETASK'].fields_by_name['offer_index']._serialized_options = b'\342\363\030B \001(\001Z9Zero-based offer index from `recipes.listVillagerTrades`.\260\001\001'
+  _globals['_VILLAGERTRADETASK'].fields_by_name['count']._loaded_options = None
+  _globals['_VILLAGERTRADETASK'].fields_by_name['count']._serialized_options = b'\342\363\0300 \0012\002\020\001A\000\000\000\000\000\000\000\000H\001Z\035Trades to make. At most 4096.'
+  _globals['_VILLAGERTRADETASK'].fields_by_name['expected_result']._loaded_options = None
+  _globals['_VILLAGERTRADETASK'].fields_by_name['expected_result']._serialized_options = b'\342\363\030;Z9Refuses to trade if the offer\'s result no longer matches.'
+  _globals['_VILLAGERTRADETASK'].fields_by_name['close_when_done']._loaded_options = None
+  _globals['_VILLAGERTRADETASK'].fields_by_name['close_when_done']._serialized_options = b'\342\363\03042\002\010\000Z.Closes the trade menu after a successful task.'
+  _globals['_VILLAGERTRADETASK']._loaded_options = None
+  _globals['_VILLAGERTRADETASK']._serialized_options = b'\332\363\030Z\n\016villager_trade\022\027VillagerTradeTaskResult\032/Trades with the merchant menu the bot has open.'
   _globals['_RECIPESERVICE'].methods_by_name['ListRecipes']._loaded_options = None
   _globals['_RECIPESERVICE'].methods_by_name['ListRecipes']._serialized_options = b'\312\363\030+\n\014List recipes\032\rREAD_BOT_INFO\"\014instance.bot\202\323\344\223\002\r\022\013/v1/recipes'
   _globals['_RECIPESERVICE'].methods_by_name['CanCraft']._loaded_options = None
   _globals['_RECIPESERVICE'].methods_by_name['CanCraft']._serialized_options = b'\312\363\0305\n\026Check recipe materials\032\rREAD_BOT_INFO\"\014instance.bot\202\323\344\223\002\031\"\024/v1/recipes:canCraft:\001*'
   _globals['_RECIPESERVICE'].methods_by_name['ListVillagerTrades']._loaded_options = None
   _globals['_RECIPESERVICE'].methods_by_name['ListVillagerTrades']._serialized_options = b'\312\363\0303\n\024List villager trades\032\rREAD_BOT_INFO\"\014instance.bot\202\323\344\223\002\035\022\033/v1/recipes/villager-trades'
-  _globals['_INGREDIENTCHOICE']._serialized_start=223
-  _globals['_INGREDIENTCHOICE']._serialized_end=310
-  _globals['_RECIPESNAPSHOT']._serialized_start=313
-  _globals['_RECIPESNAPSHOT']._serialized_end=701
-  _globals['_LISTRECIPESREQUEST']._serialized_start=704
-  _globals['_LISTRECIPESREQUEST']._serialized_end=1016
-  _globals['_LISTRECIPESRESPONSE']._serialized_start=1019
-  _globals['_LISTRECIPESRESPONSE']._serialized_end=1172
-  _globals['_CANCRAFTREQUEST']._serialized_start=1174
-  _globals['_CANCRAFTREQUEST']._serialized_end=1293
-  _globals['_MISSINGINGREDIENT']._serialized_start=1296
-  _globals['_MISSINGINGREDIENT']._serialized_end=1434
-  _globals['_CANCRAFTRESPONSE']._serialized_start=1437
-  _globals['_CANCRAFTRESPONSE']._serialized_end=1659
-  _globals['_CRAFTTASK']._serialized_start=1662
-  _globals['_CRAFTTASK']._serialized_end=1795
-  _globals['_CRAFTTASKRESULT']._serialized_start=1797
-  _globals['_CRAFTTASKRESULT']._serialized_end=1896
-  _globals['_SMELTTASK']._serialized_start=1899
-  _globals['_SMELTTASK']._serialized_end=2113
-  _globals['_SMELTTASKRESULT']._serialized_start=2115
-  _globals['_SMELTTASKRESULT']._serialized_end=2190
-  _globals['_BREWTASK']._serialized_start=2193
-  _globals['_BREWTASK']._serialized_end=2558
-  _globals['_BREWTASKRESULT']._serialized_start=2560
-  _globals['_BREWTASKRESULT']._serialized_end=2634
-  _globals['_VILLAGERTRADEOFFERSNAPSHOT']._serialized_start=2637
-  _globals['_VILLAGERTRADEOFFERSNAPSHOT']._serialized_end=3192
-  _globals['_LISTVILLAGERTRADESREQUEST']._serialized_start=3194
-  _globals['_LISTVILLAGERTRADESREQUEST']._serialized_end=3277
-  _globals['_LISTVILLAGERTRADESRESPONSE']._serialized_start=3280
-  _globals['_LISTVILLAGERTRADESRESPONSE']._serialized_end=3576
-  _globals['_VILLAGERTRADETASK']._serialized_start=3579
-  _globals['_VILLAGERTRADETASK']._serialized_end=3786
-  _globals['_VILLAGERTRADETASKRESULT']._serialized_start=3788
-  _globals['_VILLAGERTRADETASKRESULT']._serialized_end=3914
-  _globals['_RECIPESERVICE']._serialized_start=3917
-  _globals['_RECIPESERVICE']._serialized_end=4443
+  _globals['_INGREDIENTCHOICE']._serialized_start=251
+  _globals['_INGREDIENTCHOICE']._serialized_end=338
+  _globals['_RECIPESNAPSHOT']._serialized_start=341
+  _globals['_RECIPESNAPSHOT']._serialized_end=729
+  _globals['_LISTRECIPESREQUEST']._serialized_start=732
+  _globals['_LISTRECIPESREQUEST']._serialized_end=1044
+  _globals['_LISTRECIPESRESPONSE']._serialized_start=1047
+  _globals['_LISTRECIPESRESPONSE']._serialized_end=1200
+  _globals['_CANCRAFTREQUEST']._serialized_start=1202
+  _globals['_CANCRAFTREQUEST']._serialized_end=1321
+  _globals['_MISSINGINGREDIENT']._serialized_start=1324
+  _globals['_MISSINGINGREDIENT']._serialized_end=1462
+  _globals['_CANCRAFTRESPONSE']._serialized_start=1465
+  _globals['_CANCRAFTRESPONSE']._serialized_end=1687
+  _globals['_CRAFTTASK']._serialized_start=1690
+  _globals['_CRAFTTASK']._serialized_end=2183
+  _globals['_CRAFTTASKRESULT']._serialized_start=2185
+  _globals['_CRAFTTASKRESULT']._serialized_end=2284
+  _globals['_SMELTTASK']._serialized_start=2287
+  _globals['_SMELTTASK']._serialized_end=2816
+  _globals['_SMELTTASKRESULT']._serialized_start=2818
+  _globals['_SMELTTASKRESULT']._serialized_end=2893
+  _globals['_BREWTASK']._serialized_start=2896
+  _globals['_BREWTASK']._serialized_end=3662
+  _globals['_BREWTASKRESULT']._serialized_start=3664
+  _globals['_BREWTASKRESULT']._serialized_end=3738
+  _globals['_VILLAGERTRADEOFFERSNAPSHOT']._serialized_start=3741
+  _globals['_VILLAGERTRADEOFFERSNAPSHOT']._serialized_end=4296
+  _globals['_LISTVILLAGERTRADESREQUEST']._serialized_start=4298
+  _globals['_LISTVILLAGERTRADESREQUEST']._serialized_end=4381
+  _globals['_LISTVILLAGERTRADESRESPONSE']._serialized_start=4384
+  _globals['_LISTVILLAGERTRADESRESPONSE']._serialized_end=4680
+  _globals['_VILLAGERTRADETASK']._serialized_start=4683
+  _globals['_VILLAGERTRADETASK']._serialized_end=5236
+  _globals['_VILLAGERTRADETASKRESULT']._serialized_start=5238
+  _globals['_VILLAGERTRADETASKRESULT']._serialized_end=5364
+  _globals['_RECIPESERVICE']._serialized_start=5367
+  _globals['_RECIPESERVICE']._serialized_end=5893
 # @@protoc_insertion_point(module_scope)

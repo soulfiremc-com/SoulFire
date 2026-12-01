@@ -1,10 +1,10 @@
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from datetime import datetime
 from typing import cast
 
 import pytest
-from effect_py import Failure, gen, run_async, scoped, succeed
+from effect_py import Effect, Failure, gen, run_async, scoped, succeed
 from google.protobuf.any_pb2 import Any as AnyMessage
 
 from soulfire.bot import SoulFireBot
@@ -13,7 +13,7 @@ from soulfire.bot_live_connect import BotLiveServiceClient
 from soulfire.bot_live_pb2 import PathfindOptions
 from soulfire.common_pb2 import BlockPosition
 from soulfire.domain_pb2 import ENTITY_CATEGORY_HOSTILE
-from soulfire.errors import SoulFireValidationError
+from soulfire.errors import SoulFireOperationError, SoulFireValidationError
 from soulfire.inventory_pb2 import ItemSelector
 from soulfire.pathfinding import EntityTarget
 from soulfire.recipe_pb2 import BrewTask, CraftTask, SmeltTask, VillagerTradeTask
@@ -455,6 +455,135 @@ async def test_effect_sleep_task_preserves_discovery_and_retry_policy() -> None:
         assert unpacked.retry_interval_ticks == 40
         assert not unpacked.options.allow_mining
         assert not unpacked.options.allow_placing
+
+    await run_async(scoped(workflow).or_die())
+
+
+@pytest.mark.parametrize(
+    ("start", "message"),
+    [
+        (lambda bot: bot.tasks.farm(radius=49), "radius must be between 1 and 48"),
+        (lambda bot: bot.tasks.sleep(search_radius=0), "search_radius must be between 1 and 32"),
+        (
+            lambda bot: bot.tasks.follow_entity(42, distance=0),
+            "distance must be finite and greater than 0",
+        ),
+        (
+            lambda bot: bot.tasks.follow_entity(0),
+            "target network_id must be positive",
+        ),
+        (
+            lambda bot: bot.tasks.ranged_attack(7, minimum_range=20, maximum_range=20),
+            "maximum_range must be finite and greater than minimum_range and at most 64",
+        ),
+        (
+            lambda bot: bot.tasks.guard(
+                BlockPosition(), EntitySelector(), guard_radius=4, return_radius=5
+            ),
+            "return_radius must be finite and greater than 0 and at most guard_radius",
+        ),
+        (
+            lambda bot: bot.tasks.stash(BlockPosition(), []),
+            "operations must contain between 1 and 64 items",
+        ),
+        (
+            lambda bot: bot.tasks.withdraw(
+                BlockPosition(), [ContainerTransferSpec(ItemSelector(), 0)]
+            ),
+            "transfer count must be between 1 and 1,000,000",
+        ),
+        (lambda bot: bot.tasks.craft(""), "recipe_id must not be empty"),
+        (
+            lambda bot: bot.tasks.explore(radius=4096, waypoint_spacing=8),
+            "radius must span at most 32 waypoint intervals",
+        ),
+        (
+            lambda bot: bot.tasks.collect_blocks(),
+            "block_ids or tags must contain at least one selector",
+        ),
+        (
+            lambda bot: bot.tasks.build(
+                BlockPosition(),
+                [SchematicBlock(0, 0, 0, "minecraft:stone")],
+                partition_index=2,
+                partition_count=2,
+            ),
+            "partition_index must be non-negative and less than partition_count",
+        ),
+    ],
+)
+async def test_generated_task_rejects_invalid_input_before_sending(
+    start: Callable[[SoulFireBot], Effect[object, SoulFireOperationError]], message: str
+) -> None:
+
+    @gen
+    def workflow():
+        yield from succeed(None)
+        service = SyncTaskService()
+        bot = SoulFireBot(
+            "instance-id",
+            "bot-id",
+            cast(BotServiceClient, object()),
+            cast(BotLiveServiceClient, object()),
+            cast(BotTaskServiceClient, service),
+        )
+        result = yield from start(bot).exit()
+        assert isinstance(result, Failure)
+        assert isinstance(result.error, SoulFireValidationError)
+        assert str(result.error) == message
+        assert service.request is None
+
+    await run_async(scoped(workflow).or_die())
+
+
+async def test_generated_run_method_fails_its_stream_on_invalid_input() -> None:
+
+    @gen
+    def workflow():
+        yield from succeed(None)
+        service = SyncTaskService()
+        bot = SoulFireBot(
+            "instance-id",
+            "bot-id",
+            cast(BotServiceClient, object()),
+            cast(BotLiveServiceClient, object()),
+            cast(BotTaskServiceClient, service),
+        )
+        stream = bot.tasks.run_farm(radius=49)
+        result = yield from stream.run_drain().exit()
+        assert isinstance(result, Failure)
+        assert isinstance(result.error, SoulFireValidationError)
+        assert str(result.error) == "radius must be between 1 and 48"
+        assert service.request is None
+
+    await run_async(scoped(workflow).or_die())
+
+
+async def test_generated_task_uses_separate_start_and_run_defaults() -> None:
+
+    @gen
+    def workflow():
+        yield from succeed(None)
+        service = SyncTaskService()
+        bot = SoulFireBot(
+            "instance-id",
+            "bot-id",
+            cast(BotServiceClient, object()),
+            cast(BotLiveServiceClient, object()),
+            cast(BotTaskServiceClient, service),
+        )
+        yield from bot.tasks.farm()
+        assert service.request is not None
+        started = FarmTask()
+        assert service.request.input.Unpack(started)
+
+        yield from bot.tasks.run_farm().run_drain()
+        streamed = FarmTask()
+        assert service.request.input.Unpack(streamed)
+
+        assert (started.maximum_harvests, started.complete_when_no_mature_crops) == (1, True)
+        assert (streamed.maximum_harvests, streamed.complete_when_no_mature_crops) == (0, False)
+        assert started.radius == streamed.radius == 24
 
     await run_async(scoped(workflow).or_die())
 

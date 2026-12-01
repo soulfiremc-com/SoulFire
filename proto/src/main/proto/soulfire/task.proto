@@ -14,6 +14,7 @@ import "soulfire/bot_live.proto";
 import "soulfire/common.proto";
 import "soulfire/domain.proto";
 import "soulfire/inventory.proto";
+import "soulfire/sdk_options.proto";
 import "soulfire/world.proto";
 
 // A resource whose mutation must be coordinated between bot tasks.
@@ -209,8 +210,26 @@ message CancelBotTaskRequest {
 
 // Core task input for persistent path execution.
 message GoToTask {
-  PathfindGoal goal = 1 [(google.api.field_behavior) = REQUIRED];
-  PathfindOptions options = 2;
+  option (soulfire.v1.sdk_task) = {
+    method: "go_to"
+    result: "GoToTaskResult"
+    doc: "Walks to `goal`."
+  };
+
+  PathfindGoal goal = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      doc: "Arrival condition, usually built with `goals`."
+    }
+  ];
+  PathfindOptions options = 2 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
 }
 
 // Core task result for persistent path execution.
@@ -220,11 +239,46 @@ message GoToTaskResult {
 
 // Core task input for continuously following a live entity.
 message FollowEntityTask {
-  PathfindGoal.EntityGoal target = 1 [(google.api.field_behavior) = REQUIRED];
-  PathfindOptions options = 2;
+  option (soulfire.v1.sdk_task) = {
+    method: "follow_entity"
+    result: "FollowEntityTaskResult"
+    doc: "Keeps within `distance` of an entity as it moves."
+    extra_params: [
+      {
+        name: "distance"
+        ts_type: "number"
+        py_type: "float"
+        ts_positional: true
+        default_value: {double_value: 3}
+        min: 0
+        min_exclusive: true
+        doc: "How close to stay, in blocks."
+      }
+    ]
+  };
+
+  PathfindGoal.EntityGoal target = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      adapter: "entity_goal"
+      adapter_args: ["distance"]
+      ts_type: "FollowEntityTarget"
+      py_type: "FollowEntityTarget"
+      doc: "Entity to follow, as a network ID or an entity reference."
+    }
+  ];
+  PathfindOptions options = 2 [(soulfire.v1.sdk_param) = {
+    ts_name: "path"
+    doc: "Pathfinding settings."
+  }];
   // How long the entity may remain unobservable before the task completes.
   // Zero selects the server default.
-  uint32 target_unavailable_timeout_seconds = 3;
+  uint32 target_unavailable_timeout_seconds = 3 [(soulfire.v1.sdk_param) = {
+    default_value: {int_value: 0}
+    doc: "How long the entity may stay out of sight before the task ends. 0 uses the server default of 10. At most 3600."
+  }];
 }
 
 enum FollowEntityCompletionReason {
@@ -239,23 +293,86 @@ message FollowEntityTaskResult {
 
 // Core task input for chasing and attacking one connection-scoped entity.
 message AttackEntityTask {
-  EntityReference target = 1 [(google.api.field_behavior) = REQUIRED];
-  PathfindOptions options = 2;
-  float attack_range = 3;
-  bool sprinting = 4;
+  option (soulfire.v1.sdk_task) = {
+    method: "attack_entity"
+    result: "AttackEntityTaskResult"
+    doc: "Chases one entity and attacks it until it's defeated or the attack limit is reached."
+  };
+
+  EntityReference target = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      adapter: "entity_reference"
+      ts_type: "AttackEntityTarget"
+      py_type: "AttackEntityTarget"
+      doc: "Entity to attack, as a network ID or an entity reference."
+    }
+  ];
+  PathfindOptions options = 2 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
+  float attack_range = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 3}
+      min: 0
+      min_exclusive: true
+      max: 6
+      doc: "Attack reach in blocks."
+    }
+  ];
+  bool sprinting = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Sprints while chasing."
+    }
+  ];
   // Zero attacks until the target is defeated.
-  uint32 maximum_attacks = 5;
+  uint32 maximum_attacks = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Attacks before the task ends. 0 attacks until the target is defeated."
+    }
+  ];
   // How long the target may remain unobservable before the task completes.
   // Zero selects the server default.
-  uint32 target_unavailable_timeout_seconds = 6;
+  uint32 target_unavailable_timeout_seconds = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "How long the target may stay out of sight before the task ends. 0 uses the server default of 10. At most 3600."
+    }
+  ];
   // Defaults to true. Selects the strongest matching melee weapon.
-  optional bool select_best_weapon = 7;
+  optional bool select_best_weapon = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Picks the strongest melee weapon, among `weapon` if set."
+    }
+  ];
   // Restricts automatic weapon selection.
-  optional ItemSelector weapon = 8;
+  optional ItemSelector weapon = 8 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Limits which weapon may be picked."
+    }
+  ];
   // Restores the selected hotbar slot when the task stops.
-  bool restore_selected_slot = 9;
+  bool restore_selected_slot = 9 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Reselects the previous hotbar slot when the task stops."
+    }
+  ];
   // Uses an equipped offhand shield while approaching and between attacks.
-  bool use_offhand_shield = 10;
+  bool use_offhand_shield = 10 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Raises a shield held in the offhand while approaching and between attacks."
+    }
+  ];
 }
 
 enum AttackEntityCompletionReason {
@@ -274,23 +391,98 @@ message AttackEntityTaskResult {
 
 // Finds the nearest matching entity, attacks it, and optionally keeps hunting.
 message AttackNearestTask {
-  EntitySelector selector = 1 [(google.api.field_behavior) = REQUIRED];
+  option (soulfire.v1.sdk_task) = {
+    method: "attack_nearest"
+    result: "AttackNearestTaskResult"
+    doc: "Attacks the nearest entity that matches `selector`, then the next one, up to the target limit."
+  };
+
+  EntitySelector selector = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      doc: "Entities to attack."
+    }
+  ];
   // Search radius around the bot. Zero selects the server default.
-  float radius = 2;
-  PathfindOptions options = 3;
-  float attack_range = 4;
-  bool sprinting = 5;
+  float radius = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 32}
+      min: 0
+      min_exclusive: true
+      max: 128
+      doc: "Search radius around the bot."
+    }
+  ];
+  PathfindOptions options = 3 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
+  float attack_range = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 3}
+      min: 0
+      min_exclusive: true
+      max: 6
+      doc: "Attack reach in blocks."
+    }
+  ];
+  bool sprinting = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Sprints while chasing."
+    }
+  ];
   // Zero allows an unlimited number of attacks.
-  uint32 maximum_attacks = 6;
+  uint32 maximum_attacks = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Attacks per target. 0 means no limit."
+    }
+  ];
   // Zero allows an unlimited number of defeated targets.
-  uint32 maximum_targets = 7;
+  uint32 maximum_targets = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      run_default_value: {int_value: 0}
+      doc: "Targets to defeat. 0 means no limit."
+    }
+  ];
   // Zero waits indefinitely when no target matches.
-  uint32 no_target_timeout_seconds = 8;
+  uint32 no_target_timeout_seconds = 8 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "How long to wait while nothing matches. 0 waits forever. At most 3600."
+    }
+  ];
   // Completes immediately when no matching target is observable.
-  bool complete_when_no_target = 9;
-  optional bool select_best_weapon = 10;
-  optional ItemSelector weapon = 11;
-  bool restore_selected_slot = 12;
+  bool complete_when_no_target = 9 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      run_default_value: {bool_value: false}
+      doc: "Ends at once when no target is in sight."
+    }
+  ];
+  optional bool select_best_weapon = 10 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Picks the strongest melee weapon, among `weapon` if set."
+    }
+  ];
+  optional ItemSelector weapon = 11 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Limits which weapon may be picked."
+    }
+  ];
+  bool restore_selected_slot = 12 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Reselects the previous hotbar slot when the task stops."
+    }
+  ];
 }
 
 enum AttackNearestCompletionReason {
@@ -310,24 +502,106 @@ message AttackNearestTaskResult {
 // Maintains ranged spacing, leads the target, compensates for projectile
 // gravity, and fires a bow or crossbow.
 message RangedAttackTask {
-  EntityReference target = 1 [(google.api.field_behavior) = REQUIRED];
-  PathfindOptions options = 2;
+  option (soulfire.v1.sdk_task) = {
+    method: "ranged_attack"
+    result: "RangedAttackTaskResult"
+    doc: "Shoots an entity with a bow or crossbow from a distance, leading the target and aiming for the arrow's drop."
+  };
+
+  EntityReference target = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      adapter: "entity_reference"
+      ts_type: "AttackEntityTarget"
+      py_type: "AttackEntityTarget"
+      doc: "Entity to shoot, as a network ID or an entity reference."
+    }
+  ];
+  PathfindOptions options = 2 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
   // Zero selects the server default.
-  float minimum_range = 3;
+  float minimum_range = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 8}
+      min: 0
+      min_exclusive: true
+      max: 64
+      max_exclusive: true
+      doc: "Closest distance to shoot from."
+    }
+  ];
   // Zero selects the server default.
-  float maximum_range = 4;
+  float maximum_range = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 24}
+      min_param: "minimum_range"
+      min_exclusive: true
+      max: 64
+      doc: "Farthest distance to shoot from."
+    }
+  ];
   // Zero fires until the target is defeated.
-  uint32 maximum_shots = 5;
+  uint32 maximum_shots = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Shots before the task ends. 0 fires until the target is defeated."
+    }
+  ];
   // Zero selects the server default.
-  uint32 target_unavailable_timeout_seconds = 6;
+  uint32 target_unavailable_timeout_seconds = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 10}
+      min: 0
+      min_exclusive: true
+      max: 3600
+      doc: "How long the target may stay out of sight before the task ends."
+    }
+  ];
   // Restricts automatic bow or crossbow selection.
-  optional ItemSelector weapon = 7;
+  optional ItemSelector weapon = 7 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Limits which bow or crossbow may be picked."
+    }
+  ];
   // Bow draw duration. Crossbows use their item-specific charge duration.
-  uint32 bow_draw_ticks = 8;
-  bool lead_target = 9;
-  bool compensate_gravity = 10;
-  bool strafe = 11;
-  bool restore_selected_slot = 12;
+  uint32 bow_draw_ticks = 8 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 20}
+      min: 3
+      max: 20
+      doc: "Ticks to draw a bow. Crossbows use their own charge time."
+    }
+  ];
+  bool lead_target = 9 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Aims where a moving target will be."
+    }
+  ];
+  bool compensate_gravity = 10 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Aims higher to make up for the arrow's drop."
+    }
+  ];
+  bool strafe = 11 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Moves sideways between shots."
+    }
+  ];
+  bool restore_selected_slot = 12 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Reselects the previous hotbar slot when the task stops."
+    }
+  ];
 }
 
 enum RangedAttackCompletionReason {
@@ -348,18 +622,70 @@ message RangedAttackTaskResult {
 
 // Moves away from the nearest matching threat until the configured distance is safe.
 message FleeTask {
-  EntitySelector threats = 1 [(google.api.field_behavior) = REQUIRED];
+  option (soulfire.v1.sdk_task) = {
+    method: "flee"
+    result: "FleeTaskResult"
+    doc: "Moves away from the nearest threat until it's at a safe distance."
+  };
+
+  EntitySelector threats = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      doc: "Entities to flee from."
+    }
+  ];
   // Starts escaping when a threat is within this distance.
-  float trigger_radius = 2;
+  float trigger_radius = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 8}
+      min: 0
+      min_exclusive: true
+      max: 128
+      doc: "Starts fleeing when a threat is this close."
+    }
+  ];
   // Minimum distance from the selected threat before an escape completes.
-  float safe_distance = 3;
-  PathfindOptions options = 4;
+  float safe_distance = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 16}
+      min_param: "trigger_radius"
+      min_exclusive: true
+      max: 128
+      doc: "How far from the threat counts as safe."
+    }
+  ];
+  PathfindOptions options = 4 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
   // Number of continuously safe seconds before completion.
-  uint32 safe_seconds = 5;
+  uint32 safe_seconds = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 2}
+      min: 0
+      min_exclusive: true
+      doc: "Seconds the bot must stay safe for an escape to count. At most 300."
+    }
+  ];
   // Keeps monitoring when false.
-  bool complete_when_safe = 6;
+  bool complete_when_safe = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      run_default_value: {bool_value: false}
+      doc: "Ends after an escape instead of watching for more."
+    }
+  ];
   // Zero allows unlimited escape cycles.
-  uint32 maximum_escapes = 7;
+  uint32 maximum_escapes = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Escapes before the task ends. 0 means no limit."
+    }
+  ];
 }
 
 enum FleeCompletionReason {
@@ -376,28 +702,144 @@ message FleeTaskResult {
 
 // Defends a fixed position or live entity from matching threats.
 message GuardTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "guard"
+    result: "GuardTaskResult"
+    doc: "Defends a position from `threats`."
+    omit: ["entity"]
+  };
+  option (soulfire.v1.sdk_task) = {
+    method: "protect"
+    result: "GuardTaskResult"
+    doc: "Defends an entity from `threats`."
+    omit: ["position"]
+    ts_options: "GuardTaskOptions"
+  };
+
   oneof subject {
-    BlockPosition position = 1;
-    EntityReference entity = 2;
+    BlockPosition position = 1 [
+      (soulfire.v1.sdk_param) = {
+        ts_positional: true
+        py_positional: true
+        required: true
+        doc: "Position to defend."
+      }
+    ];
+    EntityReference entity = 2 [
+      (soulfire.v1.sdk_param) = {
+        ts_positional: true
+        py_positional: true
+        adapter: "entity_reference"
+        ts_type: "AttackEntityTarget"
+        py_type: "AttackEntityTarget"
+        required: true
+        doc: "Entity to defend, as a network ID or an entity reference."
+      }
+    ];
   }
-  EntitySelector threats = 3 [(google.api.field_behavior) = REQUIRED];
+  EntitySelector threats = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      doc: "Entities to fight."
+    }
+  ];
   // Threat search radius around the protected subject.
-  float guard_radius = 4;
+  float guard_radius = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 16}
+      min: 0
+      min_exclusive: true
+      max: 128
+      doc: "How far around what it guards to look for threats."
+    }
+  ];
   // Stops chasing when the bot or target exceeds this distance from the subject.
-  float maximum_pursuit_distance = 5;
+  float maximum_pursuit_distance = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 24}
+      min_param: "guard_radius"
+      max: 256
+      doc: "Stops chasing beyond this distance from what it guards."
+    }
+  ];
   // Distance from the subject at which the return path completes.
-  float return_radius = 6;
-  PathfindOptions options = 7;
-  float attack_range = 8;
-  bool sprinting = 9;
-  uint32 maximum_attacks = 10;
-  uint32 maximum_targets = 11;
+  float return_radius = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 3}
+      min: 0
+      min_exclusive: true
+      max_param: "guard_radius"
+      doc: "How close to what it guards the bot returns."
+    }
+  ];
+  PathfindOptions options = 7 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
+  float attack_range = 8 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {double_value: 3}
+      min: 0
+      min_exclusive: true
+      max: 6
+      doc: "Attack reach in blocks."
+    }
+  ];
+  bool sprinting = 9 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Sprints while chasing."
+    }
+  ];
+  uint32 maximum_attacks = 10 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Attacks per target. 0 means no limit."
+    }
+  ];
+  uint32 maximum_targets = 11 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Targets to defeat. 0 means no limit."
+    }
+  ];
   // Completes after the area stays clear for this many seconds.
-  bool complete_when_clear = 12;
-  uint32 clear_seconds = 13;
-  optional bool select_best_weapon = 14;
-  optional ItemSelector weapon = 15;
-  bool restore_selected_slot = 16;
+  bool complete_when_clear = 12 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      run_default_value: {bool_value: false}
+      doc: "Ends once no threat has been in range for the clear time."
+    }
+  ];
+  uint32 clear_seconds = 13 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 3}
+      min: 0
+      min_exclusive: true
+      doc: "Seconds without a threat in range that count as clear. At most 300."
+    }
+  ];
+  optional bool select_best_weapon = 14 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Picks the strongest melee weapon, among `weapon` if set."
+    }
+  ];
+  optional ItemSelector weapon = 15 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Limits which weapon may be picked."
+    }
+  ];
+  bool restore_selected_slot = 16 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Reselects the previous hotbar slot when the task stops."
+    }
+  ];
 }
 
 enum GuardCompletionReason {
@@ -418,14 +860,42 @@ message GuardTaskResult {
 // Finds, approaches, and enters a bed. A supplied position pins the task to
 // one bed; otherwise the nearest loaded bed is selected.
 message SleepTask {
-  optional BlockPosition bed = 1;
+  option (soulfire.v1.sdk_task) = {
+    method: "sleep"
+    result: "SleepTaskResult"
+    doc: "Walks to a bed and gets in."
+  };
+
+  optional BlockPosition bed = 1 [(soulfire.v1.sdk_param) = {
+    py_positional: true
+    doc: "Bed to use. Without it, the bot uses the nearest loaded bed within the search radius."
+  }];
   // Search radius used when bed is omitted. Zero selects the server default.
-  uint32 search_radius = 2;
-  PathfindOptions options = 3;
+  uint32 search_radius = 2 [(soulfire.v1.sdk_param) = {
+    default_value: {int_value: 24}
+    min: 0
+    min_exclusive: true
+    max: 32
+    doc: "Search radius in blocks, used when no bed is set."
+  }];
+  PathfindOptions options = 3 [(soulfire.v1.sdk_param) = {
+    ts_name: "path"
+    doc: "Pathfinding settings."
+  }];
   // Keeps retrying while sleep is unavailable, such as during daytime.
-  bool wait_until_possible = 4;
+  bool wait_until_possible = 4 [(soulfire.v1.sdk_param) = {
+    default_value: {bool_value: false}
+    run_default_value: {bool_value: true}
+    doc: "Keeps trying while sleeping isn't possible, such as during the day."
+  }];
   // Delay between rejected sleep attempts. Zero selects the server default.
-  uint32 retry_interval_ticks = 5;
+  uint32 retry_interval_ticks = 5 [(soulfire.v1.sdk_param) = {
+    default_value: {int_value: 20}
+    min: 0
+    min_exclusive: true
+    max: 1200
+    doc: "Ticks between refused attempts."
+  }];
 }
 
 enum SleepCompletionReason {
@@ -442,18 +912,66 @@ message SleepTaskResult {
 
 // Casts, detects bites on the game thread, reels in, and repeats.
 message FishTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "fish"
+    result: "FishTaskResult"
+    doc: "Casts, waits for a bite, reels in, and repeats."
+  };
+
   // Zero keeps fishing until cancellation.
-  uint32 maximum_catches = 1;
+  uint32 maximum_catches = 1 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      run_default_value: {int_value: 0}
+      doc: "Catches before the task ends. 0 fishes until cancelled."
+    }
+  ];
   // Restricts which fishing rod may be selected.
-  optional ItemSelector rod = 2;
+  optional ItemSelector rod = 2 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Limits which fishing rod may be picked."
+    }
+  ];
   // Zero selects the server default.
-  uint32 cast_timeout_ticks = 3;
+  uint32 cast_timeout_ticks = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 100}
+      min: 0
+      min_exclusive: true
+      max: 1200
+      doc: "Ticks to wait for a cast to land."
+    }
+  ];
   // Zero selects the server default.
-  uint32 bite_timeout_ticks = 4;
-  bool complete_when_no_rod = 5;
-  bool restore_selected_slot = 6;
+  uint32 bite_timeout_ticks = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 12000}
+      min: 0
+      min_exclusive: true
+      max: 72000
+      doc: "Ticks to wait for a bite."
+    }
+  ];
+  bool complete_when_no_rod = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      run_default_value: {bool_value: false}
+      doc: "Ends when the bot has no fishing rod."
+    }
+  ];
+  bool restore_selected_slot = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Reselects the previous hotbar slot when the task stops."
+    }
+  ];
   // Zero allows failed casts until another completion condition is met.
-  uint32 maximum_failed_casts = 7;
+  uint32 maximum_failed_casts = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Failed casts before the task ends. 0 means no limit."
+    }
+  ];
 }
 
 enum FishCompletionReason {
@@ -472,21 +990,61 @@ message FishTaskResult {
 // Harvests mature crops in a bounded area and replants crops that require it.
 // An omitted center follows the bot between scans.
 message FarmTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "farm"
+    result: "FarmTaskResult"
+    doc: "Harvests mature crops around `center` and replants the ones that need it."
+  };
+
   // Empty selects every crop strategy supported by the server.
-  repeated string crop_ids = 1;
-  optional BlockPosition center = 2;
+  repeated string crop_ids = 1 [(soulfire.v1.sdk_param) = {
+    py_positional: true
+    doc: "Crops to farm. Empty farms every crop SoulFire supports."
+  }];
+  optional BlockPosition center = 2 [(soulfire.v1.sdk_param) = {
+    doc: "Center of the farm. Without it, the bot uses its position at each scan."
+  }];
   // Zero selects the server default.
-  uint32 radius = 3;
+  uint32 radius = 3 [(soulfire.v1.sdk_param) = {
+    default_value: {int_value: 24}
+    min: 0
+    min_exclusive: true
+    max: 48
+    doc: "Farm radius in blocks."
+  }];
   // Zero keeps farming until cancellation.
-  uint32 maximum_harvests = 4;
-  bool replant = 5;
+  uint32 maximum_harvests = 4 [(soulfire.v1.sdk_param) = {
+    default_value: {int_value: 1}
+    run_default_value: {int_value: 0}
+    doc: "Harvests before the task ends. 0 farms until cancelled."
+  }];
+  bool replant = 5 [(soulfire.v1.sdk_param) = {
+    default_value: {bool_value: true}
+    doc: "Replants harvested crops."
+  }];
   // Completes instead of waiting for another crop to mature.
-  bool complete_when_no_mature_crops = 6;
-  PathfindOptions options = 7;
+  bool complete_when_no_mature_crops = 6 [(soulfire.v1.sdk_param) = {
+    default_value: {bool_value: true}
+    run_default_value: {bool_value: false}
+    doc: "Ends instead of waiting for a crop to grow."
+  }];
+  PathfindOptions options = 7 [(soulfire.v1.sdk_param) = {
+    ts_name: "path"
+    doc: "Pathfinding settings."
+  }];
   // Delay between scans when no mature crop is available.
   // Zero selects the server default.
-  uint32 rescan_interval_ticks = 8;
-  bool restore_selected_slot = 9;
+  uint32 rescan_interval_ticks = 8 [(soulfire.v1.sdk_param) = {
+    default_value: {int_value: 100}
+    min: 0
+    min_exclusive: true
+    max: 72000
+    doc: "Ticks between scans while nothing is mature."
+  }];
+  bool restore_selected_slot = 9 [(soulfire.v1.sdk_param) = {
+    default_value: {bool_value: true}
+    doc: "Reselects the previous hotbar slot when the task stops."
+  }];
 }
 
 enum FarmCompletionReason {
@@ -507,24 +1065,95 @@ message FarmTaskResult {
 // Feeds compatible adult animals and confirms the server love-mode event for
 // both parents.
 message BreedTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "breed"
+    result: "BreedTaskResult"
+    doc: "Feeds pairs of adult animals until the server confirms both are in love mode."
+  };
+
   // Empty selects every observable Animal subtype.
-  EntitySelector animals = 1;
+  EntitySelector animals = 1 [
+    (soulfire.v1.sdk_param) = {
+      py_positional: true
+      doc: "Animals to breed. Without it, any animal."
+    }
+  ];
   // Empty accepts any item recognized as food by both selected animals.
-  optional ItemSelector food = 2;
-  optional BlockPosition center = 3;
+  optional ItemSelector food = 2 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Food to use. Without it, any food both animals accept."
+    }
+  ];
+  optional BlockPosition center = 3 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Center of the search. Without it, the bot uses its position."
+    }
+  ];
   // Zero selects the server default.
-  uint32 radius = 4;
+  uint32 radius = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 24}
+      min: 0
+      min_exclusive: true
+      max: 64
+      doc: "Search radius in blocks."
+    }
+  ];
   // Zero keeps breeding pairs until cancellation.
-  uint32 maximum_pairs = 5;
-  bool complete_when_no_pair = 6;
-  bool complete_when_no_food = 7;
-  PathfindOptions options = 8;
+  uint32 maximum_pairs = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      run_default_value: {int_value: 0}
+      doc: "Pairs to breed before the task ends. 0 breeds until cancelled."
+    }
+  ];
+  bool complete_when_no_pair = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      run_default_value: {bool_value: false}
+      doc: "Ends when no pair is found."
+    }
+  ];
+  bool complete_when_no_food = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      run_default_value: {bool_value: false}
+      doc: "Ends when the bot has no food for the animals."
+    }
+  ];
+  PathfindOptions options = 8 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
   // Delay between scans when no compatible pair is available.
   // Zero selects the server default.
-  uint32 rescan_interval_ticks = 9;
+  uint32 rescan_interval_ticks = 9 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 100}
+      min: 0
+      min_exclusive: true
+      max: 72000
+      doc: "Ticks between scans while no pair is found."
+    }
+  ];
   // Zero selects the server default.
-  uint32 breeding_timeout_ticks = 10;
-  bool restore_selected_slot = 11;
+  uint32 breeding_timeout_ticks = 10 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 100}
+      min: 0
+      min_exclusive: true
+      max: 1200
+      doc: "Ticks to wait for the animals to enter love mode."
+    }
+  ];
+  bool restore_selected_slot = 11 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Reselects the previous hotbar slot when the task stops."
+    }
+  ];
 }
 
 enum BreedCompletionReason {
@@ -544,20 +1173,69 @@ message BreedTaskResult {
 
 // Visits coordinated frontier cells around an origin.
 message ExploreTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "explore"
+    result: "ExploreTaskResult"
+    doc: "Visits unexplored cells around the origin."
+    validator: "validate_explore_task"
+  };
+
   // Omitted origin uses the bot position when the task starts.
-  optional BlockPosition origin = 1;
+  optional BlockPosition origin = 1 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Center of the area. Without it, the bot uses its position when the task starts."
+    }
+  ];
   // Maximum horizontal distance from the origin. Zero selects the server
   // default.
-  uint32 radius = 2;
+  uint32 radius = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 256}
+      min: 0
+      min_exclusive: true
+      max: 4096
+      doc: "Horizontal distance from the origin."
+    }
+  ];
   // Distance between frontier cells. Zero selects the server default.
-  uint32 waypoint_spacing = 3;
+  uint32 waypoint_spacing = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 64}
+      min: 8
+      max: 512
+      doc: "Blocks between waypoints."
+    }
+  ];
   // Zero explores every frontier cell or runs until cancellation.
-  uint32 maximum_waypoints = 4;
-  PathfindOptions options = 5;
+  uint32 maximum_waypoints = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      run_default_value: {int_value: 0}
+      doc: "Waypoints before the task ends. 0 explores until every cell is visited or the task is cancelled."
+    }
+  ];
+  PathfindOptions options = 5 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
   // Returns to the origin after a bounded waypoint limit.
-  bool return_to_origin = 6;
+  bool return_to_origin = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Goes back to the origin after the last waypoint."
+    }
+  ];
   // Shared purpose groups frontier claims across bots.
-  string purpose = 7;
+  string purpose = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {string_value: "sdk-explore"}
+      min_length: 1
+      max_length: 64
+      doc: "Bots with the same purpose share out the cells."
+    }
+  ];
 }
 
 enum ExploreCompletionReason {
@@ -591,13 +1269,57 @@ message ContainerTransferOperation {
 
 // Navigates to a block container, opens it, and performs semantic transfers.
 message ContainerTransferTask {
-  BlockPosition container = 1 [(google.api.field_behavior) = REQUIRED];
+  option (soulfire.v1.sdk_task) = {
+    method: "stash"
+    result: "ContainerTransferTaskResult"
+    doc: "Walks to the container, opens it and puts the items in."
+    fixed: {field: "direction" value: {string_value: "CONTAINER_TRANSFER_DIRECTION_DEPOSIT"}}
+    ts_options: "ContainerTransferTaskOptions"
+  };
+  option (soulfire.v1.sdk_task) = {
+    method: "withdraw"
+    result: "ContainerTransferTaskResult"
+    doc: "Walks to the container, opens it and takes the items out."
+    fixed: {field: "direction" value: {string_value: "CONTAINER_TRANSFER_DIRECTION_WITHDRAW"}}
+    ts_options: "ContainerTransferTaskOptions"
+  };
+
+  BlockPosition container = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      doc: "Container to open."
+    }
+  ];
   ContainerTransferDirection direction = 2 [(google.api.field_behavior) = REQUIRED];
-  repeated ContainerTransferOperation operations = 3 [(google.api.field_behavior) = REQUIRED];
-  PathfindOptions options = 4;
+  repeated ContainerTransferOperation operations = 3 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      adapter: "container_transfer_operations"
+      ts_type: "readonly ContainerTransferSpec[]"
+      py_type: "Iterable[ContainerTransferSpec | ContainerTransferOperation]"
+      min_length: 1
+      max_length: 64
+      doc: "Items to move."
+    }
+  ];
+  PathfindOptions options = 4 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
   // Closes the menu after a successful transfer. Failed or cancelled tasks
   // always close a menu they opened.
-  bool close_container = 5;
+  bool close_container = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Closes the container after a successful transfer. A failed or cancelled task always closes a container it opened."
+    }
+  ];
 }
 
 enum ContainerTransferCompletionReason {
@@ -622,16 +1344,57 @@ message ContainerTransferTaskResult {
 
 // Core task input for resource-aware automatic eating.
 message AutoEatTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "auto_eat"
+    result: "AutoEatTaskResult"
+    doc: "Eats when the food level drops to the threshold."
+  };
+
   // Empty selects any safe edible food.
-  repeated string food_item_ids = 1;
+  repeated string food_item_ids = 1 [
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      doc: "Foods to eat. Empty eats any safe food."
+    }
+  ];
   // Zero selects the server default of 14.
-  uint32 food_level = 2;
+  uint32 food_level = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 14}
+      min: 0
+      max: 20
+      doc: "Eats when the food level is at or below this."
+    }
+  ];
   // Zero selects the server default.
-  uint32 check_interval_ticks = 3;
+  uint32 check_interval_ticks = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 20}
+      min: 0
+      min_exclusive: true
+      doc: "Ticks between checks. At most 1200."
+    }
+  ];
   // Zero keeps the task active until cancelled.
-  uint32 maximum_meals = 4;
-  bool complete_when_no_food = 5;
-  bool restore_selected_slot = 6;
+  uint32 maximum_meals = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Meals before the task ends. 0 keeps going until cancelled."
+    }
+  ];
+  bool complete_when_no_food = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Ends when the bot has no food."
+    }
+  ];
+  bool restore_selected_slot = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Reselects the previous hotbar slot when the task stops."
+    }
+  ];
 }
 
 enum AutoEatCompletionReason {
@@ -649,10 +1412,26 @@ message AutoEatTaskResult {
 
 // Core task input for automatically respawning after death.
 message AutoRespawnTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "auto_respawn"
+    result: "AutoRespawnTaskResult"
+    doc: "Respawns after each death."
+  };
+
   // Delay between observing death and requesting a respawn.
-  uint32 respawn_delay_ticks = 1;
+  uint32 respawn_delay_ticks = 1 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Ticks between death and respawn. At most 12000."
+    }
+  ];
   // Zero keeps the task active until cancelled.
-  uint32 maximum_respawns = 2;
+  uint32 maximum_respawns = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Respawns before the task ends. 0 keeps going until cancelled."
+    }
+  ];
 }
 
 enum AutoRespawnCompletionReason {
@@ -667,13 +1446,41 @@ message AutoRespawnTaskResult {
 
 // Core task input for keeping a totem in the offhand.
 message AutoTotemTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "auto_totem"
+    result: "AutoTotemTaskResult"
+    doc: "Keeps a totem of undying in the offhand."
+  };
+
   // Zero selects the server default.
-  uint32 check_interval_ticks = 1;
+  uint32 check_interval_ticks = 1 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 20}
+      min: 0
+      min_exclusive: true
+      doc: "Ticks between checks. At most 1200."
+    }
+  ];
   // Zero keeps the task active until cancelled.
-  uint32 maximum_equips = 2;
-  bool complete_when_no_totem = 3;
+  uint32 maximum_equips = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Equips before the task ends. 0 keeps going until cancelled."
+    }
+  ];
+  bool complete_when_no_totem = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Ends when the bot has no totem."
+    }
+  ];
   // When false, a non-totem offhand item is left untouched.
-  bool replace_occupied_offhand = 4;
+  bool replace_occupied_offhand = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Swaps out another item held in the offhand. Otherwise it's left alone."
+    }
+  ];
 }
 
 enum AutoTotemCompletionReason {
@@ -689,11 +1496,34 @@ message AutoTotemTaskResult {
 
 // Core task input for keeping the strongest available armor equipped.
 message AutoArmorTask {
+  option (soulfire.v1.sdk_task) = {
+    method: "auto_armor"
+    result: "AutoArmorTaskResult"
+    doc: "Keeps the best armor the bot has equipped."
+  };
+
   // Zero selects the server default.
-  uint32 check_interval_ticks = 1;
+  uint32 check_interval_ticks = 1 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 20}
+      min: 0
+      min_exclusive: true
+      doc: "Ticks between checks. At most 1200."
+    }
+  ];
   // Zero keeps the task active until cancelled.
-  uint32 maximum_equips = 2;
-  bool complete_when_no_upgrade = 3;
+  uint32 maximum_equips = 2 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Equips before the task ends. 0 keeps going until cancelled."
+    }
+  ];
+  bool complete_when_no_upgrade = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Ends when no better armor is available."
+    }
+  ];
 }
 
 enum AutoArmorCompletionReason {
@@ -709,22 +1539,77 @@ message AutoArmorTaskResult {
 
 // Core task input for finding and mining matching blocks.
 message CollectBlocksTask {
-  repeated string block_ids = 1;
-  repeated string tags = 2;
+  option (soulfire.v1.sdk_task) = {
+    method: "collect_blocks"
+    result: "CollectBlocksTaskResult"
+    doc: "Finds and mines matching blocks."
+    validator: "validate_collect_blocks_task"
+  };
+
+  repeated string block_ids = 1 [
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      adapter: "selector_block_ids"
+      ts_type: "string | readonly string[]"
+      py_type: "str | Iterable[str]"
+      doc: "Block IDs, or tags prefixed with `#`, as one string or a list."
+    }
+  ];
+  repeated string tags = 2 [
+    (soulfire.v1.sdk_param) = {
+      adapter: "selector_tags"
+      adapter_args: ["block_ids"]
+      doc: "Block tags to match, besides the block IDs."
+    }
+  ];
   // Zero selects one block.
-  uint32 count = 3;
+  uint32 count = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      min: 0
+      min_exclusive: true
+      doc: "Blocks to collect."
+    }
+  ];
   // Zero selects the server default.
-  uint32 search_radius = 4;
-  PathfindOptions options = 5;
+  uint32 search_radius = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 32}
+      min: 0
+      min_exclusive: true
+      doc: "Search radius in blocks. At most 64."
+    }
+  ];
+  PathfindOptions options = 5 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
   // Excludes targets with fluid above them up to the bot's current elevation.
   // Useful when a caller cannot safely manage underwater collection.
-  bool avoid_submerged_targets = 6;
+  bool avoid_submerged_targets = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Skips blocks with fluid above them, up to the bot's height."
+    }
+  ];
   // Only selects targets that the bot can currently see. Visibility is
   // reevaluated after every collected block, allowing newly exposed targets
   // to become eligible without routing toward hidden blocks.
-  bool require_line_of_sight = 7;
+  bool require_line_of_sight = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Only picks blocks the bot can see, checked again after each block."
+    }
+  ];
   // Restricts candidate block elevations. An omitted bound is unbounded.
-  IntRange target_y_range = 8;
+  IntRange target_y_range = 8 [
+    (soulfire.v1.sdk_param) = {
+      doc: "Only blocks between these heights. A missing bound is open."
+    }
+  ];
 }
 
 enum CollectBlocksCompletionReason {
@@ -774,11 +1659,45 @@ message CollectBlocksTaskProgressDetail {
 
 // Clears every diggable block in an inclusive cuboid.
 message ExcavateTask {
-  BlockPosition corner_a = 1 [(google.api.field_behavior) = REQUIRED];
-  BlockPosition corner_b = 2 [(google.api.field_behavior) = REQUIRED];
-  PathfindOptions options = 3;
+  option (soulfire.v1.sdk_task) = {
+    method: "excavate"
+    result: "ExcavateTaskResult"
+    doc: "Clears every diggable block in the cuboid between two corners, both included. At most 32,768 blocks."
+  };
+
+  BlockPosition corner_a = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_name: "from"
+      py_name: "from_position"
+      ts_positional: true
+      py_positional: true
+      doc: "One corner of the cuboid."
+    }
+  ];
+  BlockPosition corner_b = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_name: "to"
+      py_name: "to_position"
+      ts_positional: true
+      py_positional: true
+      doc: "The opposite corner."
+    }
+  ];
+  PathfindOptions options = 3 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
   // Zero clears the whole cuboid. A positive limit bounds the task.
-  uint32 maximum_blocks = 4;
+  uint32 maximum_blocks = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Blocks to clear before the task ends. 0 clears the whole cuboid."
+    }
+  ];
 }
 
 enum ExcavateCompletionReason {
@@ -830,18 +1749,91 @@ enum BuildMirror {
 
 // Builds an inline schematic relative to origin.
 message BuildTask {
-  BlockPosition origin = 1 [(google.api.field_behavior) = REQUIRED];
-  repeated BuildBlock blocks = 2 [(google.api.field_behavior) = REQUIRED];
-  BuildRotation rotation = 3;
-  BuildMirror mirror = 4;
-  repeated BuildMaterialSubstitution substitutions = 5;
-  PathfindOptions options = 6;
-  bool break_incorrect_blocks = 7;
-  bool restore_selected_slot = 8;
+  option (soulfire.v1.sdk_task) = {
+    method: "build"
+    result: "BuildTaskResult"
+    doc: "Places the blocks, each at the origin plus its offset. At most 8192 blocks."
+  };
+
+  BlockPosition origin = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      doc: "Position that the offsets start from."
+    }
+  ];
+  repeated BuildBlock blocks = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      adapter: "build_blocks"
+      ts_type: "readonly SchematicBlock[]"
+      py_type: "Iterable[SchematicBlock]"
+      min_length: 1
+      doc: "Blocks to place."
+    }
+  ];
+  BuildRotation rotation = 3 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {string_value: "BUILD_ROTATION_NONE"}
+      doc: "Rotation of the schematic."
+    }
+  ];
+  BuildMirror mirror = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {string_value: "BUILD_MIRROR_NONE"}
+      doc: "Mirroring of the schematic."
+    }
+  ];
+  repeated BuildMaterialSubstitution substitutions = 5 [
+    (soulfire.v1.sdk_param) = {
+      adapter: "build_substitutions"
+      optional: true
+      ts_type: "Readonly<Record<string, readonly string[]>>"
+      py_type: "Mapping[str, Iterable[str]]"
+      doc: "Block IDs that may be placed instead of a block ID of the schematic."
+    }
+  ];
+  PathfindOptions options = 6 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
+  bool break_incorrect_blocks = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Breaks blocks that don't match the schematic."
+    }
+  ];
+  bool restore_selected_slot = 8 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Reselects the previous hotbar slot when the task stops."
+    }
+  ];
   // Deterministically assigns blocks by transformed placement index.
-  uint32 partition_index = 9;
+  uint32 partition_index = 9 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      max_param: "partition_count"
+      max_exclusive: true
+      doc: "Part of the blocks that this bot builds, when bots split them."
+    }
+  ];
   // One means no partitioning. Zero also selects one.
-  uint32 partition_count = 10;
+  uint32 partition_count = 10 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 1}
+      min: 0
+      min_exclusive: true
+      doc: "Number of parts that the blocks are split into."
+    }
+  ];
 }
 
 enum BuildBlockStatus {
@@ -889,15 +1881,69 @@ message LoadoutRequirement {
 
 // Restocks and deposits against a block container until cancelled or bounded.
 message MaintainLoadoutTask {
-  BlockPosition container = 1 [(google.api.field_behavior) = REQUIRED];
-  repeated LoadoutRequirement requirements = 2 [(google.api.field_behavior) = REQUIRED];
-  PathfindOptions options = 3;
+  option (soulfire.v1.sdk_task) = {
+    method: "maintain_loadout"
+    result: "MaintainLoadoutTaskResult"
+    doc: "Keeps each requirement's count in range by withdrawing from and depositing to the container."
+  };
+
+  BlockPosition container = 1 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      doc: "Container to use."
+    }
+  ];
+  repeated LoadoutRequirement requirements = 2 [
+    (google.api.field_behavior) = REQUIRED,
+    (soulfire.v1.sdk_param) = {
+      ts_positional: true
+      py_positional: true
+      required: true
+      adapter: "loadout_requirements"
+      ts_type: "readonly LoadoutRequirementSpec[]"
+      py_type: "Iterable[LoadoutRequirementSpec | LoadoutRequirement]"
+      min_length: 1
+      max_length: 64
+      doc: "Item counts to keep."
+    }
+  ];
+  PathfindOptions options = 3 [
+    (soulfire.v1.sdk_param) = {
+      ts_name: "path"
+      doc: "Pathfinding settings."
+    }
+  ];
   // Zero selects the server default.
-  uint32 check_interval_ticks = 4;
+  uint32 check_interval_ticks = 4 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 100}
+      min: 0
+      min_exclusive: true
+      doc: "Ticks between checks. At most 72000."
+    }
+  ];
   // Zero keeps monitoring until cancelled.
-  uint32 maximum_rebalances = 5;
-  bool complete_when_satisfied = 6;
-  bool close_container = 7;
+  uint32 maximum_rebalances = 5 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {int_value: 0}
+      doc: "Rebalances before the task ends. 0 keeps going until cancelled."
+    }
+  ];
+  bool complete_when_satisfied = 6 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: false}
+      doc: "Ends once every requirement is met."
+    }
+  ];
+  bool close_container = 7 [
+    (soulfire.v1.sdk_param) = {
+      default_value: {bool_value: true}
+      doc: "Closes the container after each rebalance."
+    }
+  ];
 }
 
 message LoadoutRequirementResult {

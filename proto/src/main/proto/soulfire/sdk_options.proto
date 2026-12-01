@@ -1,0 +1,111 @@
+syntax = "proto3";
+
+option java_package = "com.soulfiremc.grpc.generated";
+option java_multiple_files = true;
+option java_outer_classname = "SdkOptionsProto";
+
+package soulfire.v1;
+
+import "google/protobuf/descriptor.proto";
+
+// Describes one pair of SDK methods generated for a task input message.
+//
+// Each language gets a method that returns a task handle and a method that
+// streams events. TypeScript names them followEntity and runFollowEntity.
+// Python names them follow_entity and run_follow_entity. A message can have
+// more than one pair, such as stash and withdraw for ContainerTransferTask.
+message SdkTaskOptions {
+  // Base method name in snake_case, such as "follow_entity".
+  string method = 1;
+  // Name of the result message in the same package.
+  string result = 2;
+  // Summary for the generated methods.
+  string doc = 3;
+  // Parameters that do not map to one field. A field adapter uses them.
+  repeated SdkParamOptions extra_params = 4;
+  // Name of the TypeScript options type. Methods with the same name share
+  // it. Defaults to the PascalCase method name followed by "TaskOptions".
+  string ts_options = 5;
+  // Fields that these methods do not expose, such as another member of a oneof.
+  repeated string omit = 6;
+  // Fields that these methods set to a fixed value.
+  repeated SdkFixedValue fixed = 7;
+  // Hand-written function that checks the built task input, for rules that
+  // the parameter options cannot express.
+  string validator = 8;
+}
+
+message SdkFixedValue {
+  string field = 1;
+  SdkValue value = 2;
+}
+
+message SdkValue {
+  oneof kind {
+    bool bool_value = 1;
+    int64 int_value = 2;
+    double double_value = 3;
+    // A string, or the name of an enum value for an enum field.
+    string string_value = 4;
+  }
+}
+
+// Describes the SDK parameter for one task field, or one extra parameter.
+//
+// Both SDKs check the bounds before they send the task.
+message SdkParamOptions {
+  // Name in snake_case. Required for extra parameters. Fields use their own name.
+  string name = 1;
+  // TypeScript name, when it must differ from the camelCase name.
+  string ts_name = 2;
+  // Python name, when it must differ from the snake_case name.
+  string py_name = 3;
+  // Positional in TypeScript. Other parameters go in the options object.
+  bool ts_positional = 4;
+  // Positional in Python. Other parameters are keyword-only.
+  bool py_positional = 5;
+  // Default for both methods.
+  SdkValue default_value = 6;
+  // Default for the streaming method, when it differs from default_value.
+  SdkValue run_default_value = 7;
+  // Lowest accepted value.
+  optional double min = 8;
+  // Makes min or min_param exclusive.
+  bool min_exclusive = 9;
+  // Highest accepted value.
+  optional double max = 10;
+  // Parameter documentation. The generator adds the default and the bounds.
+  string doc = 11;
+  // Hand-written function that builds the field value. It gets this parameter
+  // and then the parameters named in adapter_args.
+  string adapter = 12;
+  repeated string adapter_args = 13;
+  // Parameter type, when the field type does not fit. Required for extra
+  // parameters. Names that are not built in come from the adapter module.
+  string ts_type = 14;
+  string py_type = 15;
+  // Makes max or max_param exclusive.
+  bool max_exclusive = 16;
+  // Parameter whose value is the lowest accepted value.
+  string min_param = 17;
+  // Parameter whose value is the highest accepted value.
+  string max_param = 18;
+  // Fewest items or characters in the built field.
+  optional uint32 min_length = 19;
+  // Most items or characters in the built field.
+  optional uint32 max_length = 20;
+  // Lets callers leave out an adapter parameter. The adapter then gets
+  // undefined in TypeScript and None in Python.
+  bool optional = 21;
+  // Makes callers pass the parameter when the field lacks REQUIRED behavior,
+  // such as a member of a oneof.
+  bool required = 22;
+}
+
+extend google.protobuf.MessageOptions {
+  repeated SdkTaskOptions sdk_task = 51003;
+}
+
+extend google.protobuf.FieldOptions {
+  SdkParamOptions sdk_param = 51004;
+}

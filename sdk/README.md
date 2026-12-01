@@ -51,3 +51,21 @@ bun run sdk:generate
 
 Generation uses the checked-in `buf.gen.yaml`. Do not edit files marked as
 generated.
+
+### Task methods
+
+The task methods of both SDKs, such as `farm` and `runFarm` in TypeScript or
+`farm` and `run_farm` in Python, are generated. Their parameters, defaults,
+bounds, and docs come from the `sdk_task` and `sdk_param` options on the task
+messages in `proto/src/main/proto`. `sdk_options.proto` describes each option.
+
+To add or change a task method, edit those options and run
+`bun run sdk:generate`. The plugin in `scripts/protoc-gen-soulfire-sdk.ts` then
+writes `sdk/typescript/src/tasks.generated.ts` and
+`sdk/python/src/soulfire/_tasks_generated.py`. Both SDKs check the bounds
+before they send a task.
+
+When a parameter does not map to one field, the field names an adapter: a
+hand-written function in `task-adapters.ts` and `_task_adapters.py`. These
+files also hold validators for rules that span several fields. Write each
+adapter in both languages.

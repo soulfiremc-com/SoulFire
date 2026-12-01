@@ -35,6 +35,7 @@
     "./generated/soulfire/recipe_pb": "./src/generated/soulfire/recipe_pb.ts",
     "./generated/soulfire/registry_pb": "./src/generated/soulfire/registry_pb.ts",
     "./generated/soulfire/script_pb": "./src/generated/soulfire/script_pb.ts",
+    "./generated/soulfire/sdk_options_pb": "./src/generated/soulfire/sdk_options_pb.ts",
     "./generated/soulfire/sdk_pb": "./src/generated/soulfire/sdk_pb.ts",
     "./generated/soulfire/server_pb": "./src/generated/soulfire/server_pb.ts",
     "./generated/soulfire/task_pb": "./src/generated/soulfire/task_pb.ts",
