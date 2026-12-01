@@ -81,6 +81,7 @@
     "soulfire.AbstractFurnaceMenuAccessor",
     "soulfire.AnvilScreenAccessor",
     "soulfire.EditBoxAccessor",
+    "soulfire.LoadingOverlayAccessor",
     "soulfire.GameRendererAccessor",
     "soulfire.MultiLineEditBoxAccessor",
     "soulfire.MultilineTextFieldAccessor",

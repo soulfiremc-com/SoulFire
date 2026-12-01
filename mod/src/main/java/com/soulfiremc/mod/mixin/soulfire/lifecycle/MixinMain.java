@@ -17,6 +17,9 @@
  */
 package com.soulfiremc.mod.mixin.soulfire.lifecycle;
 
+import com.soulfiremc.mod.mixin.soulfire.LoadingOverlayAccessor;
+import com.soulfiremc.mod.util.InitialLoadProgress;
+import com.soulfiremc.mod.util.ProgressStallDetector;
 import com.soulfiremc.mod.util.SFConstants;
 import com.soulfiremc.server.util.log4j.GenericTerminalConsole;
 import com.soulfiremc.shared.Base64Helpers;
@@ -33,12 +36,12 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.concurrent.TimeUnit;
+import java.time.Duration;
 
 @Mixin(Main.class)
 public final class MixinMain {
   @Unique
-  private static final long soulfire$INITIAL_CLIENT_LOAD_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(30);
+  private static final Duration soulfire$INITIAL_CLIENT_LOAD_STALL_TIMEOUT = Duration.ofMinutes(5);
 
   @SneakyThrows
   @Inject(method = "main([Ljava/lang/String;)V", at = @At("HEAD"))
@@ -81,16 +84,37 @@ public final class MixinMain {
     // Because it uses getInstance() during shutdown
   }
 
+  /// Ticks the client until the initial resource load finishes.
+  ///
+  /// Slow machines, such as ones that render with the bundled software Vulkan driver,
+  /// can take minutes to load resources. There is no total deadline. Startup fails
+  /// only when the load makes no progress for the stall timeout.
   @Unique
   private static void soulfireFinishInitialClientLoad(Minecraft instance) {
-    var deadline = System.nanoTime() + soulfire$INITIAL_CLIENT_LOAD_TIMEOUT_NANOS;
-    while ((!instance.isGameLoadFinished() || !soulfireHasInitializedBlockModels(instance)) && System.nanoTime() < deadline) {
+    var stallDetector = new ProgressStallDetector<>(
+      soulfire$INITIAL_CLIENT_LOAD_STALL_TIMEOUT,
+      System::nanoTime,
+      soulfireLoadProgress(instance));
+    while (!instance.isGameLoadFinished() || !soulfireHasInitializedBlockModels(instance)) {
       instance.runTick(true);
-    }
 
-    if (!instance.isGameLoadFinished() || !soulfireHasInitializedBlockModels(instance)) {
-      throw new IllegalStateException("Timed out while waiting for the base Minecraft instance to finish loading resources");
+      var progress = soulfireLoadProgress(instance);
+      if (stallDetector.observe(progress)) {
+        throw new IllegalStateException(
+          "The base Minecraft instance made no resource loading progress for %d seconds (%s)"
+            .formatted(soulfire$INITIAL_CLIENT_LOAD_STALL_TIMEOUT.toSeconds(), progress));
+      }
     }
+  }
+
+  @Unique
+  private static InitialLoadProgress soulfireLoadProgress(Minecraft instance) {
+    var reload = instance.gui.overlay() instanceof LoadingOverlayAccessor overlay ? overlay.soulfire$getReload() : null;
+    return new InitialLoadProgress(
+      reload,
+      reload == null ? 0F : reload.getActualProgress(),
+      instance.isGameLoadFinished(),
+      soulfireHasInitializedBlockModels(instance));
   }
 
   @Unique
