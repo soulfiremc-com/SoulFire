@@ -24,3 +24,8 @@ plugins:
     strategy: all
     opt:
       - lang=python
+  - local: ["node", "scripts/protoc-gen-soulfire-sdk.ts"]
+    out: sdk/kotlin/src/generated/kotlin
+    strategy: all
+    opt:
+      - lang=kotlin

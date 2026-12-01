@@ -50,6 +50,7 @@ export const ParamOptions = Schema.Struct({
   adapterArgs: Schema.Array(Schema.String),
   tsType: Schema.String,
   pyType: Schema.String,
+  ktType: Schema.String,
 });
 export type ParamOptions = typeof ParamOptions.Type;
 
@@ -81,6 +82,7 @@ export interface Param {
   adapterArgs: readonly string[];
   tsType: string;
   pyType: string;
+  ktType: string;
 }
 
 export type MethodKind = "start" | "run";
@@ -150,6 +152,7 @@ export function toParam(
     adapterArgs: options.adapterArgs,
     tsType: options.tsType,
     pyType: options.pyType,
+    ktType: options.ktType,
   };
 }
 

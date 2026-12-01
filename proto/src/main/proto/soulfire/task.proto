@@ -247,6 +247,7 @@ message FollowEntityTask {
       {
         name: "distance"
         ts_type: "number"
+        kt_type: "Double"
         py_type: "float"
         ts_positional: true
         default_value: {double_value: 3}
@@ -265,6 +266,7 @@ message FollowEntityTask {
       adapter: "entity_goal"
       adapter_args: ["distance"]
       ts_type: "FollowEntityTarget"
+      kt_type: "EntityReference"
       py_type: "FollowEntityTarget"
       doc: "Entity to follow, as a network ID or an entity reference."
     }
@@ -306,6 +308,7 @@ message AttackEntityTask {
       py_positional: true
       adapter: "entity_reference"
       ts_type: "AttackEntityTarget"
+      kt_type: "EntityReference"
       py_type: "AttackEntityTarget"
       doc: "Entity to attack, as a network ID or an entity reference."
     }
@@ -515,6 +518,7 @@ message RangedAttackTask {
       py_positional: true
       adapter: "entity_reference"
       ts_type: "AttackEntityTarget"
+      kt_type: "EntityReference"
       py_type: "AttackEntityTarget"
       doc: "Entity to shoot, as a network ID or an entity reference."
     }
@@ -731,6 +735,7 @@ message GuardTask {
         py_positional: true
         adapter: "entity_reference"
         ts_type: "AttackEntityTarget"
+        kt_type: "EntityReference"
         py_type: "AttackEntityTarget"
         required: true
         doc: "Entity to defend, as a network ID or an entity reference."
@@ -1300,6 +1305,7 @@ message ContainerTransferTask {
       py_positional: true
       adapter: "container_transfer_operations"
       ts_type: "readonly ContainerTransferSpec[]"
+      kt_type: "List<ContainerTransferOperation>"
       py_type: "Iterable[ContainerTransferSpec | ContainerTransferOperation]"
       min_length: 1
       max_length: 64
@@ -1552,6 +1558,7 @@ message CollectBlocksTask {
       py_positional: true
       adapter: "selector_block_ids"
       ts_type: "string | readonly string[]"
+      kt_type: "List<String>"
       py_type: "str | Iterable[str]"
       doc: "Block IDs, or tags prefixed with `#`, as one string or a list."
     }
@@ -1559,6 +1566,7 @@ message CollectBlocksTask {
   repeated string tags = 2 [
     (soulfire.v1.sdk_param) = {
       adapter: "selector_tags"
+      kt_type: "List<String>"
       adapter_args: ["block_ids"]
       doc: "Block tags to match, besides the block IDs."
     }
@@ -1772,6 +1780,7 @@ message BuildTask {
       required: true
       adapter: "build_blocks"
       ts_type: "readonly SchematicBlock[]"
+      kt_type: "List<BuildBlock>"
       py_type: "Iterable[SchematicBlock]"
       min_length: 1
       doc: "Blocks to place."
@@ -1794,6 +1803,7 @@ message BuildTask {
       adapter: "build_substitutions"
       optional: true
       ts_type: "Readonly<Record<string, readonly string[]>>"
+      kt_type: "Map<String, List<String>>"
       py_type: "Mapping[str, Iterable[str]]"
       doc: "Block IDs that may be placed instead of a block ID of the schematic."
     }
@@ -1904,6 +1914,7 @@ message MaintainLoadoutTask {
       required: true
       adapter: "loadout_requirements"
       ts_type: "readonly LoadoutRequirementSpec[]"
+      kt_type: "List<LoadoutRequirement>"
       py_type: "Iterable[LoadoutRequirementSpec | LoadoutRequirement]"
       min_length: 1
       max_length: 64

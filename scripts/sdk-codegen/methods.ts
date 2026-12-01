@@ -48,7 +48,7 @@ import {
 } from "./shared.ts";
 
 /// A hand-written SDK class whose RPC wrappers are generated into a base class.
-interface Target {
+export interface Target {
   tsFile: string;
   pyFile: string;
   className: string;
@@ -167,7 +167,7 @@ const MethodOptions = Schema.Struct({
 
 const decodeMethodOptions = Schema.decodeUnknownSync(Schema.Array(MethodOptions));
 
-interface RpcMethod extends ParamScope {
+export interface RpcMethod extends ParamScope {
   target: Target;
   service: DescService;
   method: DescMethod;
@@ -358,19 +358,20 @@ function emptyParamOptions(): ParamOptions {
     adapterArgs: [],
     tsType: "",
     pyType: "",
+    ktType: "",
   });
 }
 
 /// Converts an RPC name such as GenerateWebDAVToken to generate_web_dav_token,
 /// the way connect-python names client methods.
-function snakeCase(name: string): string {
+export function snakeCase(name: string): string {
   return name
     .replaceAll(/([a-z0-9])([A-Z])/gu, "$1_$2")
     .replaceAll(/([A-Z]+)([A-Z][a-z])/gu, "$1_$2")
     .toLowerCase();
 }
 
-function groupByTarget(methods: readonly RpcMethod[]): Map<Target, RpcMethod[]> {
+export function groupByTarget(methods: readonly RpcMethod[]): Map<Target, RpcMethod[]> {
   const groups = new Map<Target, RpcMethod[]>();
   for (const method of methods) {
     groups.set(method.target, [...(groups.get(method.target) ?? []), method]);
@@ -378,7 +379,7 @@ function groupByTarget(methods: readonly RpcMethod[]): Map<Target, RpcMethod[]> 
   return groups;
 }
 
-function groupScope(method: RpcMethod): Map<DescField, RpcMethod["scope"]> {
+export function groupScope(method: RpcMethod): Map<DescField, RpcMethod["scope"]> {
   const groups = new Map<DescField, RpcMethod["scope"]>();
   for (const entry of method.scope) {
     groups.set(entry.field, [...(groups.get(entry.field) ?? []), entry]);
@@ -386,7 +387,7 @@ function groupScope(method: RpcMethod): Map<DescField, RpcMethod["scope"]> {
   return groups;
 }
 
-function scopeSources(methods: readonly RpcMethod[]): string[] {
+export function scopeSources(methods: readonly RpcMethod[]): string[] {
   return [
     ...new Set(methods.flatMap((method) => method.scope.map(({ source }) => source))),
   ].toSorted();

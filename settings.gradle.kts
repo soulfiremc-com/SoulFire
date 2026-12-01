@@ -43,6 +43,9 @@ include(
   "client-launcher",
   "dedicated-launcher",
   "javadoc",
+  "sdk-kotlin",
 )
+
+project(":sdk-kotlin").projectDir = file("sdk/kotlin")
 
 rootProject.name = "soulfire"

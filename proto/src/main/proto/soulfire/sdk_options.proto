@@ -12,8 +12,9 @@ import "google/protobuf/descriptor.proto";
 //
 // Each language gets a method that returns a task handle and a method that
 // streams events. TypeScript names them followEntity and runFollowEntity.
-// Python names them follow_entity and run_follow_entity. A message can have
-// more than one pair, such as stash and withdraw for ContainerTransferTask.
+// Python names them follow_entity and run_follow_entity. Kotlin uses the
+// TypeScript names. A message can have more than one pair, such as stash and
+// withdraw for ContainerTransferTask.
 message SdkTaskOptions {
   // Base method name in snake_case, such as "follow_entity".
   string method = 1;
@@ -104,6 +105,9 @@ message SdkParamOptions {
   // field then keeps its default.
   bool ts_skip = 23;
   bool py_skip = 24;
+  // Kotlin type of a parameter whose field names an adapter, or of an extra
+  // parameter. Kotlin otherwise uses the field's Java type.
+  string kt_type = 25;
 }
 
 // Describes one SDK method generated for an RPC.

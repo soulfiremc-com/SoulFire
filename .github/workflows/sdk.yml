@@ -23,6 +23,9 @@ on:
       - "scripts/sdk-codegen/**"
       - "sdk/python/**"
       - "sdk/typescript/**"
+      - "sdk/kotlin/**"
+      - "gradle/libs.versions.toml"
+      - "settings.gradle.kts"
   pull_request:
     paths:
       - ".github/workflows/sdk.yml"
@@ -45,6 +48,9 @@ on:
       - "scripts/sdk-codegen/**"
       - "sdk/python/**"
       - "sdk/typescript/**"
+      - "sdk/kotlin/**"
+      - "gradle/libs.versions.toml"
+      - "settings.gradle.kts"
 
 permissions:
   contents: read
@@ -79,8 +85,8 @@ jobs:
         run: bun run sdk:generate
       - name: Check generated SDK methods are current
         run: |
-          git diff --exit-code -- 'sdk/typescript/src/*.generated.ts' 'sdk/python/src/soulfire/_*_generated.py'
-          untracked="$(git ls-files --others --exclude-standard -- 'sdk/typescript/src/*.generated.ts' 'sdk/python/src/soulfire/_*_generated.py')"
+          git diff --exit-code -- 'sdk/typescript/src/*.generated.ts' 'sdk/python/src/soulfire/_*_generated.py' sdk/kotlin/src/generated
+          untracked="$(git ls-files --others --exclude-standard -- 'sdk/typescript/src/*.generated.ts' 'sdk/python/src/soulfire/_*_generated.py' sdk/kotlin/src/generated)"
           if [ -n "$untracked" ]; then
             echo "Generated files are not committed:"
             echo "$untracked"
@@ -186,6 +192,25 @@ jobs:
           wheel="$(find dist -name '*.whl' -print -quit)"
           unzip -l "$wheel" | grep -q 'soulfire/py.typed'
           unzip -p "$wheel" '*/METADATA' | grep -q '^Requires-Python: >=3.14$'
+
+  kotlin:
+    name: Kotlin SDK
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up JDK 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          java-version: "25"
+          distribution: temurin
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Test on the JVM and compile every target
+        run: ./gradlew :sdk-kotlin:jvmTest :sdk-kotlin:compileKotlinJs :sdk-kotlin:compileKotlinWasmJs :sdk-kotlin:compileKotlinLinuxX64 :sdk-kotlin:compileKotlinLinuxArm64 :sdk-kotlin:compileKotlinMingwX64 :sdk-kotlin:compileKotlinMacosArm64 :sdk-kotlin:compileKotlinIosArm64 :sdk-kotlin:compileKotlinIosSimulatorArm64
 
   bun:
     name: Bun runtime

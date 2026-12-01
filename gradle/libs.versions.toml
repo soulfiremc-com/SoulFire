@@ -10,11 +10,17 @@ kyori = "5.2.0"
 jooq = "3.21.9"
 flyway = "13.12.2"
 stackanvil = "0.4.34"
+kotlin = "2.4.21"
+kotlinx-coroutines = "1.11.0"
+wire = "7.2.1"
+ktor = "3.6.1"
 
 [plugins]
 protobuf = "com.google.protobuf:0.10.1"
 jmh = "me.champeau.jmh:0.7.4"
 jooq-codegen = { id = "org.jooq.jooq-codegen-gradle", version.ref = "jooq" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+wire = { id = "com.squareup.wire", version.ref = "wire" }
 
 [libraries]
 gradle-plugin-shadow = "com.gradleup.shadow:com.gradleup.shadow.gradle.plugin:9.6.1"
@@ -81,7 +87,17 @@ hikaricp = "com.zaxxer:HikariCP:7.1.0"
 mariadb = "org.mariadb.jdbc:mariadb-java-client:4.0.0"
 sqlite = "org.xerial:sqlite-jdbc:3.54.1.0"
 acme4j = "org.shredzone.acme4j:acme4j-client:5.1.0"
-kotlin-bom = "org.jetbrains.kotlin:kotlin-bom:2.4.21"
+kotlin-bom = { module = "org.jetbrains.kotlin:kotlin-bom", version.ref = "kotlin" }
+kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
+wire-runtime = { module = "com.squareup.wire:wire-runtime", version.ref = "wire" }
+ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
+ktor-client-java = { module = "io.ktor:ktor-client-java", version.ref = "ktor" }
+ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
+ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
+ktor-client-curl = { module = "io.ktor:ktor-client-curl", version.ref = "ktor" }
+ktor-client-winhttp = { module = "io.ktor:ktor-client-winhttp", version.ref = "ktor" }
+ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 classtransform-mixinstranslator = { module = "net.lenni0451.classtransform:mixinstranslator", version.ref = "classtransform" }
 classtransform-additionalclassprovider = { module = "net.lenni0451.classtransform:additionalclassprovider", version.ref = "classtransform" }
 kyori-plain = { module = "net.kyori:adventure-text-serializer-plain", version.ref = "kyori" }
