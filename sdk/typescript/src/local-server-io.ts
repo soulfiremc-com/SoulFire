@@ -4,8 +4,7 @@ import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import net from "node:net";
 
-import AdmZip from "adm-zip";
-import * as tar from "tar";
+import { extractTarGz, extractZip } from "./archive.js";
 
 const RELEASES_API = "https://api.github.com/repos/soulfiremc-com/SoulFire/releases";
 
@@ -159,9 +158,9 @@ export async function ensureJvm(
   try {
     await downloadFile(downloadUrl, archivePath, checksum, fetchImplementation);
     if (downloadUrl.endsWith(".zip")) {
-      new AdmZip(archivePath).extractAllTo(temporaryRoot, true);
+      await extractZip(archivePath, temporaryRoot);
     } else if (downloadUrl.endsWith(".tar.gz")) {
-      await tar.x({ cwd: temporaryRoot, file: archivePath });
+      await extractTarGz(archivePath, temporaryRoot);
     } else {
       throw new Error("Unsupported JVM archive type");
     }

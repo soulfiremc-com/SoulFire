@@ -1,4 +1,4 @@
-import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import { Effect, Layer, type Scope } from "effect";
 
@@ -17,18 +17,16 @@ import { makeEffectHttpClientFetch } from "./platform.js";
 
 export * from "./index.js";
 
-const nodeHttpClientLayer = NodeHttpClient.layerUndiciNoDispatcher.pipe(
-  Layer.provide(NodeHttpClient.dispatcherLayerGlobal),
-);
-
 function connect(
   options: SoulFireOptions,
 ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
-  return UniversalSoulFire.connectWithHttpClient(options).pipe(Effect.provide(nodeHttpClientLayer));
+  return UniversalSoulFire.connectWithHttpClient(options).pipe(
+    Effect.provide(FetchHttpClient.layer),
+  );
 }
 
 function layer(options: SoulFireOptions): Layer.Layer<SoulFireService, SoulFireConnectionError> {
-  return UniversalSoulFire.layerWithHttpClient(options).pipe(Layer.provide(nodeHttpClientLayer));
+  return UniversalSoulFire.layerWithHttpClient(options).pipe(Layer.provide(FetchHttpClient.layer));
 }
 
 function install(
@@ -50,7 +48,7 @@ function install(
     );
   }).pipe(
     Effect.mapError((cause) => new SoulFireConnectionError({ cause })),
-    Effect.provide(nodeHttpClientLayer),
+    Effect.provide(FetchHttpClient.layer),
   );
 }
 
@@ -70,7 +68,7 @@ function createBot(
 }
 
 /**
- * Node.js connection and managed installation helpers.
+ * Node.js and Bun connection and managed installation helpers.
  *
  * `connect` checks compatibility with an existing SoulFire server. `install`
  * downloads and starts a local server, while `createBot` also provisions a ready
@@ -78,7 +76,7 @@ function createBot(
  * leaves downloaded files and persistent data in place.
  *
  * @remarks
- * Import this object from `@soulfiremc/sdk/node`.
+ * Import this object from `@soulfiremc/sdk/node` or `@soulfiremc/sdk/bun`.
  * `createBot` uses offline authentication unless configured otherwise. Its
  * Minecraft address is separate from a remote client's gRPC-Web URL.
  * @category Connection

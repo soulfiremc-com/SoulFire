@@ -26,10 +26,15 @@ bun add @soulfiremc/sdk effect@^4
 
 The SDK requires Effect v4. Use
 `@soulfiremc/sdk/node`, `@soulfiremc/sdk/browser`, or
-`@soulfiremc/sdk/bun` to use the matching live HTTP layer from SoulFire. The
-universal entry point also accepts any
-`effect/http/HttpClient`, which keeps tests, workers, Deno, and custom
-transport policies portable.
+`@soulfiremc/sdk/bun` for your runtime. All of them use the standard `fetch`
+API, and the SDK needs no runtime-specific packages. The universal entry
+point also accepts any `effect/http/HttpClient`, which keeps tests, workers,
+Deno, and custom transport policies portable.
+
+The quickstart runs its program with `NodeRuntime.runMain` from
+`@effect/platform-node`, which interrupts the program on Ctrl+C so the managed
+server stops. Install it with `bun add @effect/platform-node@^4`, or use
+`BunRuntime.runMain` from `@effect/platform-bun` on Bun.
 
 ## Quickstart
 
