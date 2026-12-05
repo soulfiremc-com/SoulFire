@@ -110,7 +110,7 @@ dependencies {
 
   api(projects.buildData)
 
-  api("io.github.classgraph:classgraph:6.0.2")
+  api("io.github.classgraph:classgraph:6.0.3")
 
   // For microsoft account authentication
   api(libs.minecraftauth) {
@@ -144,7 +144,7 @@ dependencies {
   api(libs.fastutil)
   api(libs.caffeine)
   api(libs.jetbrains.annotations)
-  api("org.checkerframework:checker-qual:4.4.0")
+  api("org.checkerframework:checker-qual:4.5.0")
   api(libs.immutables.gson)
 
   api(libs.reflect)

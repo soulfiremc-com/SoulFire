@@ -77,25 +77,25 @@
     "@connectrpc/connect-web": "2.3.0"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.1.4",
-    "@types/node": "26.6.6",
+    "@effect/platform-node": "4.2.0",
+    "@types/node": "26.6.11",
     "adm-zip": "0.6.1",
-    "effect": "4.1.4",
+    "effect": "4.2.0",
     "esbuild": "0.28.2",
-    "tar": "8.0.5",
+    "tar": "8.1.3",
     "typescript": "7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "peerDependencies": {
     "effect": "^4.0.0"
   },
   "optionalDependencies": {
-    "@bufbuild/buf-darwin-arm64": "1.75.0",
-    "@bufbuild/buf-darwin-x64": "1.75.0",
-    "@bufbuild/buf-linux-aarch64": "1.75.0",
-    "@bufbuild/buf-linux-armv7": "1.75.0",
-    "@bufbuild/buf-linux-x64": "1.75.0",
-    "@bufbuild/buf-win32-arm64": "1.75.0",
-    "@bufbuild/buf-win32-x64": "1.75.0"
+    "@bufbuild/buf-darwin-arm64": "1.76.0",
+    "@bufbuild/buf-darwin-x64": "1.76.0",
+    "@bufbuild/buf-linux-aarch64": "1.76.0",
+    "@bufbuild/buf-linux-armv7": "1.76.0",
+    "@bufbuild/buf-linux-x64": "1.76.0",
+    "@bufbuild/buf-win32-arm64": "1.76.0",
+    "@bufbuild/buf-win32-x64": "1.76.0"
   }
 }
