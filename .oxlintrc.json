@@ -279,7 +279,8 @@
     "effecttsgo/scope-in-layer-effect": "error",
     "effecttsgo/try-catch-in-effect-gen": "error",
     "effecttsgo/unknown-in-effect-catch": "error",
-    "typescript/prefer-optional-chain": "error"
+    "typescript/prefer-optional-chain": "error",
+    "effecttsgo/promise-race-in-effect": "error"
   },
   "overrides": [
     {
