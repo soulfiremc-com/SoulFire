@@ -10,7 +10,7 @@ import {
   SoulFireBehaviorError,
 } from "../src/behaviors.js";
 import type { SoulFireBot } from "../src/index.js";
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- these combinator tests never call methods on the bot
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- these combinator tests never call methods on the bot
 const effectBot = {} as SoulFireBot;
 describe("Effect behavior combinators", () => {
   it("composes typed results, retries failures, and races for first success", () =>

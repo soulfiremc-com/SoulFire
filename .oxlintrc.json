@@ -375,6 +375,21 @@
   },
   "overrides": [
     {
+      "files": ["sdk/beat-game/src/run.ts"],
+      "rules": {
+        // Keep this patch focused on the compiler switch. These style rules would rewrite the game orchestration.
+        "effecttsgo/missed-pipeable-opportunity": "off",
+        "effecttsgo/flat-map-map-to-zip-with": "off"
+      }
+    },
+    {
+      "files": ["sdk/*/test/**/*.ts", "sdk/typescript/src/bot.generated.ts"],
+      "rules": {
+        // Keep the style-only rewrite out of SDK test fixtures and generated wrappers.
+        "effecttsgo/missed-pipeable-opportunity": "off"
+      }
+    },
+    {
       "files": [
         "e2e/**/*.ts",
         "sdk/beat-game/smoke/**/*.ts",

@@ -268,7 +268,7 @@ async function handleRequest(
       writeJson(response, 200, { ok: true, result: exit.value });
       return;
     }
-    const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause));
+    const failure = exit.cause.pipe(Cause.findErrorOption, Option.getOrUndefined);
     const status = failure instanceof SmokeDebugRequestError ? failure.status : 500;
     writeJson(response, status, {
       ok: false,

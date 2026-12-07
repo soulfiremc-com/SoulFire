@@ -29,93 +29,83 @@ const configuration = {
 
 await mkdir(configuration.checkpointDirectory, { recursive: true });
 
-await Effect.runPromise(
-  Effect.scoped(
-    Effect.gen(function* () {
-      const soulfire = yield* SoulFire.connect({
-        baseUrl: configuration.baseUrl,
-        token: configuration.token,
-      });
-
-      const bots = configuration.botIds.map((botId) =>
-        soulfire.instance(configuration.instanceId).bot(botId),
-      );
-      if (configuration.startBots) {
-        yield* Effect.forEach(bots, (bot) => bot.start(), {
-          concurrency: "unbounded",
-          discard: true,
+await Effect.gen(function* () {
+  const soulfire = yield* SoulFire.connect({
+    baseUrl: configuration.baseUrl,
+    token: configuration.token,
+  });
+  const bots = configuration.botIds.map((botId) =>
+    soulfire.instance(configuration.instanceId).bot(botId),
+  );
+  if (configuration.startBots) {
+    yield* Effect.forEach(bots, (bot) => bot.start(), {
+      concurrency: "unbounded",
+      discard: true,
+    });
+  }
+  const checkpointStore = new JsonFileBeatGameCheckpointStore(configuration.checkpointDirectory);
+  const [onlyBot, ...otherBots] = bots;
+  const run =
+    onlyBot !== undefined && otherBots.length === 0
+      ? yield* beatGame(onlyBot, {
+          runId: configuration.runId,
+          checkpointStore,
+          team: { teamId: configuration.teamId },
+        })
+      : yield* beatGameTeam(bots, {
+          teamId: configuration.teamId,
+          checkpointStore,
         });
-      }
-
-      const checkpointStore = new JsonFileBeatGameCheckpointStore(
-        configuration.checkpointDirectory,
-      );
-      const [onlyBot, ...otherBots] = bots;
-      const run =
-        onlyBot !== undefined && otherBots.length === 0
-          ? yield* beatGame(onlyBot, {
-              runId: configuration.runId,
-              checkpointStore,
-              team: { teamId: configuration.teamId },
-            })
-          : yield* beatGameTeam(bots, {
-              teamId: configuration.teamId,
-              checkpointStore,
-            });
-      const memberRuns = "runs" in run ? run.runs : [run];
-      let savedCheckpoints = 0;
-
-      const eventConsumers = yield* Effect.forEach(
-        memberRuns,
-        (memberRun) =>
-          Effect.forkScoped(
-            memberRun.events.pipe(
-              Stream.runForEach((event) =>
-                Effect.sync(() => {
-                  process.stdout.write(
-                    `${jsonLine({
-                      kind: "beat-game-event",
-                      memberRunId: memberRun.id,
-                      event,
-                    })}\n`,
-                  );
-                  if (event.type !== "checkpoint-saved") {
-                    return;
-                  }
-                  savedCheckpoints += 1;
-                  if (
-                    configuration.crashAfterCheckpoints !== undefined &&
-                    savedCheckpoints >= configuration.crashAfterCheckpoints
-                  ) {
-                    process.stderr.write(
-                      `${jsonLine({
-                        kind: "intentional-hard-crash",
-                        savedCheckpoints,
-                      })}\n`,
-                    );
-                    process.exit(75);
-                  }
-                }),
-              ),
-            ),
+  const memberRuns = "runs" in run ? run.runs : [run];
+  let savedCheckpoints = 0;
+  const eventConsumers = yield* Effect.forEach(
+    memberRuns,
+    (memberRun) =>
+      Effect.forkScoped(
+        memberRun.events.pipe(
+          Stream.runForEach((event) =>
+            Effect.sync(() => {
+              process.stdout.write(
+                `${jsonLine({
+                  kind: "beat-game-event",
+                  memberRunId: memberRun.id,
+                  event,
+                })}\n`,
+              );
+              if (event.type !== "checkpoint-saved") {
+                return;
+              }
+              savedCheckpoints += 1;
+              if (
+                configuration.crashAfterCheckpoints !== undefined &&
+                savedCheckpoints >= configuration.crashAfterCheckpoints
+              ) {
+                process.stderr.write(
+                  `${jsonLine({
+                    kind: "intentional-hard-crash",
+                    savedCheckpoints,
+                  })}\n`,
+                );
+                process.exit(75);
+              }
+            }),
           ),
-        { concurrency: 1 },
-      );
-
-      const result = yield* run.awaitCompletion;
-      yield* Effect.forEach(eventConsumers, Fiber.join, {
-        concurrency: "unbounded",
-        discard: true,
-      });
-      process.stdout.write(
-        `${jsonLine({
-          kind: "beat-game-completed",
-          result,
-        })}\n`,
-      );
-    }),
-  ),
-);
+        ),
+      ),
+    { concurrency: 1 },
+  );
+  const result = yield* run.awaitCompletion;
+  yield* Effect.forEach(eventConsumers, Fiber.join, {
+    concurrency: "unbounded",
+    discard: true,
+  });
+  process.stdout.write(
+    `${jsonLine({
+      kind: "beat-game-completed",
+      result,
+    })}\n`,
+  );
+}).pipe(Effect.scoped, Effect.runPromise);
 
 function requiredEnvironment(name: string): string {
   const value = readEnvironment(name)?.trim();

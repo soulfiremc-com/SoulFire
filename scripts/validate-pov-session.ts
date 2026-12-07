@@ -32,13 +32,9 @@ const output = argument(4, "output directory");
 const mode = args[5];
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
-const token = Option.getOrUndefined(
-  Effect.runSync(
-    Config.option(Config.String("SF_POV_TEST_TOKEN")).parse(
-      ConfigProvider.fromEnv({ preserveEmptyStrings: true }),
-    ),
-  ),
-);
+const token = Config.option(Config.String("SF_POV_TEST_TOKEN"))
+  .parse(ConfigProvider.fromEnv({ preserveEmptyStrings: true }))
+  .pipe(Effect.runSync, Option.getOrUndefined);
 assert.ok(token);
 const transport = createGrpcWebTransport({
   baseUrl: url,
@@ -467,7 +463,7 @@ try {
     await sleep(11_000);
     assert.equal(streamError, undefined, "An active session must not hit the ordinary RPC timeout");
     await saveFrame("interactive-world-settled");
-    await Effect.runPromise(Fiber.interrupt(heartbeat));
+    await heartbeat.pipe(Fiber.interrupt, Effect.runPromise);
     captured = true;
     await input([{ kind: Kind.KEY, code: 87, action: 1 }]);
     await until(() => !!streamError, "Missing heartbeats must terminate the stream");
@@ -506,7 +502,7 @@ try {
     );
   }
 } finally {
-  if (heartbeat !== undefined) await Effect.runPromise(Fiber.interrupt(heartbeat));
+  if (heartbeat !== undefined) await heartbeat.pipe(Fiber.interrupt, Effect.runPromise);
   abort.abort();
   await watching;
 }

@@ -233,11 +233,9 @@ export default {
               );
               markerSlot = 38;
               await measure(async () => {
-                const result = await run(
-                  Effect.result(
-                    bot.inventory.move({ sourceSlot: 2, destinationSlot: 4, count: 32 }),
-                  ),
-                );
+                const result = await bot.inventory
+                  .move({ sourceSlot: 2, destinationSlot: 4, count: 32 })
+                  .pipe(Effect.result, run);
                 await run(check(Result.isFailure(result), "A partial output move was accepted"));
               }, 0);
               await measure(

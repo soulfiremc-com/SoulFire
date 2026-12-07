@@ -53,8 +53,9 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
         this.#withLock(checkpoint.runId, async () => {
           assertValidCheckpoint(checkpoint);
           const current = await this.#read(checkpoint.runId);
-          const validation = Effect.runSync(
-            Effect.result(validateCheckpointRevision(checkpoint, current, expectedRevision)),
+          const validation = validateCheckpointRevision(checkpoint, current, expectedRevision).pipe(
+            Effect.result,
+            Effect.runSync,
           );
           if (validation._tag === "Failure") {
             throw validation.failure;

@@ -14,7 +14,7 @@ const ParityMatrix = Schema.fromJsonString(
     rules: Schema.Array(
       Schema.Struct({
         status: Schema.String,
-        exact: Schema.optional(Schema.Array(Schema.String)),
+        exact: Schema.String.pipe(Schema.Array, Schema.optional),
         regex: Schema.optional(Schema.String),
       }),
     ),

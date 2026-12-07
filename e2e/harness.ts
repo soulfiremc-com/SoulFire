@@ -110,13 +110,9 @@ const IMAGE = "itzg/minecraft-server:2026.3.2-java25";
 /** SoulFire's native version, so the bot needs no protocol translation. */
 export const MINECRAFT_VERSION = "26.3";
 function readEnvironment(name: string): string | undefined {
-  return Option.getOrUndefined(
-    Effect.runSync(
-      Config.option(Config.String(name)).parse(
-        ConfigProvider.fromEnv({ preserveEmptyStrings: true }),
-      ),
-    ),
-  );
+  return Config.option(Config.String(name))
+    .parse(ConfigProvider.fromEnv({ preserveEmptyStrings: true }))
+    .pipe(Effect.runSync, Option.getOrUndefined);
 }
 
 /** Not 25565, so a server someone runs for play keeps its port. */

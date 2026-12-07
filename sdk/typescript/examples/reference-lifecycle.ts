@@ -33,7 +33,7 @@ export const collectWithTaskHandle = Effect.scoped(
     const task = yield* bot.tasks.collectBlocks([], {
       tags: ["minecraft:logs"],
       count: 16,
-      deadline: DateTime.toDateUtc(DateTime.add(now, { minutes: 2 })),
+      deadline: now.pipe(DateTime.add({ minutes: 2 }), DateTime.toDateUtc),
     });
     yield* Effect.logInfo(`Accepted task ${task.id}`);
     const result = yield* task.result();

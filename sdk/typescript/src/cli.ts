@@ -84,23 +84,19 @@ async function downloadDescriptor(
   readonly descriptorSet: Uint8Array;
   readonly metadata: PluginSdkMetadata;
 }> {
-  return Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const client = yield* SoulFire.connect({
-          baseUrl: server,
-          ...(token === undefined ? {} : { token }),
-          requiredCapabilities: ["plugin.rpc.v1", "plugin.discovery.v1"],
-          requiredPlugins: [{ pluginId }],
-        });
-        const descriptor = client.plugins.requireDescriptor(pluginId);
-        return {
-          descriptorSet: yield* client.plugins.descriptorSet(pluginId),
-          metadata: pluginMetadata(descriptor),
-        };
-      }),
-    ),
-  );
+  return Effect.gen(function* () {
+    const client = yield* SoulFire.connect({
+      baseUrl: server,
+      ...(token === undefined ? {} : { token }),
+      requiredCapabilities: ["plugin.rpc.v1", "plugin.discovery.v1"],
+      requiredPlugins: [{ pluginId }],
+    });
+    const descriptor = client.plugins.requireDescriptor(pluginId);
+    return {
+      descriptorSet: yield* client.plugins.descriptorSet(pluginId),
+      metadata: pluginMetadata(descriptor),
+    };
+  }).pipe(Effect.scoped, Effect.runPromise);
 }
 
 function parseGenerateArguments(arguments_: readonly string[]): GenerateArguments {
@@ -157,13 +153,9 @@ function parseGenerateArguments(arguments_: readonly string[]): GenerateArgument
   const plugin = values.get("--plugin");
   const token =
     values.get("--token") ??
-    Option.getOrUndefined(
-      Effect.runSync(
-        Config.option(Config.String("SOULFIRE_TOKEN")).parse(
-          ConfigProvider.fromEnv({ preserveEmptyStrings: true }),
-        ),
-      ),
-    );
+    Config.option(Config.String("SOULFIRE_TOKEN"))
+      .parse(ConfigProvider.fromEnv({ preserveEmptyStrings: true }))
+      .pipe(Effect.runSync, Option.getOrUndefined);
   const output = values.get("--output");
   const packageName = values.get("--package");
   const pluginVersion = values.get("--plugin-version");

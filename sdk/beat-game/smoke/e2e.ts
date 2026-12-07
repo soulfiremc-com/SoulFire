@@ -272,76 +272,70 @@ const program = Effect.scoped(
     });
 
     const smokeScope = yield* Effect.scope;
-    const fixtureFiber = yield* Effect.forkChild(
-      Scope.provide(Effect.acquireRelease(startMinecraftFixture, stopMinecraftFixture), smokeScope),
-    );
-    const soulfireFiber = yield* Effect.forkChild(
-      Scope.provide(
-        Effect.gen(function* () {
-          const [dedicatedJar, javaPath] = yield* Effect.all([findDedicatedJar, findJava], {
-            concurrency: "unbounded",
-          });
-          yield* fromPromise("reset reusable SoulFire runtime", () =>
-            resetReusableSoulFireRuntime(soulfireRuntimeDirectory, dedicatedJar),
-          );
-          const soulfire = yield* SoulFire.install({
-            directory: soulfireRuntimeDirectory,
-            jarPath: dedicatedJar,
-            javaPath,
-            javaArgs: [
-              "-Xms1G",
-              "-Xmx4G",
-              ...(debugBlockBreak
-                ? ["-DMC_DEBUG_ENABLED=true", "-DMC_DEBUG_BLOCK_BREAK=true"]
-                : []),
-            ],
-            startupTimeoutMs: 180_000,
-            defaultTimeoutMs: 10 * 60_000,
-            onLog: (line) => {
-              if (verboseOutput) {
-                process.stdout.write(`[soulfire] ${line}\n`);
-              }
-              void soulfireLog.append(`${line}\n`).catch((cause: unknown) => {
-                process.stderr.write(`Could not write SoulFire log: ${String(cause)}\n`);
-              });
-            },
-          });
-          const localServer = soulfire.localServer;
-          if (localServer === undefined) {
-            return yield* new SmokeFailure({
-              message: "Auto-provisioned SoulFire did not expose its local process",
-            });
+    const fixtureFiber = yield* Effect.acquireRelease(
+      startMinecraftFixture,
+      stopMinecraftFixture,
+    ).pipe(Scope.provide(smokeScope), Effect.forkChild);
+    const soulfireFiber = yield* Effect.gen(function* () {
+      const [dedicatedJar, javaPath] = yield* Effect.all([findDedicatedJar, findJava], {
+        concurrency: "unbounded",
+      });
+      yield* fromPromise("reset reusable SoulFire runtime", () =>
+        resetReusableSoulFireRuntime(soulfireRuntimeDirectory, dedicatedJar),
+      );
+      const soulfire = yield* SoulFire.install({
+        directory: soulfireRuntimeDirectory,
+        jarPath: dedicatedJar,
+        javaPath,
+        javaArgs: [
+          "-Xms1G",
+          "-Xmx4G",
+          ...(debugBlockBreak ? ["-DMC_DEBUG_ENABLED=true", "-DMC_DEBUG_BLOCK_BREAK=true"] : []),
+        ],
+        startupTimeoutMs: 180_000,
+        defaultTimeoutMs: 10 * 60_000,
+        onLog: (line) => {
+          if (verboseOutput) {
+            process.stdout.write(`[soulfire] ${line}\n`);
           }
-          yield* fromPromise("record SoulFire process", () =>
-            writeFile(
-              soulfireProcessFile,
-              `${json(
-                {
-                  pid: localServer.pid,
-                  jarPath: localServer.jarPath,
-                  runDirectory: localServer.runDirectory,
-                },
-                2,
-              )}\n`,
+          void soulfireLog.append(`${line}\n`).catch((cause: unknown) => {
+            process.stderr.write(`Could not write SoulFire log: ${String(cause)}\n`);
+          });
+        },
+      });
+      const localServer = soulfire.localServer;
+      if (localServer === undefined) {
+        return yield* new SmokeFailure({
+          message: "Auto-provisioned SoulFire did not expose its local process",
+        });
+      }
+      yield* fromPromise("record SoulFire process", () =>
+        writeFile(
+          soulfireProcessFile,
+          `${json(
+            {
+              pid: localServer.pid,
+              jarPath: localServer.jarPath,
+              runDirectory: localServer.runDirectory,
+            },
+            2,
+          )}\n`,
+        ),
+      );
+      yield* Effect.addFinalizer(() =>
+        soulfire
+          .stopLocalServer()
+          .pipe(
+            Effect.ignore,
+            Effect.andThen(
+              fromPromise("remove SoulFire process record", () =>
+                rm(soulfireProcessFile, { force: true }),
+              ).pipe(Effect.ignore),
             ),
-          );
-          yield* Effect.addFinalizer(() =>
-            soulfire
-              .stopLocalServer()
-              .pipe(
-                Effect.ignore,
-                Effect.andThen(
-                  fromPromise("remove SoulFire process record", () =>
-                    rm(soulfireProcessFile, { force: true }),
-                  ).pipe(Effect.ignore),
-                ),
-              ),
-          );
-          return { dedicatedJar, javaPath, soulfire };
-        }),
-        smokeScope,
-      ),
-    );
+          ),
+      );
+      return { dedicatedJar, javaPath, soulfire };
+    }).pipe(Scope.provide(smokeScope), Effect.forkChild);
     const [fixture, soulfireRuntime] = yield* Effect.all(
       [Fiber.join(fixtureFiber), Fiber.join(soulfireFiber)],
       { concurrency: "unbounded" },

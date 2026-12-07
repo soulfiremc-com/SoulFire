@@ -125,7 +125,7 @@ export function retry<A, E, R>(
   );
   const schedule = Schedule.exponential(initialDelay, backoff).pipe(
     Schedule.modifyDelay(({ duration }) =>
-      Effect.succeed(Duration.min(duration, Duration.millis(maximumDelay))),
+      duration.pipe(Duration.min(Duration.millis(maximumDelay)), Effect.succeed),
     ),
     Schedule.upTo({ times: attempts - 1 }),
   );

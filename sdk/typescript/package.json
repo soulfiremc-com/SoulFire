@@ -69,7 +69,7 @@
     "clean": "node scripts/clean-dist.ts",
     "prepack": "bun run build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",

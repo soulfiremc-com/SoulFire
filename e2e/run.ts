@@ -97,7 +97,7 @@ const program = Effect.gen(function* () {
 
   let failed = 0;
   for (const test of selected) {
-    const [took, result] = yield* Effect.timed(Effect.result(test.run(context)));
+    const [took, result] = yield* test.run(context).pipe(Effect.result, Effect.timed);
     if (Result.isSuccess(result)) {
       yield* Console.log(`  ok    ${test.name} (${seconds(took)})`);
     } else {
