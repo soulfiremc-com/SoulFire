@@ -95,6 +95,7 @@ export default {
                   let sequence = 0n;
                   let tookControl = false;
                   try {
+                    // oxlint-disable-next-line eslint/no-unreachable-loop -- The first frame supplies the input token; async iterator cleanup closes the stream.
                     for await (const frame of pov.watch(
                       {
                         instanceId: bot.instanceId,

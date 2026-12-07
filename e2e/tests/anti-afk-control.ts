@@ -64,6 +64,7 @@ export default {
               height: 480,
             });
           try {
+            // oxlint-disable-next-line eslint/no-unreachable-loop -- The first frame supplies the input token; async iterator cleanup closes the stream.
             for await (const frame of service.watch(
               {
                 sessionId,

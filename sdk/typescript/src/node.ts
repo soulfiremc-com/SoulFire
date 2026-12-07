@@ -15,6 +15,7 @@ import type { ManagedBotOptions, SoulFireInstallOptions } from "./install-types.
 import { installLocalServer } from "./local-server.js";
 import { makeEffectHttpClientFetch } from "./platform.js";
 
+// oxlint-disable-next-line import/export -- The explicit platform export shadows the star export.
 export * from "./index.js";
 
 function connect(

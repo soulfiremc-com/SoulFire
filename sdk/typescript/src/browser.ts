@@ -10,6 +10,7 @@ import {
   type SoulFireConnectionError,
 } from "./index.js";
 
+// oxlint-disable-next-line import/export -- The explicit platform export shadows the star export.
 export * from "./index.js";
 
 function connect(
