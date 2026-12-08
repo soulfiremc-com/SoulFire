@@ -1,4 +1,4 @@
-import { Clock, Effect, Option, Stream } from "effect";
+import { Clock, Effect, Number as EffectNumber, Option, Stream } from "effect";
 
 import { BeatGameDriverError } from "./errors.js";
 import {
@@ -2483,7 +2483,10 @@ function centerOfBlocks(
 ): Readonly<{ x: number; y: number; z: number }> {
   return {
     x: blocks.reduce((total, block) => total + block.position.x + 0.5, 0) / blocks.length,
-    y: Math.min(...blocks.map(({ position }) => position.y)) + 0.5,
+    y:
+      blocks
+        .map(({ position }) => position.y)
+        .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY) + 0.5,
     z: blocks.reduce((total, block) => total + block.position.z + 0.5, 0) / blocks.length,
   };
 }
@@ -2561,11 +2564,21 @@ function endPortalRimCandidates(
   portals: readonly BeatGameBlockObservation[],
 ): readonly BeatGameBlockPosition[] {
   const dimension = portals[0]?.position.dimension ?? position.dimension;
-  const minimumX = Math.min(...portals.map(({ position: portalPosition }) => portalPosition.x));
-  const maximumX = Math.max(...portals.map(({ position: portalPosition }) => portalPosition.x));
-  const minimumY = Math.min(...portals.map(({ position: portalPosition }) => portalPosition.y));
-  const minimumZ = Math.min(...portals.map(({ position: portalPosition }) => portalPosition.z));
-  const maximumZ = Math.max(...portals.map(({ position: portalPosition }) => portalPosition.z));
+  const minimumX = portals
+    .map(({ position: portalPosition }) => portalPosition.x)
+    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
+  const maximumX = portals
+    .map(({ position: portalPosition }) => portalPosition.x)
+    .reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY);
+  const minimumY = portals
+    .map(({ position: portalPosition }) => portalPosition.y)
+    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
+  const minimumZ = portals
+    .map(({ position: portalPosition }) => portalPosition.z)
+    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
+  const maximumZ = portals
+    .map(({ position: portalPosition }) => portalPosition.z)
+    .reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY);
   const centerX = Math.floor((minimumX + maximumX) / 2);
   const centerZ = Math.floor((minimumZ + maximumZ) / 2);
   const candidates: readonly BeatGameBlockPosition[] = [
@@ -3372,8 +3385,10 @@ export function selectDragonPerchWatchSpot(
     );
   const distance = Math.hypot(player.x, player.z);
   if (
-    distance <= DRAGON_PERCH_WATCH_MAXIMUM_DISTANCE &&
-    distance >= DRAGON_PERCH_WATCH_MINIMUM_DISTANCE &&
+    EffectNumber.between(distance, {
+      minimum: DRAGON_PERCH_WATCH_MINIMUM_DISTANCE,
+      maximum: DRAGON_PERCH_WATCH_MAXIMUM_DISTANCE,
+    }) &&
     clearOfClouds(player)
   ) {
     return undefined;
@@ -4620,7 +4635,10 @@ function hasPortalContact(position: BeatGamePosition, passage: PortalPassage): b
   // Positions describe the player's feet, not the center of their hitbox.
   // Include the player's 1.8-block height and 0.6-block width so standing
   // against the lower portal face counts as contact.
-  const verticalContact = position.y >= passage.y - 1.81 && position.y <= passage.y + 3;
+  const verticalContact = EffectNumber.between(position.y, {
+    minimum: passage.y - 1.81,
+    maximum: passage.y + 3,
+  });
   const horizontalContact =
     passage.axis === "x"
       ? Math.abs(position.z - passage.z) < 0.8 &&
@@ -4945,7 +4963,10 @@ function resolvePortalAxis(
 }
 
 function coordinateSpan(values: readonly number[]): number {
-  return Math.max(...values) - Math.min(...values);
+  return (
+    values.reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY) -
+    values.reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY)
+  );
 }
 
 function portalPassage(
@@ -4993,8 +5014,20 @@ function blockSpan(
   coordinates: readonly number[],
   fallback: number,
 ): Readonly<{ center: number; radius: number }> {
-  const minimum = coordinates.length === 0 ? fallback : Math.min(...coordinates);
-  const maximum = coordinates.length === 0 ? fallback : Math.max(...coordinates);
+  const minimum =
+    coordinates.length === 0
+      ? fallback
+      : coordinates.reduce(
+          (lowest, value) => EffectNumber.min(lowest, value),
+          Number.POSITIVE_INFINITY,
+        );
+  const maximum =
+    coordinates.length === 0
+      ? fallback
+      : coordinates.reduce(
+          (highest, value) => EffectNumber.max(highest, value),
+          Number.NEGATIVE_INFINITY,
+        );
   return {
     center: (minimum + maximum + 1) / 2,
     radius: (maximum - minimum + 1) / 2 + 0.25,

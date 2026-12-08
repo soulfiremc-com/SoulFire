@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Struct } from "effect";
 import { describe, expect, it } from "vitest";
 
 import { BeatGameDriverError } from "../src/errors.js";
@@ -198,7 +198,7 @@ describe("lava interaction positioning", () => {
       },
     });
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length === 0 && radius === 0.25) {
+      if (Struct.keys(selector).length === 0 && radius === 0.25) {
         return [...blockedStandVolume, ...clearStandVolume].filter(
           (block) =>
             block.position.x === Math.floor(center.x) &&
@@ -206,7 +206,7 @@ describe("lava interaction positioning", () => {
             block.position.z === Math.floor(center.z),
         );
       }
-      return radius === 4.9 && Object.keys(selector).length === 0
+      return radius === 4.9 && Struct.keys(selector).length === 0
         ? Math.floor(center.x) === blockedSource.position.x
           ? blockedStandVolume
           : clearStandVolume
@@ -310,7 +310,7 @@ describe("lava interaction positioning", () => {
       },
     });
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       if (radius === 4.9) {
@@ -409,7 +409,7 @@ describe("lava interaction positioning", () => {
       },
     });
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const volume =
@@ -510,9 +510,9 @@ describe("lava interaction positioning", () => {
       },
     });
     driver.blockQueryResolver = ({ center, radius, selector }) =>
-      Object.keys(selector).length === 0 && radius === 4.9
+      Struct.keys(selector).length === 0 && radius === 4.9
         ? standBlocks
-        : Object.keys(selector).length === 0 && radius === 0.25
+        : Struct.keys(selector).length === 0 && radius === 0.25
           ? standBlocks.filter(
               (block) =>
                 block.position.x === Math.floor(center.x) &&
@@ -593,9 +593,9 @@ describe("lava interaction positioning", () => {
       blockObservation({ ...stand, y: stand.y - 1 }),
     ];
     driver.blockQueryResolver = ({ radius, selector }) =>
-      radius === 4.9 && Object.keys(selector).length === 0
+      radius === 4.9 && Struct.keys(selector).length === 0
         ? standBlocks
-        : radius === 0.25 && Object.keys(selector).length === 0
+        : radius === 0.25 && Struct.keys(selector).length === 0
           ? standBlocks
           : [];
     driver.pathResolver = (position, radius, policy) => {
@@ -691,7 +691,7 @@ describe("lava interaction positioning", () => {
       },
     });
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       if (radius === 4.9) {
@@ -807,7 +807,7 @@ describe("lava interaction positioning", () => {
       },
     });
     driver.blockQueryResolver = ({ radius, selector }) =>
-      Object.keys(selector).length === 0 && (radius === 4.9 || radius === 0.25) ? standBlocks : [];
+      Struct.keys(selector).length === 0 && (radius === 4.9 || radius === 0.25) ? standBlocks : [];
     driver.pathResolver = (position, radius, policy) => {
       driver.paths.push({ position, radius, policy });
       if (radius === 0.75) {
@@ -882,7 +882,7 @@ describe("lava interaction positioning", () => {
       },
     });
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       if (radius === 4.9) {
@@ -998,7 +998,7 @@ describe("lava interaction positioning", () => {
       },
     });
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       if (radius === 4.9) {

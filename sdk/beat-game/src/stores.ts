@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Number as EffectNumber, Record as EffectRecord } from "effect";
 
 import { BeatGameCheckpointError } from "./errors.js";
 import {
@@ -176,7 +176,7 @@ export function assertValidCheckpoint(
   for (const key of ["teamId", "instanceId", "botId", "connectionEpoch"]) {
     nonEmptyString(checkpoint[key], `checkpoint.${key}`);
   }
-  enumValue(checkpoint["role"], Object.values(BeatGameTeamRole), "checkpoint.role");
+  enumValue(checkpoint["role"], EffectRecord.values(BeatGameTeamRole), "checkpoint.role");
   positiveInteger(checkpoint["revision"], "checkpoint.revision");
   timestamp(checkpoint["createdAt"], "checkpoint.createdAt");
   timestamp(checkpoint["updatedAt"], "checkpoint.updatedAt");
@@ -193,7 +193,11 @@ export function assertValidCheckpoint(
 function stableActionResult(value: unknown): void {
   const result = record(value, "checkpoint.lastStableAction");
   nonEmptyString(result["action"], "checkpoint.lastStableAction.action");
-  enumValue(result["phase"], Object.values(BeatGamePhase), "checkpoint.lastStableAction.phase");
+  enumValue(
+    result["phase"],
+    EffectRecord.values(BeatGamePhase),
+    "checkpoint.lastStableAction.phase",
+  );
   timestamp(result["completedAt"], "checkpoint.lastStableAction.completedAt");
   enumValue(
     result["evidence"],
@@ -210,8 +214,8 @@ function stableActionResult(value: unknown): void {
 
 function plannerState(value: unknown): void {
   const planner = record(value, "checkpoint.planner");
-  enumValue(planner["phase"], Object.values(BeatGamePhase), "checkpoint.planner.phase");
-  enumValue(planner["status"], Object.values(BeatGameRunStatus), "checkpoint.planner.status");
+  enumValue(planner["phase"], EffectRecord.values(BeatGamePhase), "checkpoint.planner.phase");
+  enumValue(planner["status"], EffectRecord.values(BeatGameRunStatus), "checkpoint.planner.status");
   nonEmptyString(planner["objective"], "checkpoint.planner.objective");
   nonNegativeInteger(planner["retryCount"], "checkpoint.planner.retryCount");
   stringArray(planner["completedActions"], "checkpoint.planner.completedActions");
@@ -295,7 +299,7 @@ function worldMemory(value: unknown): void {
       memory["explorationFrontiers"],
       "checkpoint.memory.explorationFrontiers",
     );
-    for (const [key, rawFrontier] of Object.entries(frontiers)) {
+    for (const [key, rawFrontier] of EffectRecord.toEntries(frontiers)) {
       nonEmptyString(key, "checkpoint.memory.explorationFrontiers key");
       const frontier = record(rawFrontier, `checkpoint.memory.explorationFrontiers.${key}`);
       position(frontier["origin"], `checkpoint.memory.explorationFrontiers.${key}.origin`);
@@ -380,10 +384,10 @@ function worldMemory(value: unknown): void {
 function durableSkill(value: unknown, name: string): void {
   const skill = record(value, name);
   nonEmptyString(skill["skillId"], `${name}.skillId`);
-  enumValue(skill["kind"], Object.values(BeatGameDurableSkillKind), `${name}.kind`);
-  enumValue(skill["phase"], Object.values(BeatGamePhase), `${name}.phase`);
+  enumValue(skill["kind"], EffectRecord.values(BeatGameDurableSkillKind), `${name}.kind`);
+  enumValue(skill["phase"], EffectRecord.values(BeatGamePhase), `${name}.phase`);
   nonEmptyString(skill["action"], `${name}.action`);
-  enumValue(skill["status"], Object.values(BeatGameDurableSkillStatus), `${name}.status`);
+  enumValue(skill["status"], EffectRecord.values(BeatGameDurableSkillStatus), `${name}.status`);
   nonEmptyString(skill["substep"], `${name}.substep`);
   positionArray(skill["targets"], `${name}.targets`);
   positionArray(skill["protectedBlocks"], `${name}.protectedBlocks`);
@@ -444,7 +448,7 @@ function positionArray(value: unknown, name: string): void {
 
 function nonNegativeIntegerRecord(value: unknown, name: string): void {
   const values = record(value, name);
-  for (const [key, count] of Object.entries(values)) {
+  for (const [key, count] of EffectRecord.toEntries(values)) {
     nonEmptyString(key, `${name} key`);
     nonNegativeInteger(count, `${name}.${key}`);
   }
@@ -455,7 +459,7 @@ function deathPosition(value: unknown, path: string): void {
   const item = record(value, path);
   if (item["inventoryCounts"] !== undefined) {
     const counts = record(item["inventoryCounts"], `${path}.inventoryCounts`);
-    for (const [itemId, count] of Object.entries(counts)) {
+    for (const [itemId, count] of EffectRecord.toEntries(counts)) {
       nonEmptyString(itemId, `${path}.inventoryCounts item ID`);
       nonNegativeInteger(count, `${path}.inventoryCounts.${itemId}`);
     }
@@ -498,7 +502,7 @@ function blockObservation(value: unknown, name: string): void {
   nonEmptyString(block["blockId"], `${name}.blockId`);
   position(block["position"], `${name}.position`);
   const properties = record(block["properties"], `${name}.properties`);
-  for (const [key, property] of Object.entries(properties)) {
+  for (const [key, property] of EffectRecord.toEntries(properties)) {
     if (typeof property !== "string") {
       throw new TypeError(`${name}.properties.${key} must be a string`);
     }
@@ -610,7 +614,7 @@ function timestamp(value: unknown, name: string): void {
 
 function confidence(value: unknown, name: string): void {
   const score = finiteNumber(value, name);
-  if (score < 0 || score > 1) {
+  if (!EffectNumber.between(score, { minimum: 0, maximum: 1 })) {
     throw new TypeError(`${name} must be between 0 and 1`);
   }
 }

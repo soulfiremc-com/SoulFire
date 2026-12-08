@@ -1,3 +1,4 @@
+import { Record as EffectRecord } from "effect";
 import {
   BeatGamePhase,
   type BeatGameCheckpoint,
@@ -61,7 +62,7 @@ const WOOD_ITEM_IDS = [
   "minecraft:warped_planks",
 ] as const;
 
-const COOKABLE_RAW_FOOD_ITEM_IDS = new Set(Object.keys(RAW_FOOD_TO_COOKED));
+const COOKABLE_RAW_FOOD_ITEM_IDS = new Set<string>(EffectRecord.keys(RAW_FOOD_TO_COOKED));
 
 export type BeatGamePlannerDecision =
   | {
@@ -524,7 +525,7 @@ function hasReadyFood(observation: BeatGameObservation): boolean {
 }
 
 function hasCookableRawFood(observation: BeatGameObservation): boolean {
-  return Object.keys(RAW_FOOD_TO_COOKED).some(
+  return EffectRecord.keys(RAW_FOOD_TO_COOKED).some(
     (itemId) => (observation.inventory.counts[itemId] ?? 0) > 0,
   );
 }

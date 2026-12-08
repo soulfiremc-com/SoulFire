@@ -1,5 +1,6 @@
 import type { BotEnvironmentState } from "@soulfiremc/sdk";
 
+import { Number as EffectNumber, Option, Record as EffectRecord } from "effect";
 import type {
   BeatGameBlockObservation,
   BeatGameCheckpoint,
@@ -141,8 +142,10 @@ export function buildSmokeSpatialDiagnostics(input: SmokeSpatialDiagnosticsInput
         z: entity.velocity.z - input.originVelocity.z,
       };
       const entityDistance = vectorLength(relativePosition);
-      const radialVelocity =
-        entityDistance === 0 ? 0 : dot(relativePosition, relativeVelocity) / entityDistance;
+      const radialVelocity = Option.getOrElse(
+        EffectNumber.divide(dot(relativePosition, relativeVelocity), entityDistance),
+        () => 0,
+      );
       return {
         ...entity,
         category:
@@ -195,8 +198,20 @@ export function buildSmokeSpatialDiagnostics(input: SmokeSpatialDiagnosticsInput
       radius: input.surfaceRadius,
       observed: input.surface.length,
       unloaded: input.surface.length - loadedSurface.length,
-      minimumY: surfaceHeights.length === 0 ? undefined : Math.min(...surfaceHeights),
-      maximumY: surfaceHeights.length === 0 ? undefined : Math.max(...surfaceHeights),
+      minimumY:
+        surfaceHeights.length === 0
+          ? undefined
+          : surfaceHeights.reduce(
+              (lowest, value) => EffectNumber.min(lowest, value),
+              Number.POSITIVE_INFINITY,
+            ),
+      maximumY:
+        surfaceHeights.length === 0
+          ? undefined
+          : surfaceHeights.reduce(
+              (highest, value) => EffectNumber.max(highest, value),
+              Number.NEGATIVE_INFINITY,
+            ),
       byBlockId: countsBy(loadedSurface, (column) => column.blockId ?? "unknown"),
       columns: input.surface.map((column) => ({
         ...column,
@@ -264,10 +279,9 @@ export function buildSmokeDecisionDiagnostics(input: SmokeDecisionDiagnosticsInp
         dimension: entry.value.dimension,
       },
       inventoryCounts: entry.value.inventoryCounts ?? {},
-      inventoryItemCount: Object.values<number>(entry.value.inventoryCounts ?? {}).reduce(
-        (total, count) => total + Math.max(0, count),
-        0,
-      ),
+      inventoryItemCount: EffectRecord.values<string, number>(
+        entry.value.inventoryCounts ?? {},
+      ).reduce((total, count) => total + Math.max(0, count), 0),
     }));
   const rememberedRecoveryCandidate = rememberedDeaths.find(
     ({ inventoryItemCount }) => inventoryItemCount > 0,

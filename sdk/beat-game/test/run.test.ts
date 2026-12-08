@@ -1,4 +1,17 @@
-import { Clock, DateTime, Schema, Effect, Fiber, Option, PubSub, Result, Stream } from "effect";
+import {
+  Clock,
+  DateTime,
+  Effect,
+  Fiber,
+  Number as EffectNumber,
+  Option,
+  PubSub,
+  Record as EffectRecord,
+  Result,
+  Schema,
+  Stream,
+  Struct,
+} from "effect";
 import { TestClock } from "effect/testing";
 import { assert, describe, expect, it } from "vitest";
 
@@ -583,7 +596,7 @@ describe("inventory discards", () => {
         "minecraft:blue_egg",
       ]),
     );
-    expect(Object.keys(remaining)).toStrictEqual(
+    expect(EffectRecord.keys(remaining)).toStrictEqual(
       expect.arrayContaining([
         "minecraft:ender_eye",
         "minecraft:white_bed",
@@ -1188,7 +1201,7 @@ async function runDiscardPocket(
         landing.splice(
           0,
           landing.length,
-          ...landing.filter((left) => left > 0).map((left) => left - 1),
+          ...landing.filter((left) => left > 0).map((left) => EffectNumber.decrement(left)),
         );
         if (due > 0) {
           const current = driver.currentObservation;
@@ -1256,7 +1269,7 @@ async function runDiscardPocket(
     if (!lavaWall) {
       return [];
     }
-    const scale = offset === 0 ? 0 : 3 / offset;
+    const scale = Option.getOrElse(EffectNumber.divide(3, offset), () => 0);
     return [
       blockObservation(
         {
@@ -1469,7 +1482,7 @@ async function climbDryShaft(
     );
   }
   driver.blockQueryResolver = ({ center, radius, selector }) => {
-    if (radius > 0.25 || Object.keys(selector).length > 0) {
+    if (radius > 0.25 || Struct.keys(selector).length > 0) {
       return [];
     }
     const block = blocks.get(
@@ -3376,7 +3389,7 @@ describe("beat-game run lifecycle", () => {
     });
     // The bridge runs along x, one block wide, over a long drop.
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const cells = [];
@@ -3482,7 +3495,7 @@ describe("beat-game run lifecycle", () => {
     });
     // The bridge runs along x, one block wide, over a long drop.
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const cells = [];
@@ -3593,7 +3606,7 @@ describe("beat-game run lifecycle", () => {
     });
     // The bridge runs along x, one block wide, over a long drop.
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const cells = [];
@@ -3700,7 +3713,7 @@ describe("beat-game run lifecycle", () => {
     });
     // A one-block strip of floor between two pools of water.
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const cells = [];
@@ -3794,7 +3807,7 @@ describe("beat-game run lifecycle", () => {
     const placed = new Set<string>();
     const solidAt = (x: number, z: number) => x >= 0 || placed.has(`${x}:${z}`);
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const cells = [];
@@ -3905,7 +3918,7 @@ describe("beat-game run lifecycle", () => {
     });
     // The bridge runs along x, one block wide, over a long drop.
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const cells = [];
@@ -7765,7 +7778,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "The bot never looked for Nether stems" }),
+                ScenarioFailure.make({ message: "The bot never looked for Nether stems" }),
               ),
           }),
         ),
@@ -7828,7 +7841,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "The arrival portal was never remembered" }),
+                ScenarioFailure.make({ message: "The arrival portal was never remembered" }),
               ),
           }),
         ),
@@ -7901,7 +7914,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "The bot never walked toward the linked portal" }),
+                ScenarioFailure.make({ message: "The bot never walked toward the linked portal" }),
               ),
           }),
         ),
@@ -8072,7 +8085,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "The bot never headed for the linked portal" }),
+                ScenarioFailure.make({ message: "The bot never headed for the linked portal" }),
               ),
           }),
         ),
@@ -8449,7 +8462,9 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "2 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Timed out waiting for covered travel" })),
+              Effect.fail(
+                ScenarioFailure.make({ message: "Timed out waiting for covered travel" }),
+              ),
           }),
         ),
       ),
@@ -8516,7 +8531,7 @@ describe("beat-game run lifecycle", () => {
             duration: "2 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Timed out waiting for cave work to start" }),
+                ScenarioFailure.make({ message: "Timed out waiting for cave work to start" }),
               ),
           }),
         ),
@@ -8607,7 +8622,7 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "2 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Timed out waiting for night shelter" })),
+              Effect.fail(ScenarioFailure.make({ message: "Timed out waiting for night shelter" })),
           }),
         ),
       ),
@@ -8711,7 +8726,7 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "3 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Timed out waiting for bed sleep" })),
+              Effect.fail(ScenarioFailure.make({ message: "Timed out waiting for bed sleep" })),
           }),
         ),
       ),
@@ -8808,7 +8823,7 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "3 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Timed out waiting for bed sleep" })),
+              Effect.fail(ScenarioFailure.make({ message: "Timed out waiting for bed sleep" })),
           }),
         ),
       ),
@@ -9045,7 +9060,7 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "3 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Timed out waiting for bed sleep" })),
+              Effect.fail(ScenarioFailure.make({ message: "Timed out waiting for bed sleep" })),
           }),
         ),
       ),
@@ -9170,7 +9185,7 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "3 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Timed out waiting to leave the bed" })),
+              Effect.fail(ScenarioFailure.make({ message: "Timed out waiting to leave the bed" })),
           }),
         ),
       ),
@@ -9337,7 +9352,7 @@ describe("beat-game run lifecycle", () => {
             duration: "3 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Timed out waiting for crafted bed sleep" }),
+                ScenarioFailure.make({ message: "Timed out waiting for crafted bed sleep" }),
               ),
           }),
         ),
@@ -10331,7 +10346,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "The bot never tried to dig out of the pocket" }),
+                ScenarioFailure.make({ message: "The bot never tried to dig out of the pocket" }),
               ),
           }),
         ),
@@ -10880,7 +10895,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Timed out waiting for shelter relocation" }),
+                ScenarioFailure.make({ message: "Timed out waiting for shelter relocation" }),
               ),
           }),
         ),
@@ -11102,7 +11117,7 @@ describe("beat-game run lifecycle", () => {
         }).pipe(
           Effect.timeoutOrElse({
             duration: "4 seconds",
-            orElse: () => Effect.fail(new ScenarioFailure({ message: "Never sealed a shaft" })),
+            orElse: () => Effect.fail(ScenarioFailure.make({ message: "Never sealed a shaft" })),
           }),
         ),
       ),
@@ -11220,7 +11235,7 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Never took cover from the enderman" })),
+              Effect.fail(ScenarioFailure.make({ message: "Never took cover from the enderman" })),
           }),
         ),
       ),
@@ -11348,7 +11363,7 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Never took cover from the enderman" })),
+              Effect.fail(ScenarioFailure.make({ message: "Never took cover from the enderman" })),
           }),
         ),
       ),
@@ -11474,7 +11489,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Never ate in its cover from the enderman" }),
+                ScenarioFailure.make({ message: "Never ate in its cover from the enderman" }),
               ),
           }),
         ),
@@ -11594,7 +11609,7 @@ describe("beat-game run lifecycle", () => {
         }).pipe(
           Effect.timeoutOrElse({
             duration: "4 seconds",
-            orElse: () => Effect.fail(new ScenarioFailure({ message: "Never took cover" })),
+            orElse: () => Effect.fail(ScenarioFailure.make({ message: "Never took cover" })),
           }),
         ),
       ),
@@ -11717,7 +11732,7 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "Neither fought nor took cover" })),
+              Effect.fail(ScenarioFailure.make({ message: "Neither fought nor took cover" })),
           }),
         ),
       ),
@@ -11831,7 +11846,7 @@ describe("beat-game run lifecycle", () => {
         }).pipe(
           Effect.timeoutOrElse({
             duration: "4 seconds",
-            orElse: () => Effect.fail(new ScenarioFailure({ message: "Never took cover" })),
+            orElse: () => Effect.fail(ScenarioFailure.make({ message: "Never took cover" })),
           }),
         ),
       ),
@@ -11953,7 +11968,7 @@ describe("beat-game run lifecycle", () => {
         }).pipe(
           Effect.timeoutOrElse({
             duration: "4 seconds",
-            orElse: () => Effect.fail(new ScenarioFailure({ message: "Never sealed a shaft" })),
+            orElse: () => Effect.fail(ScenarioFailure.make({ message: "Never sealed a shaft" })),
           }),
         ),
       ),
@@ -12060,7 +12075,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -12184,7 +12199,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -12312,7 +12327,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to fight out of cover: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -12570,7 +12585,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to fight out of cover: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -12680,7 +12695,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to eat in cover: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -12793,7 +12808,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -12925,7 +12940,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -13068,7 +13083,7 @@ describe("beat-game run lifecycle", () => {
             duration: "6 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `The bot waited on its wall: ${JSON.stringify(driver.actions.map((action) => action.type))}`,
                 }),
               ),
@@ -13234,7 +13249,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -13414,7 +13429,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -13534,7 +13549,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -13659,7 +13674,7 @@ describe("beat-game run lifecycle", () => {
             duration: "4 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({
+                ScenarioFailure.make({
                   message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
                 }),
               ),
@@ -13769,7 +13784,7 @@ describe("beat-game run lifecycle", () => {
             duration: "8 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Timed out waiting for the enclosure to open" }),
+                ScenarioFailure.make({ message: "Timed out waiting for the enclosure to open" }),
               ),
           }),
         ),
@@ -13993,7 +14008,7 @@ describe("beat-game run lifecycle", () => {
             duration: "8 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Timed out waiting for the enclosure to open" }),
+                ScenarioFailure.make({ message: "Timed out waiting for the enclosure to open" }),
               ),
           }),
         ),
@@ -14118,7 +14133,7 @@ describe("beat-game run lifecycle", () => {
             duration: "8 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Timed out waiting for the enclosure to open" }),
+                ScenarioFailure.make({ message: "Timed out waiting for the enclosure to open" }),
               ),
           }),
         ),
@@ -14173,10 +14188,8 @@ describe("beat-game run lifecycle", () => {
         dimension: center.dimension,
       };
       const stableGround =
-        position.x >= 3 &&
-        position.x <= 5 &&
-        position.z >= -1 &&
-        position.z <= 1 &&
+        EffectNumber.between(position.x, { minimum: 3, maximum: 5 }) &&
+        EffectNumber.between(position.z, { minimum: -1, maximum: 1 }) &&
         position.y <= 63;
       return [
         blockObservation(
@@ -14418,7 +14431,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Timed out waiting for shelter digging" }),
+                ScenarioFailure.make({ message: "Timed out waiting for shelter digging" }),
               ),
           }),
         ),
@@ -14947,9 +14960,9 @@ describe("beat-game run lifecycle", () => {
       }
       if (
         position.y === 63 &&
-        ((position.x >= 3 && position.x <= 5) || (position.x >= -5 && position.x <= -3)) &&
-        position.z >= -1 &&
-        position.z <= 1
+        (EffectNumber.between(position.x, { minimum: 3, maximum: 5 }) ||
+          EffectNumber.between(position.x, { minimum: -5, maximum: -3 })) &&
+        EffectNumber.between(position.z, { minimum: -1, maximum: 1 })
       ) {
         return [
           blockObservation(position, {
@@ -15042,10 +15055,8 @@ describe("beat-game run lifecycle", () => {
           : [];
       }
       if (
-        position.x >= 3 &&
-        position.x <= 5 &&
-        position.z >= -1 &&
-        position.z <= 1 &&
+        EffectNumber.between(position.x, { minimum: 3, maximum: 5 }) &&
+        EffectNumber.between(position.z, { minimum: -1, maximum: 1 }) &&
         position.y === 63
       ) {
         return [
@@ -15142,10 +15153,8 @@ describe("beat-game run lifecycle", () => {
           : [];
       }
       if (
-        position.x >= 3 &&
-        position.x <= 5 &&
-        position.z >= -1 &&
-        position.z <= 1 &&
+        EffectNumber.between(position.x, { minimum: 3, maximum: 5 }) &&
+        EffectNumber.between(position.z, { minimum: -1, maximum: 1 }) &&
         position.y === 63
       ) {
         return [
@@ -17032,7 +17041,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "2 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({
+                    ScenarioFailure.make({
                       message: "Timed out waiting for the environmental escape",
                     }),
                   ),
@@ -17122,7 +17131,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "2 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({ message: "Timed out waiting for the fire escape" }),
+                    ScenarioFailure.make({ message: "Timed out waiting for the fire escape" }),
                   ),
               }),
             ),
@@ -17666,7 +17675,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "2 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({ message: "Timed out waiting for the lava escape" }),
+                    ScenarioFailure.make({ message: "Timed out waiting for the lava escape" }),
                   ),
               }),
             ),
@@ -17762,7 +17771,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "2 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({ message: "Timed out waiting for the lava escape" }),
+                    ScenarioFailure.make({ message: "Timed out waiting for the lava escape" }),
                   ),
               }),
             ),
@@ -20973,7 +20982,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "Timed out waiting for pocket recovery" }),
+                ScenarioFailure.make({ message: "Timed out waiting for pocket recovery" }),
               ),
           }),
         ),
@@ -21107,7 +21116,7 @@ describe("beat-game run lifecycle", () => {
                   duration: "2 seconds",
                   orElse: () =>
                     Effect.fail(
-                      new ScenarioFailure({
+                      ScenarioFailure.make({
                         message: "Timed out waiting for aquatic corpse provisioning",
                       }),
                     ),
@@ -24084,7 +24093,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "5 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({
+                    ScenarioFailure.make({
                       message: "Timed out waiting for the urgent cod drop pickup",
                     }),
                   ),
@@ -24759,7 +24768,7 @@ describe("beat-game run lifecycle", () => {
                   duration: "5 seconds",
                   orElse: () =>
                     Effect.fail(
-                      new ScenarioFailure({
+                      ScenarioFailure.make({
                         message: "The bounded corpse food search did not finish",
                       }),
                     ),
@@ -25288,7 +25297,7 @@ describe("beat-game run lifecycle", () => {
                   duration: "5 seconds",
                   orElse: () =>
                     Effect.fail(
-                      new ScenarioFailure({
+                      ScenarioFailure.make({
                         message: "Food preparation stopped inside the threshold",
                       }),
                     ),
@@ -27885,7 +27894,7 @@ describe("beat-game run lifecycle", () => {
     );
     setBlock({ x: 1, y: 60, z: 0, dimension: "minecraft:overworld" });
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (radius > 0.25 || Object.keys(selector).length > 0) {
+      if (radius > 0.25 || Struct.keys(selector).length > 0) {
         return [];
       }
       const block = blocks.get(
@@ -28091,7 +28100,7 @@ describe("beat-game run lifecycle", () => {
     );
     setBlock({ x: 1, y: 60, z: 0, dimension: "minecraft:overworld" });
     driver.blockQueryResolver = ({ center, radius, selector }) => {
-      if (radius > 0.25 || Object.keys(selector).length > 0) {
+      if (radius > 0.25 || Struct.keys(selector).length > 0) {
         return [];
       }
       const block = blocks.get(
@@ -33012,7 +33021,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "5 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({
+                    ScenarioFailure.make({
                       message: `Never turned on the zombie: ${JSON.stringify(attackTargets())}`,
                     }),
                   ),
@@ -33084,7 +33093,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "5 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({
+                    ScenarioFailure.make({
                       message: `Never turned to fight: ${driver.actions.filter((action) => action.type === "attack-entity").length} knockbacks`,
                     }),
                   ),
@@ -33238,7 +33247,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "5 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({
+                    ScenarioFailure.make({
                       message: `Never turned to fight: ${driver.actions.filter((action) => action.type === "attack-entity").length} knockbacks`,
                     }),
                   ),
@@ -33337,7 +33346,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "5 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({
+                    ScenarioFailure.make({
                       message: `Never turned to fight: ${driver.actions.filter((action) => action.type === "attack-entity").length} knockbacks`,
                     }),
                   ),
@@ -33437,7 +33446,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "5 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({
+                    ScenarioFailure.make({
                       message: `Never turned to fight: ${driver.actions.filter((action) => action.type === "attack-entity").length} knockbacks`,
                     }),
                   ),
@@ -34533,7 +34542,7 @@ describe("beat-game run lifecycle", () => {
                 duration: "8 seconds",
                 orElse: () =>
                   Effect.fail(
-                    new ScenarioFailure({ message: "Timed out waiting for drowned evasion" }),
+                    ScenarioFailure.make({ message: "Timed out waiting for drowned evasion" }),
                   ),
               }),
             ),
@@ -36702,7 +36711,7 @@ describe("beat-game run lifecycle", () => {
             ]
           : [];
       }
-      if (Object.keys(query.selector).length > 0) {
+      if (Struct.keys(query.selector).length > 0) {
         return [];
       }
       if (position.x === 3 && position.y === 62 && position.z === 0) {
@@ -39781,7 +39790,7 @@ describe("beat-game run lifecycle", () => {
         queriedPosition.z === source.position.z &&
         queriedPosition.dimension === source.position.dimension &&
         (selector.blockIds?.includes("minecraft:water") === true ||
-          Object.keys(selector).length === 0)
+          Struct.keys(selector).length === 0)
       ) {
         return [source];
       }
@@ -40183,7 +40192,7 @@ describe("beat-game run lifecycle", () => {
       },
     });
     driver.blockQueryResolver = ({ radius, selector }) => {
-      if (radius === 0.25 && Object.keys(selector).length === 0) {
+      if (radius === 0.25 && Struct.keys(selector).length === 0) {
         return [
           blockObservation(source, {
             blockId: "minecraft:water",
@@ -40436,7 +40445,7 @@ describe("beat-game run lifecycle", () => {
       ) {
         return [];
       }
-      if (radius === 4.9 && Object.keys(selector).length === 0) {
+      if (radius === 4.9 && Struct.keys(selector).length === 0) {
         return [
           blockObservation(safeStand, {
             blockId: "minecraft:air",
@@ -40726,7 +40735,7 @@ describe("beat-game run lifecycle", () => {
             position.z === Math.floor(center.z),
         );
       }
-      if (radius === 4.9 && Object.keys(selector).length === 0) {
+      if (radius === 4.9 && Struct.keys(selector).length === 0) {
         return standVolumeAt(center.x < 10 ? loneStand : poolStand);
       }
       return [];
@@ -40887,7 +40896,7 @@ describe("beat-game run lifecycle", () => {
           }),
         ];
       }
-      return radius === 4.9 && Object.keys(selector).length === 0
+      return radius === 4.9 && Struct.keys(selector).length === 0
         ? [...standVolumeAt(blockedStand), ...standVolumeAt(clearStand), ...sightlineWall]
         : [];
     };
@@ -41088,7 +41097,7 @@ describe("beat-game run lifecycle", () => {
       ) {
         return [source];
       }
-      if (radius === 4.9 && Object.keys(selector).length === 0) {
+      if (radius === 4.9 && Struct.keys(selector).length === 0) {
         return standVolume;
       }
       const position = {
@@ -41250,7 +41259,7 @@ describe("beat-game run lifecycle", () => {
       ) {
         return [blockedSource, openSource];
       }
-      if (radius === 4.9 && Object.keys(selector).length === 0) {
+      if (radius === 4.9 && Struct.keys(selector).length === 0) {
         return Math.floor(center.x) === blockedSource.position.x
           ? standVolumeAt(blockedStand)
           : standVolumeAt(openStand);
@@ -41433,7 +41442,7 @@ describe("beat-game run lifecycle", () => {
       ) {
         return [source, source];
       }
-      return radius === 4.9 && Object.keys(selector).length === 0 ? standBlocks : [];
+      return radius === 4.9 && Struct.keys(selector).length === 0 ? standBlocks : [];
     };
     let resolveExcavationAttempted!: () => void;
     const excavationAttempted = new Promise<void>((resolve) => {
@@ -41545,7 +41554,7 @@ describe("beat-game run lifecycle", () => {
           }),
         ];
       }
-      if (Object.keys(selector).length === 0) {
+      if (Struct.keys(selector).length === 0) {
         return [
           blockObservation(excavatedStand),
           blockObservation({ ...excavatedStand, y: excavatedStand.y + 1 }),
@@ -42106,7 +42115,7 @@ describe("beat-game run lifecycle", () => {
       ) {
         return [source];
       }
-      if (radius === 4.9 && Object.keys(selector).length === 0) {
+      if (radius === 4.9 && Struct.keys(selector).length === 0) {
         return [
           blockObservation(dryStand, {
             blockId: "minecraft:air",
@@ -42122,7 +42131,7 @@ describe("beat-game run lifecycle", () => {
           blockObservation({ ...dryStand, y: dryStand.y - 1 }),
         ];
       }
-      if ((radius === 0.25 || radius === 0.5) && Object.keys(selector).length === 0) {
+      if ((radius === 0.25 || radius === 0.5) && Struct.keys(selector).length === 0) {
         const position = {
           x: Math.floor(center.x),
           y: Math.floor(center.y),
@@ -42467,7 +42476,7 @@ describe("beat-game run lifecycle", () => {
             Effect.timeoutOrElse({
               duration: "5 seconds",
               orElse: () =>
-                Effect.fail(new ScenarioFailure({ message: "Timed out waiting for relocation" })),
+                Effect.fail(ScenarioFailure.make({ message: "Timed out waiting for relocation" })),
             }),
           );
           yield* Effect.promise(() => searchContinued).pipe(
@@ -42475,7 +42484,7 @@ describe("beat-game run lifecycle", () => {
               duration: "5 seconds",
               orElse: () =>
                 Effect.fail(
-                  new ScenarioFailure({
+                  ScenarioFailure.make({
                     message: "Timed out waiting for lava search continuation",
                   }),
                 ),
@@ -42720,7 +42729,7 @@ describe("beat-game run lifecycle", () => {
       ) {
         return Array.from({ length: 9 }, () => source);
       }
-      if (radius === 4.9 && Object.keys(selector).length === 0) {
+      if (radius === 4.9 && Struct.keys(selector).length === 0) {
         return [
           blockObservation(
             {
@@ -42762,7 +42771,7 @@ describe("beat-game run lifecycle", () => {
           }),
         ];
       }
-      if (radius === 0.25 && Object.keys(selector).length === 0) {
+      if (radius === 0.25 && Struct.keys(selector).length === 0) {
         const position = {
           x: Math.floor(center.x),
           y: Math.floor(center.y),
@@ -44956,7 +44965,7 @@ describe("beat-game run lifecycle", () => {
           ),
         ];
       }
-      if (radius === 4.9 && Object.keys(selector).length === 0) {
+      if (radius === 4.9 && Struct.keys(selector).length === 0) {
         return [
           blockObservation(
             {
@@ -45004,8 +45013,8 @@ describe("beat-game run lifecycle", () => {
         ) {
           driver.currentObservation = observation({
             position,
-            counts: Object.fromEntries(
-              Object.entries(driver.currentObservation.inventory.counts).filter(
+            counts: EffectRecord.fromEntries(
+              EffectRecord.toEntries(driver.currentObservation.inventory.counts).filter(
                 ([itemId]) => itemId !== "minecraft:iron_pickaxe",
               ),
             ),
@@ -49197,15 +49206,15 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "5 seconds",
             orElse: () =>
-              Effect.fail(new ScenarioFailure({ message: "The food hunt never explored" })),
+              Effect.fail(ScenarioFailure.make({ message: "The food hunt never explored" })),
           }),
         ),
       ),
     );
 
     const saved = await Effect.runPromise(store.load(runId));
-    const targets = Object.values(saved?.memory.explorationFrontiers ?? {}).flatMap((frontier) =>
-      frontier.target === undefined ? [] : [frontier.target],
+    const targets = EffectRecord.values(saved?.memory.explorationFrontiers ?? {}).flatMap(
+      (frontier) => (frontier.target === undefined ? [] : [frontier.target]),
     );
     expect(targets).toHaveLength(1);
     expect(Math.hypot(targets[0]?.x ?? 0, targets[0]?.z ?? 0)).toBeCloseTo(
@@ -49339,7 +49348,7 @@ describe("beat-game run lifecycle", () => {
                   duration: "5 seconds",
                   orElse: () =>
                     Effect.fail(
-                      new ScenarioFailure({
+                      ScenarioFailure.make({
                         message: "Distant exploration stopped making progress",
                       }),
                     ),
@@ -49359,7 +49368,12 @@ describe("beat-game run lifecycle", () => {
       previous = { x, z };
       return distance;
     });
-    expect(Math.max(...distances)).toBeCloseTo(32);
+    expect(
+      distances.reduce(
+        (highest, value) => EffectNumber.max(highest, value),
+        Number.NEGATIVE_INFINITY,
+      ),
+    ).toBeCloseTo(32);
     expect(distances.every((distance) => distance <= 32.01)).toBe(true);
   });
 
@@ -49632,7 +49646,7 @@ describe("beat-game run lifecycle", () => {
                   duration: "2 seconds",
                   orElse: () =>
                     Effect.fail(
-                      new ScenarioFailure({
+                      ScenarioFailure.make({
                         message: `Surface path did not start; tasks: ${JSON.stringify(driver.tasks)}`,
                       }),
                     ),
@@ -55006,7 +55020,7 @@ describe("beat-game run lifecycle", () => {
       if (selector.blockIds?.includes("minecraft:water") === true) {
         return [];
       }
-      if (radius > 0.25 || Object.keys(selector).length > 0) {
+      if (radius > 0.25 || Struct.keys(selector).length > 0) {
         return [];
       }
       const block = blocks.get(
@@ -55179,7 +55193,7 @@ describe("beat-game run lifecycle", () => {
     ];
     const clearedBlocks = new Set<string>();
     driver.blockQueryResolver = ({ center, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const position = {
@@ -55314,7 +55328,7 @@ describe("beat-game run lifecycle", () => {
     const placedBlocks = new Set<string>();
     const clearedBlocks = new Set<string>();
     driver.blockQueryResolver = ({ center, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const position: BeatGameBlockPosition = {
@@ -55493,7 +55507,7 @@ describe("beat-game run lifecycle", () => {
     const placedBlocks = new Set<string>();
     const clearedBlocks = new Set<string>();
     driver.blockQueryResolver = ({ center, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const position: BeatGameBlockPosition = {
@@ -55689,7 +55703,7 @@ describe("beat-game run lifecycle", () => {
     ]);
     const clearedBlocks = new Set<string>();
     driver.blockQueryResolver = ({ center, selector }) => {
-      if (Object.keys(selector).length > 0) {
+      if (Struct.keys(selector).length > 0) {
         return [];
       }
       const position: BeatGameBlockPosition = {
@@ -57556,7 +57570,7 @@ describe("beat-game run lifecycle", () => {
           }),
         ];
       }
-      if (Object.keys(selector).length === 0 && position.x === 4 && position.y === 64) {
+      if (Struct.keys(selector).length === 0 && position.x === 4 && position.y === 64) {
         return [
           blockObservation(position, {
             blockId: "minecraft:grass_block",
@@ -60285,7 +60299,7 @@ describe("beat-game run lifecycle", () => {
             duration: "5 seconds",
             orElse: () =>
               Effect.fail(
-                new ScenarioFailure({ message: "The bot never walked toward the portal" }),
+                ScenarioFailure.make({ message: "The bot never walked toward the portal" }),
               ),
           }),
         ),

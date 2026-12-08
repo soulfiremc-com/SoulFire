@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Record as EffectRecord } from "effect";
 
 import { BeatGameCoordinationError } from "./errors.js";
 import {
@@ -307,7 +307,7 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
         discoveries: [...team.discoveries.values()]
           .toSorted((left, right) => left.key.localeCompare(right.key))
           .map((discovery) => structuredClone(discovery)),
-        sharedRequirements: Object.fromEntries(
+        sharedRequirements: EffectRecord.fromEntries(
           [...aggregateRequirements(team)].toSorted(([left], [right]) => left.localeCompare(right)),
         ),
         updatedAt: new Date().toISOString(),

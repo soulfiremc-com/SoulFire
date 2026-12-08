@@ -14,7 +14,7 @@ import {
   type SoulFireBotControlLease,
   type SoulFireOperationError,
 } from "@soulfiremc/sdk";
-import { Effect, Semaphore, Stream } from "effect";
+import { Effect, Record as EffectRecord, Semaphore, Stream } from "effect";
 
 import { BeatGameDriverError } from "./errors.js";
 import type {
@@ -634,8 +634,8 @@ export function makeSoulFireBeatGameDriver(
         const remainingDurability: Record<string, number> = {};
         const hotbar: Record<number, string> = {};
         let occupiedPlayerSlots = 0;
-        const equipment = Object.fromEntries(
-          Object.entries(player.equipment).map(([slot, item]) => [slot, item.itemId]),
+        const equipment = EffectRecord.fromEntries(
+          EffectRecord.toEntries(player.equipment).map(([slot, item]) => [slot, item.itemId]),
         );
         const countItem = (item: {
           readonly itemId: string;
@@ -668,7 +668,7 @@ export function makeSoulFireBeatGameDriver(
         // are missing from the inventory snapshot. A live bot read its shield
         // as gone after a craft and spent four minutes mining iron for a new
         // one. The main hand is a hotbar slot, counted above.
-        for (const [slot, item] of Object.entries(player.equipment)) {
+        for (const [slot, item] of EffectRecord.toEntries(player.equipment)) {
           if (slot !== "mainhand" && item.itemId.length > 0 && item.count > 0) {
             countItem(item);
           }

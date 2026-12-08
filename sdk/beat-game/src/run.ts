@@ -1,14 +1,17 @@
 import type { SoulFireBot } from "@soulfiremc/sdk";
 import {
-  DateTime,
   Clock,
+  DateTime,
   Deferred,
   Effect,
   Fiber,
+  Number as EffectNumber,
+  Option,
+  Record as EffectRecord,
   Ref,
+  type Scope,
   Semaphore,
   Stream,
-  type Scope,
 } from "effect";
 
 import {
@@ -386,7 +389,7 @@ const RENEWABLE_DEATH_RECOVERY_ITEM_IDS = new Set([
   "minecraft:wooden_sword",
   "minecraft:yellow_wool",
 ]);
-const COOKABLE_RAW_FOOD_ITEM_IDS = new Set(Object.keys(RAW_FOOD_TO_COOKED));
+const COOKABLE_RAW_FOOD_ITEM_IDS = new Set<string>(EffectRecord.keys(RAW_FOOD_TO_COOKED));
 // Nether gear and scraps the bot has no use for once it is back at the End
 // portal. A live bot there carried 57 flint, fire charges, gold nuggets and
 // rotten flesh, and could not free the slots to craft a chestplate.
@@ -420,7 +423,7 @@ function sameItemCounts(
   left: Readonly<Record<string, number>>,
   right: Readonly<Record<string, number>>,
 ): boolean {
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)]);
+  const keys = new Set([...EffectRecord.keys(left), ...EffectRecord.keys(right)]);
   return [...keys].every((key) => (left[key] ?? 0) === (right[key] ?? 0));
 }
 
@@ -1811,7 +1814,10 @@ function runLoop(state: RunState): Effect.Effect<BeatGameResult, BeatGameError> 
         Effect.ensuring(releaseActionClaim(state, claim)),
       );
       yield* Effect.sleep(
-        Math.max(1, Math.min(MINIMUM_RECOVERY_POLL_MS, state.strategy.observationPollMs)),
+        EffectNumber.clamp(state.strategy.observationPollMs, {
+          minimum: 1,
+          maximum: MINIMUM_RECOVERY_POLL_MS,
+        }),
       );
     }
   }).pipe(
@@ -4134,7 +4140,10 @@ function executeDecision(
             ) {
               yield* eatUnlessEndangered(state, {
                 foodItemIds: preferredUsableFoodItemIds(respawned),
-                foodLevel: Math.min(20, Math.max(18, state.strategy.eatBelowFood + 2)),
+                foodLevel: EffectNumber.clamp(state.strategy.eatBelowFood + 2, {
+                  minimum: 18,
+                  maximum: 20,
+                }),
                 maximumMeals: 1,
                 completeWhenNoFood: true,
                 path: state.strategy.path,
@@ -4519,7 +4528,7 @@ function executeDecision(
             (error): error is BeatGameDriverError =>
               error instanceof BeatGameDriverError && isRouteUnavailable(error),
             (error) =>
-              Ref.updateAndGet(state.portalWorkspaceRouteFailures, (count) => count + 1).pipe(
+              Ref.updateAndGet(state.portalWorkspaceRouteFailures, EffectNumber.increment).pipe(
                 Effect.flatMap((failures) =>
                   failures >= PORTAL_WORKSPACE_MAXIMUM_ROUTE_FAILURES
                     ? Ref.set(state.portalWorkspaceRouteFailures, 0).pipe(
@@ -4871,10 +4880,10 @@ function executeDecision(
                             Effect.flatMap((latest) =>
                               eatUnlessEndangered(state, {
                                 foodItemIds: preferredUsableFoodItemIds(latest),
-                                foodLevel: Math.min(
-                                  20,
-                                  Math.max(18, state.strategy.eatBelowFood + 2),
-                                ),
+                                foodLevel: EffectNumber.clamp(state.strategy.eatBelowFood + 2, {
+                                  minimum: 18,
+                                  maximum: 20,
+                                }),
                                 maximumMeals: 1,
                                 completeWhenNoFood: true,
                                 path: state.strategy.path,
@@ -8368,10 +8377,11 @@ export function selectSafeDirectEscapeDirection(
       x: player.x + direction.x * distance,
       z: player.z + direction.z * distance,
     };
-    const minimumThreatDistanceSquared =
-      threats.length === 0
-        ? Number.POSITIVE_INFINITY
-        : Math.min(...threats.map((candidate) => distanceSquared(endpoint, candidate.position)));
+    const minimumThreatDistanceSquared = threats.reduce(
+      (lowest, candidate) =>
+        EffectNumber.min(lowest, distanceSquared(endpoint, candidate.position)),
+      Number.POSITIVE_INFINITY,
+    );
     if (
       best === undefined ||
       minimumThreatDistanceSquared > best.minimumThreatDistanceSquared + 0.001 ||
@@ -10588,7 +10598,7 @@ function withGoldCalmedPiglins(
         Effect.flatMap((entities) =>
           Effect.all([Ref.get(observation), Ref.get(lastDamage)], { concurrency: 1 }).pipe(
             Effect.map(([current, damage]) =>
-              Object.values(current.player.equipment).some((itemId) =>
+              EffectRecord.values(current.player.equipment).some((itemId) =>
                 GOLD_ARMOR_ITEM_IDS.has(itemId),
               ) &&
               !(
@@ -11871,10 +11881,10 @@ function retreatAndRecover(
     }),
     Effect.catchTag("BeatGameDriverError", () => Effect.void),
   );
-  const recoveryPollMs = Math.max(
-    MINIMUM_RECOVERY_POLL_MS,
-    Math.min(MAXIMUM_RECOVERY_POLL_MS, state.strategy.observationPollMs),
-  );
+  const recoveryPollMs = EffectNumber.clamp(state.strategy.observationPollMs, {
+    minimum: MINIMUM_RECOVERY_POLL_MS,
+    maximum: MAXIMUM_RECOVERY_POLL_MS,
+  });
   const recoverUntilSafe = (attemptsRemaining: number): Effect.Effect<void, BeatGameDriverError> =>
     state.driver.observe.pipe(
       Effect.flatMap((observation) => {
@@ -12133,7 +12143,7 @@ function inventoryCountsChanged(
   before: Readonly<Record<string, number>>,
   after: Readonly<Record<string, number>>,
 ): boolean {
-  const itemIds = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const itemIds = new Set([...EffectRecord.keys(before), ...EffectRecord.keys(after)]);
   return [...itemIds].some((itemId) => (before[itemId] ?? 0) !== (after[itemId] ?? 0));
 }
 
@@ -12167,7 +12177,11 @@ function recoverNearbyRequirementDrops(
   const itemIds = [
     ...new Set(
       requirement.key === "food"
-        ? [...requirement.itemIds, ...Object.keys(RAW_FOOD_TO_COOKED), ...EMERGENCY_FOOD_ITEM_IDS]
+        ? [
+            ...requirement.itemIds,
+            ...EffectRecord.keys(RAW_FOOD_TO_COOKED),
+            ...EMERGENCY_FOOD_ITEM_IDS,
+          ]
         : requirement.itemIds,
     ),
   ];
@@ -12973,7 +12987,7 @@ function satisfyFoodRequirement(
   requirement: BeatGameItemRequirement,
   observation: BeatGameObservation,
 ): Effect.Effect<void, BeatGameError | BeatGameDriverError> {
-  const rawFood = Object.entries(RAW_FOOD_TO_COOKED)
+  const rawFood = EffectRecord.toEntries(RAW_FOOD_TO_COOKED)
     .map(([rawItemId, cookedItemId]) => ({
       rawItemId,
       cookedItemId,
@@ -12999,7 +13013,7 @@ function satisfyFoodRequirement(
           (total, itemId) => total + (current.inventory.counts[itemId] ?? 0),
           0,
         );
-        const currentRawFoodCount = Object.keys(RAW_FOOD_TO_COOKED).reduce(
+        const currentRawFoodCount = EffectRecord.keys(RAW_FOOD_TO_COOKED).reduce(
           (total, itemId) => total + (current.inventory.counts[itemId] ?? 0),
           0,
         );
@@ -13470,7 +13484,7 @@ function recoverNearbyFurnaceContents(
 }
 
 function inventoryItemCount(observation: BeatGameObservation): number {
-  return Object.values(observation.inventory.counts).reduce((total, count) => total + count, 0);
+  return EffectNumber.sumAll(EffectRecord.values(observation.inventory.counts));
 }
 
 function drainFurnaceContents(
@@ -15711,7 +15725,7 @@ function huntOrExplore(
         yield* collectNearbyDrops(state.driver, {
           itemIds: expectedDropItemIds,
           radius: Math.min(HUNT_DROP_RECOVERY_RADIUS, state.strategy.entitySearchRadius),
-          maximumDrops: Math.min(32, Math.max(16, maximumTargets)),
+          maximumDrops: EffectNumber.clamp(maximumTargets, { minimum: 16, maximum: 32 }),
           settleDelayMs: 0,
           maximumVerticalDistance: HUNT_DROP_RECOVERY_MAXIMUM_VERTICAL_DISTANCE,
           path:
@@ -15820,7 +15834,10 @@ function huntOrExplore(
         origin: current.player.position,
         radius: state.strategy.entitySearchRadius,
         selector,
-        maximumResults: Math.min(256, Math.max(64, maximumTargets + attemptedTargets.size)),
+        maximumResults: EffectNumber.clamp(maximumTargets + attemptedTargets.size, {
+          minimum: 64,
+          maximum: 256,
+        }),
       })).filter((target) => targetPreference?.acceptsTarget?.(target) ?? true);
       const observedBlaze = observedTargets.find(
         ({ entityType }) => entityType === "minecraft:blaze",
@@ -16629,7 +16646,10 @@ function isHuntingTargetWithinReach(
     );
   }
   const verticalDelta = target.position.y - observation.player.position.y;
-  return verticalDelta <= maximumLandVerticalRise && verticalDelta >= -maximumLandVerticalDrop;
+  return EffectNumber.between(verticalDelta, {
+    minimum: -maximumLandVerticalDrop,
+    maximum: maximumLandVerticalRise,
+  });
 }
 
 function shouldAllowAquaticHunt(
@@ -17401,7 +17421,7 @@ function excavateDryShaftRecoveryStaircase(
     const startingY = Math.floor(position.y);
     const surfaceY = [...candidateSurfaceY]
       .filter((y) => y - startingY >= 2)
-      .toSorted((left, right) => left - right)[0];
+      .toSorted(EffectNumber.Order)[0];
     if (surfaceY === undefined) {
       return false;
     }
@@ -18533,10 +18553,10 @@ function retainExplorationFrontier(
   key: string,
   frontier: BeatGameExplorationFrontier,
 ): Readonly<Record<string, BeatGameExplorationFrontier>> {
-  const entries = Object.entries(frontiers)
+  const entries = EffectRecord.toEntries(frontiers)
     .filter(([candidate]) => candidate !== key)
     .slice(-(EXPLORATION_FRONTIER_LIMIT - 1));
-  return Object.fromEntries([...entries, [key, frontier]]);
+  return EffectRecord.fromEntries([...entries, [key, frontier]]);
 }
 
 function isRecentDeathDisplacement(
@@ -19175,7 +19195,7 @@ function inventorySignature(
   const counts = observation.inventory.counts;
   return JSON.stringify(
     itemIds === undefined
-      ? Object.entries(counts).toSorted(([left], [right]) => left.localeCompare(right))
+      ? EffectRecord.toEntries(counts).toSorted(([left], [right]) => left.localeCompare(right))
       : itemIds.map((itemId) => counts[itemId] ?? 0),
   );
 }
@@ -19957,7 +19977,7 @@ export function selectInventoryDiscard(
   const priorityItemId =
     INVENTORY_DISCARD_PRIORITY.find((itemId) => (counts[itemId] ?? 0) > 0) ??
     obsoleteItemIds.find((itemId) => (counts[itemId] ?? 0) > 0) ??
-    Object.keys(counts).find(
+    EffectRecord.keys(counts).find(
       (itemId) =>
         (itemId.startsWith("minecraft:music_disc_") ||
           // Trial chambers are built of tuff and copper blocks, which the bot
@@ -21652,7 +21672,7 @@ function searchStronghold(
         ...estimate,
         y: 32,
       },
-      radius: Math.min(128, Math.max(64, state.strategy.blockSearchRadius)),
+      radius: EffectNumber.clamp(state.strategy.blockSearchRadius, { minimum: 64, maximum: 128 }),
       selector: { blockIds: ["minecraft:end_portal_frame"] },
       maximumResults: 12,
     });
@@ -21900,11 +21920,21 @@ function strongholdEntryPosition(
   frames: readonly BeatGameBlockObservation[],
   origin: BeatGamePosition,
 ): BeatGameBlockPosition {
-  const minimumX = Math.min(...frames.map(({ position }) => position.x));
-  const maximumX = Math.max(...frames.map(({ position }) => position.x));
-  const minimumY = Math.min(...frames.map(({ position }) => position.y));
-  const minimumZ = Math.min(...frames.map(({ position }) => position.z));
-  const maximumZ = Math.max(...frames.map(({ position }) => position.z));
+  const minimumX = frames
+    .map(({ position }) => position.x)
+    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
+  const maximumX = frames
+    .map(({ position }) => position.x)
+    .reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY);
+  const minimumY = frames
+    .map(({ position }) => position.y)
+    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
+  const minimumZ = frames
+    .map(({ position }) => position.z)
+    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
+  const maximumZ = frames
+    .map(({ position }) => position.z)
+    .reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY);
   const centerX = Math.round((minimumX + maximumX) / 2);
   const centerZ = Math.round((minimumZ + maximumZ) / 2);
   const dimension = frames[0]?.position.dimension ?? origin.dimension;
@@ -22150,7 +22180,7 @@ function hasMeleeWeapon(observation: BeatGameObservation): boolean {
 function hasItemInInventoryOrEquipment(observation: BeatGameObservation, itemId: string): boolean {
   return (
     (observation.inventory.counts[itemId] ?? 0) > 0 ||
-    Object.values(observation.player.equipment).includes(itemId)
+    EffectRecord.values(observation.player.equipment).includes(itemId)
   );
 }
 
@@ -22506,7 +22536,7 @@ function hasRecoveredDeathInventory(
   observation: BeatGameObservation,
   deathCounts: Readonly<Record<string, number>>,
 ): boolean {
-  const expectedEntries = Object.entries(deathCounts).filter(([, count]) => count > 0);
+  const expectedEntries = EffectRecord.toEntries(deathCounts).filter(([, count]) => count > 0);
   const valuableEntries = expectedEntries.filter(
     ([itemId]) => !RENEWABLE_DEATH_RECOVERY_ITEM_IDS.has(itemId),
   );
@@ -22526,7 +22556,7 @@ function sweepRemainingDeathDrops(
   return Effect.gen(function* () {
     let observation = yield* state.driver.observe;
     observation = yield* prepareDeathRecoveryInventorySpace(state, observation, expectedCounts);
-    const missingItemIds = Object.entries(expectedCounts)
+    const missingItemIds = EffectRecord.toEntries(expectedCounts)
       .filter(([itemId, count]) => count > 0 && (observation.inventory.counts[itemId] ?? 0) < count)
       .map(([itemId]) => itemId);
     if (missingItemIds.length === 0) {
@@ -22555,7 +22585,7 @@ function prepareDeathRecoveryInventorySpace(
   if (expectedCounts === undefined || observation.inventory.emptyPlayerSlots === undefined) {
     return Effect.succeed(observation);
   }
-  const missingItemTypeCount = Object.entries(expectedCounts).filter(
+  const missingItemTypeCount = EffectRecord.toEntries(expectedCounts).filter(
     ([itemId, count]) => count > 0 && (observation.inventory.counts[itemId] ?? 0) < count,
   ).length;
   const requiredSlots = Math.min(DEATH_RECOVERY_PICKUP_RESERVED_SLOTS, missingItemTypeCount);
@@ -22579,7 +22609,7 @@ function deathRecoverySafetyInterruptionCount(checkpoint: BeatGameCheckpoint): n
   if (checkpoint.activeSkill?.kind !== BeatGameDurableSkillKind.DEATH_RECOVERY) {
     return 0;
   }
-  return Object.entries(checkpoint.activeSkill.retries)
+  return EffectRecord.toEntries(checkpoint.activeSkill.retries)
     .filter(([reason]) => isDeathRecoverySafetyInterruption(reason))
     .reduce((total, [, count]) => total + count, 0);
 }
@@ -22690,7 +22720,7 @@ function keptInventoryThroughDeath(
   if (observation.player.dead) {
     return false;
   }
-  const carried = Object.entries(pendingDeath.inventoryCounts ?? {}).filter(
+  const carried = EffectRecord.toEntries(pendingDeath.inventoryCounts ?? {}).filter(
     ([, count]) => count > 0,
   );
   // A vanilla respawn starts with an empty inventory, so most item kinds
@@ -22738,7 +22768,7 @@ function inspectNearbyCorpseDrops(
     return Effect.undefined;
   }
   const corpseItemIds = new Set(
-    Object.entries(pendingDeath.inventoryCounts ?? {})
+    EffectRecord.toEntries(pendingDeath.inventoryCounts ?? {})
       .filter(([, count]) => count > 0)
       .map(([itemId]) => itemId),
   );
@@ -22828,8 +22858,8 @@ function forgetDeathPosition(
     memory: {
       ...memory,
       deathPositions: memory.deathPositions.filter((entry) => entry.observedAt !== observedAt),
-      deathRecoveryFailures: Object.fromEntries(
-        Object.entries(memory.deathRecoveryFailures ?? {}).filter(
+      deathRecoveryFailures: EffectRecord.fromEntries(
+        EffectRecord.toEntries(memory.deathRecoveryFailures ?? {}).filter(
           ([key]) => !key.startsWith(failureKeyPrefix),
         ),
       ),
@@ -23093,12 +23123,12 @@ function prepareForDistantDeathRecovery(
       deathRecoveryPreparationTarget(value.player.position, pendingDeath.position);
     const buildingMaterialCount = pathBuildingBlockCount;
     const travelFoodCount = deathRecoveryTravelFoodCount;
-    const travelFoodTargetCount = Math.max(
-      DEATH_RECOVERY_MINIMUM_STAGING_FOOD_COUNT,
-      Math.min(
-        DEATH_RECOVERY_FOOD_RESERVE_COUNT,
-        options.travelFoodTargetCount ?? DEATH_RECOVERY_FOOD_RESERVE_COUNT,
-      ),
+    const travelFoodTargetCount = EffectNumber.clamp(
+      options.travelFoodTargetCount ?? DEATH_RECOVERY_FOOD_RESERVE_COUNT,
+      {
+        minimum: DEATH_RECOVERY_MINIMUM_STAGING_FOOD_COUNT,
+        maximum: DEATH_RECOVERY_FOOD_RESERVE_COUNT,
+      },
     );
     const additionalLogsForWoodenPickaxe = (value: BeatGameObservation): number => {
       const plankEquivalent =
@@ -23390,8 +23420,8 @@ function deathRecoveryPreparationTarget(
   const deltaX = currentPosition.x - deathPosition.x;
   const deltaZ = currentPosition.z - deathPosition.z;
   const distance = Math.hypot(deltaX, deltaZ);
-  const directionX = distance === 0 ? 1 : deltaX / distance;
-  const directionZ = distance === 0 ? 0 : deltaZ / distance;
+  const directionX = Option.getOrElse(EffectNumber.divide(deltaX, distance), () => 1);
+  const directionZ = Option.getOrElse(EffectNumber.divide(deltaZ, distance), () => 0);
   return {
     x: deathPosition.x + directionX * DEATH_RECOVERY_PREPARATION_STAGING_DISTANCE,
     y: currentPosition.y,
@@ -23435,7 +23465,7 @@ function classifyDeathRecoveryInventory(
   if (counts === undefined) {
     return "unknown";
   }
-  const entries = Object.entries(counts).filter(([, count]) => count > 0);
+  const entries = EffectRecord.toEntries(counts).filter(([, count]) => count > 0);
   if (entries.some(([itemId]) => !RENEWABLE_DEATH_RECOVERY_ITEM_IDS.has(itemId))) {
     return "valuable";
   }
@@ -23880,7 +23910,7 @@ function mergeStrategy(override: BeatGameStrategyOptions | undefined): BeatGameS
 }
 
 function validateStrategy(strategy: BeatGameStrategy): void {
-  for (const [name, value] of Object.entries({
+  for (const [name, value] of EffectRecord.toEntries({
     targetFoodCount: strategy.targetFoodCount,
     targetLogCount: strategy.targetLogCount,
     targetCobblestoneCount: strategy.targetCobblestoneCount,
@@ -23894,7 +23924,7 @@ function validateStrategy(strategy: BeatGameStrategy): void {
   })) {
     requireNonNegativeInteger(value, name);
   }
-  for (const [name, value] of Object.entries({
+  for (const [name, value] of EffectRecord.toEntries({
     blockSearchRadius: strategy.blockSearchRadius,
     entitySearchRadius: strategy.entitySearchRadius,
     explorationRadius: strategy.explorationRadius,

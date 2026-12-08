@@ -1,4 +1,4 @@
-import { Effect, Stream } from "effect";
+import { Effect, Stream, Struct } from "effect";
 import { assert, describe, expect, it } from "vitest";
 
 import {
@@ -6118,7 +6118,7 @@ describe("beat-game behavior programs", () => {
       if (selector.blockIds?.includes("minecraft:obsidian") === true) {
         return [...blocks.values()].filter(({ blockId }) => blockId === "minecraft:obsidian");
       }
-      if (radius === 4.9 && Object.keys(selector).length === 0) {
+      if (radius === 4.9 && Struct.keys(selector).length === 0) {
         return [
           blockObservation(safeStand, {
             blockId: "minecraft:air",
@@ -6375,7 +6375,7 @@ describe("beat-game behavior programs", () => {
       if (selector.blockIds?.includes("minecraft:obsidian") === true) {
         return [...blocks.values()].filter(({ blockId }) => blockId === "minecraft:obsidian");
       }
-      if (radius === 3 && Object.keys(selector).length === 0) {
+      if (radius === 3 && Struct.keys(selector).length === 0) {
         return [...blocks.values()];
       }
       const position = queriedBlockPosition(center);

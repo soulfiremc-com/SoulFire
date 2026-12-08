@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Schema, Cause, Effect, Exit, Option, type Scope } from "effect";
+import { Cause, Effect, Exit, Option, Record as EffectRecord, Schema, type Scope } from "effect";
 
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const encodeJson = Schema.encodeSync(
@@ -177,7 +177,7 @@ function listen(server: Server, port: number): Effect.Effect<AddressInfo, Error>
       if (address === null || typeof address === "string") {
         resume(
           Effect.fail(
-            new SmokeDebugListenError({ message: "Debug server did not expose a TCP address" }),
+            SmokeDebugListenError.make({ message: "Debug server did not expose a TCP address" }),
           ),
         );
         return;
@@ -262,7 +262,7 @@ async function handleRequest(
     const input =
       operation.method === "POST"
         ? await readJson(request, maximumBodyBytes)
-        : Object.fromEntries(url.searchParams);
+        : EffectRecord.fromEntries(url.searchParams);
     const exit = await Effect.runPromiseExit(operation.execute(input));
     if (Exit.isSuccess(exit)) {
       writeJson(response, 200, { ok: true, result: exit.value });

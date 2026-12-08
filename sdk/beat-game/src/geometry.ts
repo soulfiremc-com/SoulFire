@@ -1,3 +1,4 @@
+import { Number as EffectNumber } from "effect";
 import type {
   BeatGameBlockPosition,
   BeatGameEyeSample,
@@ -38,7 +39,10 @@ export function rotationToward(
   const horizontalDistance = Math.hypot(dx, dz);
   return {
     yaw: normalizeDegrees(Math.atan2(-dx, dz) * DEGREES_PER_RADIAN),
-    pitch: clamp(-Math.atan2(dy, horizontalDistance) * DEGREES_PER_RADIAN, -90, 90),
+    pitch: EffectNumber.clamp(-Math.atan2(dy, horizontalDistance) * DEGREES_PER_RADIAN, {
+      minimum: -90,
+      maximum: 90,
+    }),
   };
 }
 
@@ -223,7 +227,13 @@ function intersectSamples(
       z: left.origin.z + left.direction.z * leftDistance,
       dimension: left.origin.dimension,
     },
-    confidence: clamp(geometryConfidence * Math.min(left.confidence, right.confidence), 0, 1),
+    confidence: EffectNumber.clamp(
+      geometryConfidence * Math.min(left.confidence, right.confidence),
+      {
+        minimum: 0,
+        maximum: 1,
+      },
+    ),
     baseline,
     angleDegrees,
   };
@@ -239,8 +249,4 @@ function cross2(
 function normalizeDegrees(value: number): number {
   const normalized = ((((value + 180) % 360) + 360) % 360) - 180;
   return Object.is(normalized, -0) ? 0 : normalized;
-}
-
-function clamp(value: number, minimum: number, maximum: number): number {
-  return Math.min(maximum, Math.max(minimum, value));
 }

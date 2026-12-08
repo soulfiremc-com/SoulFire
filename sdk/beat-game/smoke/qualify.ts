@@ -1,9 +1,10 @@
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { SecureRandom } from "effect/crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { DateTime, Schema } from "effect";
+import { DateTime, Number as EffectNumber, Option, Schema } from "effect";
 import { readEnvironment } from "./environment.ts";
 
 const encodePrettyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
@@ -138,9 +139,7 @@ async function writeReport(runResults: readonly QualificationRunResult[]) {
   const completed = runResults.flatMap(({ metrics }) =>
     metrics?.completed === true ? [metrics] : [],
   );
-  const durations = completed
-    .map(({ durationMs }) => durationMs)
-    .toSorted((left, right) => left - right);
+  const durations = completed.map(({ durationMs }) => durationMs).toSorted(EffectNumber.Order);
   const qualificationReport = {
     qualificationId,
     generatedAt: DateTime.formatIso(DateTime.nowUnsafe()),
@@ -153,7 +152,10 @@ async function writeReport(runResults: readonly QualificationRunResult[]) {
       runResults.length === runCount &&
       completed.length === runCount &&
       runResults.every(({ exitCode }) => exitCode === 0),
-    completionRate: runResults.length === 0 ? 0 : completed.length / runResults.length,
+    completionRate: Option.getOrElse(
+      EffectNumber.divide(completed.length, runResults.length),
+      () => 0,
+    ),
     medianCompletionTimeMs: percentile(durations, 0.5),
     p95CompletionTimeMs: percentile(durations, 0.95),
     totals: {
@@ -190,7 +192,7 @@ function sum(values: readonly QualificationMetrics[], key: keyof QualificationMe
   }, 0);
 }
 
-function runCommand(
+async function runCommand(
   command: string,
   args: readonly string[],
   options: {
@@ -199,28 +201,21 @@ function runCommand(
     readonly env?: NodeJS.ProcessEnv;
   },
 ): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, {
-      cwd: options.cwd,
-      ...(options.env === undefined ? {} : { env: options.env }),
-      stdio: "inherit",
-    });
-    child.once("error", reject);
-    child.once("exit", (code, signal) => {
-      const exitCode = code ?? 1;
-      if (exitCode === 0 || options.allowFailure === true) {
-        resolve(exitCode);
-        return;
-      }
-      reject(
-        new Error(
-          `${command} ${args.join(" ")} exited with ${exitCode}${
-            signal === null ? "" : ` after ${signal}`
-          }`,
-        ),
-      );
-    });
+  const child = spawn(command, args, {
+    cwd: options.cwd,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    stdio: "inherit",
   });
+  // `once` rejects when the child emits "error" before it exits.
+  const exit: unknown[] = await once(child, "exit");
+  const [code, signal] = exit;
+  const exitCode = typeof code === "number" ? code : 1;
+  if (exitCode === 0 || options.allowFailure === true) {
+    return exitCode;
+  }
+  throw new Error(
+    `${command} ${args.join(" ")} exited with ${exitCode}${typeof signal === "string" ? ` after ${signal}` : ""}`,
+  );
 }
 
 function environment(name: string, fallback: string): string {

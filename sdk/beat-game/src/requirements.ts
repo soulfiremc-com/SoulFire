@@ -1,3 +1,4 @@
+import { Record as EffectRecord } from "effect";
 import {
   BeatGamePhase,
   BeatGameRiskProfile,
@@ -83,9 +84,9 @@ export const RAW_FOOD_TO_COOKED = {
   "minecraft:potato": "minecraft:baked_potato",
 } as const;
 
-export const EDIBLE_FOOD_ITEM_IDS = [
+export const EDIBLE_FOOD_ITEM_IDS: string[] = [
   ...COOKED_FOOD_ITEM_IDS,
-  ...Object.keys(RAW_FOOD_TO_COOKED),
+  ...EffectRecord.keys(RAW_FOOD_TO_COOKED),
   "minecraft:carrot",
   "minecraft:apple",
   "minecraft:beetroot",

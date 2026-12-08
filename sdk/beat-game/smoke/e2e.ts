@@ -51,18 +51,21 @@ import {
 import path from "node:path";
 import { promisify } from "node:util";
 import {
-  DateTime,
-  Schema,
   Cause,
   Clock,
+  DateTime,
   Duration,
   Effect,
   Exit,
   Fiber,
+  Number as EffectNumber,
+  Record as EffectRecord,
   Ref,
   Schedule,
+  Schema,
   Scope,
   Stream,
+  Struct,
 } from "effect";
 import { minecraftContainerLifecycleArguments, readEnvironment } from "./environment.ts";
 import { pruneArtifactRuns } from "./artifact-retention.ts";
@@ -307,7 +310,7 @@ const program = Effect.scoped(
       });
       const localServer = soulfire.localServer;
       if (localServer === undefined) {
-        return yield* new SmokeFailure({
+        return yield* SmokeFailure.make({
           message: "Auto-provisioned SoulFire did not expose its local process",
         });
       }
@@ -454,7 +457,7 @@ const program = Effect.scoped(
         rcon(fixture, "list").pipe(
           Effect.filterOrFail(
             (result) => result.stdout.includes(botName),
-            () => new SmokeFailure({ message: `${botName} is not listed by Minecraft` }),
+            () => SmokeFailure.make({ message: `${botName} is not listed by Minecraft` }),
           ),
         ),
         "Minecraft player join",
@@ -464,10 +467,10 @@ const program = Effect.scoped(
     }
     yield* poll(
       bot.world.player().pipe(
-        Effect.mapError((cause) => new SmokeFailure({ message: "read bot readiness", cause })),
+        Effect.mapError((cause) => SmokeFailure.make({ message: "read bot readiness", cause })),
         Effect.filterOrFail(
           (player) => player.dead || player.position !== undefined,
-          () => new SmokeFailure({ message: "Bot has not loaded its position" }),
+          () => SmokeFailure.make({ message: "Bot has not loaded its position" }),
         ),
       ),
       "SoulFire world readiness",
@@ -581,7 +584,7 @@ const program = Effect.scoped(
       yield* record("world-neighborhood", { center, blocks });
     }
     if (fixture.mode === "survival" && fixture.freshWorld && initialItems.length > 0) {
-      return yield* new SmokeFailure({
+      return yield* SmokeFailure.make({
         message: `Authoritative smoke bot joined with a non-empty inventory: ${json(initialItems)}`,
       });
     }
@@ -590,14 +593,14 @@ const program = Effect.scoped(
       yield* provisionBot(fixture, botName);
       yield* poll(
         bot.world.player().pipe(
-          Effect.mapError(
-            (cause) => new SmokeFailure({ message: "read prepared bot position", cause }),
+          Effect.mapError((cause) =>
+            SmokeFailure.make({ message: "read prepared bot position", cause }),
           ),
           Effect.filterOrFail(
             (preparedPlayer) =>
               preparedPlayer.onGround &&
               Math.abs((preparedPlayer.position?.y ?? 0) - fixture.spawn.y) < 1,
-            () => new SmokeFailure({ message: "Bot has not reached the prepared arena" }),
+            () => SmokeFailure.make({ message: "Bot has not reached the prepared arena" }),
           ),
         ),
         "prepared arena arrival",
@@ -679,7 +682,7 @@ const program = Effect.scoped(
       yield* record("controlled-corridor-sampled", { blocks: corridorSample });
       const missingFloor = corridorSample.find(({ blockId }) => blockId !== "minecraft:stone");
       if (missingFloor !== undefined) {
-        return yield* new SmokeFailure({
+        return yield* SmokeFailure.make({
           message: `Controlled corridor floor is not observable at ${json(missingFloor)}`,
         });
       }
@@ -712,7 +715,7 @@ const program = Effect.scoped(
       });
       const obstructedAir = corridorAirSample.find(({ blockId }) => blockId !== "minecraft:air");
       if (obstructedAir !== undefined) {
-        return yield* new SmokeFailure({
+        return yield* SmokeFailure.make({
           message: `Controlled corridor is not dry at ${json(obstructedAir)}`,
         });
       }
@@ -1103,7 +1106,7 @@ const program = Effect.scoped(
         reached.player.position.z - travelTarget.z,
       );
       if (targetDistance > 1.5) {
-        return yield* new SmokeFailure({
+        return yield* SmokeFailure.make({
           message: `Long-travel path ended ${targetDistance.toFixed(2)} blocks from its target`,
         });
       }
@@ -1603,27 +1606,26 @@ const program = Effect.scoped(
       result.finalCheckpoint.planner.phase !== BeatGamePhase.COMPLETE ||
       result.finalCheckpoint.planner.status !== BeatGameRunStatus.COMPLETED
     ) {
-      return yield* new SmokeFailure({
+      return yield* SmokeFailure.make({
         message: `Beat-game run ended in ${result.finalCheckpoint.planner.phase}/${
           result.finalCheckpoint.planner.status
         }`,
       });
     }
     if (isEnd(finalPlayer.position?.dimension ?? "")) {
-      return yield* new SmokeFailure({
+      return yield* SmokeFailure.make({
         message: "Beat-game run completed while the bot was still in the End",
       });
     }
-    const requiredPhases = Object.values(BeatGamePhase);
+    const requiredPhases = EffectRecord.values(BeatGamePhase);
     const missingPhases = requiredPhases.filter((phase) => !observedPhases.has(phase));
     if (fixture.mode === "controlled" && missingPhases.length > 0) {
-      return yield* new SmokeFailure({
+      return yield* SmokeFailure.make({
         message: `Controlled completion skipped phase gates: ${missingPhases.join(", ")}`,
       });
     }
     const skillRetries = result.finalCheckpoint.memory.skillHistory.reduce(
-      (total, skill) =>
-        total + Object.values(skill.retries).reduce((skillTotal, count) => skillTotal + count, 0),
+      (total, skill) => total + EffectNumber.sumAll(EffectRecord.values(skill.retries)),
       0,
     );
     const qualificationMetrics = {
@@ -1668,7 +1670,7 @@ const startMinecraftFixture = Effect.suspend(() => {
   const start = Effect.gen(function* () {
     if (fixtureConfiguration.attachedMinecraftContainer !== undefined) {
       if (fixtureConfiguration.mode !== "survival") {
-        return yield* new SmokeFailure({
+        return yield* SmokeFailure.make({
           message: "Controlled smoke mode cannot attach to an existing Minecraft world",
         });
       }
@@ -1680,7 +1682,7 @@ const startMinecraftFixture = Effect.suspend(() => {
         containerName,
       ]);
       if (inspection.stdout.trim() !== "true") {
-        return yield* new SmokeFailure({
+        return yield* SmokeFailure.make({
           message: `Minecraft container ${containerName} is not running`,
         });
       }
@@ -1786,7 +1788,7 @@ const startMinecraftFixture = Effect.suspend(() => {
 
     const seed = fixtureConfiguration.seed;
     if (seed === undefined) {
-      return yield* new SmokeFailure({ message: "The controlled smoke fixture requires a seed" });
+      return yield* SmokeFailure.make({ message: "The controlled smoke fixture requires a seed" });
     }
     yield* docker([
       ...commonArguments,
@@ -2236,7 +2238,7 @@ function provisionBot(
         Effect.flatMap((result) =>
           /No (?:player|entity) was found|Incorrect argument/iu.test(result.stdout)
             ? Effect.fail(
-                new SmokeFailure({
+                SmokeFailure.make({
                   message: `Minecraft rejected fixture command ${command}: ${result.stdout.trim()}`,
                 }),
               )
@@ -2335,7 +2337,7 @@ const findDedicatedJar = fromPromise("find dedicated SoulFire JAR", async () => 
   );
   const [candidate] = candidates;
   if (candidates.length !== 1 || candidate === undefined) {
-    throw new SmokeFailure({
+    throw SmokeFailure.make({
       message: `Expected one dedicated SoulFire JAR in ${directory}, found ${
         candidates.join(", ") || "none"
       }`,
@@ -2367,7 +2369,7 @@ function waitForMinecraftServer(containerName: string): Effect.Effect<CommandRes
     docker(["logs", containerName]).pipe(
       Effect.filterOrFail(
         (result) => /Done \([^)]+\)! For help/iu.test(`${result.stdout}\n${result.stderr}`),
-        () => new SmokeFailure({ message: "Minecraft has not finished starting" }),
+        () => SmokeFailure.make({ message: "Minecraft has not finished starting" }),
       ),
     ),
     "Minecraft server readiness",
@@ -2391,7 +2393,7 @@ function assertAdminCommandPolicy(fixture: SurvivalMinecraftFixture): Effect.Eff
         .filter((line) => /\[Rcon:|issued server command:|made .* a server operator/iu.test(line));
       if (adminLines.length > 0) {
         return Effect.fail(
-          new SmokeFailure({
+          SmokeFailure.make({
             message: `Authoritative smoke violated its administrative command policy:\n${adminLines.join(
               "\n",
             )}`,
@@ -2441,7 +2443,7 @@ function poll<A>(
   return effect.pipe(
     Effect.catch((cause) =>
       attempts <= 1
-        ? Effect.fail(new SmokeFailure({ message: `${description} did not become ready`, cause }))
+        ? Effect.fail(SmokeFailure.make({ message: `${description} did not become ready`, cause }))
         : Effect.sleep(delayMs).pipe(
             Effect.andThen(poll(effect, description, attempts - 1, delayMs)),
           ),
@@ -2827,14 +2829,15 @@ function compactBlockQueryActivity(entry: Readonly<Record<string, unknown>>): un
 function shouldTraceBlockQuery(query: BeatGameQueryBlocks): boolean {
   return (
     query.radius <= 0.5 ||
-    Object.values(query.selector).some((value: unknown) => {
+    Struct.keys(query.selector).some((key) => {
+      const value: unknown = query.selector[key];
       if (value === undefined) {
         return false;
       }
       if (Array.isArray(value)) {
         return value.length > 0;
       }
-      return typeof value !== "object" || value === null || Object.keys(value).length > 0;
+      return typeof value !== "object" || value === null || EffectRecord.keys(value).length > 0;
     })
   );
 }
@@ -3213,7 +3216,7 @@ function evaluateDebugSource(
             : result;
         },
         catch: (cause) =>
-          new SmokeFailure({
+          SmokeFailure.make({
             message: cause instanceof Error ? cause.message : String(cause),
             cause,
           }),
@@ -3274,7 +3277,7 @@ function debugOptionalBooleans(
   input: Readonly<Record<string, unknown>>,
   keys: readonly string[],
 ): Readonly<Record<string, boolean>> {
-  return Object.fromEntries(
+  return EffectRecord.fromEntries(
     keys.flatMap((key) => (input[key] === undefined ? [] : [[key, debugBoolean(input, key)]])),
   );
 }
@@ -3418,7 +3421,7 @@ function debugStringRecord(input: unknown, name: string): Readonly<Record<string
 function hasStringValues(
   entries: Readonly<Record<string, unknown>>,
 ): entries is Readonly<Record<string, string>> {
-  return Object.values(entries).every((value) => typeof value === "string");
+  return EffectRecord.values(entries).every((value) => typeof value === "string");
 }
 
 function record(
@@ -3548,8 +3551,8 @@ function fromPromise<A>(operation: string, run: () => Promise<A>): Effect.Effect
     try: run,
     catch: (cause) =>
       cause instanceof Error
-        ? new SmokeFailure({ message: `${operation}: ${cause.message}`, cause })
-        : new SmokeFailure({ message: `${operation}: ${String(cause)}` }),
+        ? SmokeFailure.make({ message: `${operation}: ${cause.message}`, cause })
+        : SmokeFailure.make({ message: `${operation}: ${String(cause)}` }),
   });
 }
 

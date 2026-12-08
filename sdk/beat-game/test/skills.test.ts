@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Record as EffectRecord } from "effect";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -211,7 +211,7 @@ describe("durable beat-game skills", () => {
     expect(sheltered.activeSkill).toStrictEqual(portal.activeSkill);
   });
 
-  it.each(Object.values(BeatGameDurableSkillKind))(
+  it.each(EffectRecord.values(BeatGameDurableSkillKind))(
     "round-trips %s state through the checkpoint store",
     async (kind) => {
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD);

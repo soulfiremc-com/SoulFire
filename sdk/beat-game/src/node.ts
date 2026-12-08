@@ -1,5 +1,6 @@
 import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { Effect } from "effect";
 
@@ -160,7 +161,7 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
         if (Date.now() >= deadline) {
           throw new Error(`Timed out waiting for checkpoint lock ${lockPath}`, { cause: error });
         }
-        await delay(50);
+        await sleep(50);
       }
     }
   }
@@ -190,12 +191,6 @@ async function isStale(path: string, staleLockMs: number): Promise<boolean> {
     }
     throw error;
   }
-}
-
-function delay(durationMs: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, durationMs);
-  });
 }
 
 function isNodeError(error: unknown): error is NodeJS.ErrnoException {
