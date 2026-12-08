@@ -124,7 +124,7 @@ test("preserves custom behavior errors and required services through composition
   const dependent = defineBehavior(() =>
     Effect.gen(function* () {
       const counter = yield* Counter;
-      if (counter.value < 0) return yield* new CustomFailure();
+      if (counter.value < 0) return yield* CustomFailure.make();
       return counter.value;
     }),
   );

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { createReadStream } from "node:fs";
 import { mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
@@ -263,24 +264,16 @@ async function sha256File(filePath: string): Promise<string> {
 
 export async function findAvailablePort(): Promise<number> {
   const server = net.createServer();
-  return new Promise<number>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      if (!address || typeof address === "string") {
-        server.close();
-        reject(new Error("Failed to select an available port"));
-        return;
-      }
-      server.close((error) => {
-        if (error) {
-          reject(error);
-        } else {
-          resolve(address.port);
-        }
-      });
-    });
-  });
+  server.listen(0, "127.0.0.1");
+  // `once` rejects when the server emits "error" before it listens.
+  await once(server, "listening");
+  const address = server.address();
+  server.close();
+  if (!address || typeof address === "string") {
+    throw new Error("Failed to select an available port");
+  }
+  await once(server, "close");
+  return address.port;
 }
 
 async function exists(target: string): Promise<boolean> {

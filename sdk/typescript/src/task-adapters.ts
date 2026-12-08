@@ -1,4 +1,5 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
+import { Number as EffectNumber, Record as EffectRecord } from "effect";
 
 import type { PathfindGoal_EntityGoalSchema } from "./generated/soulfire/bot_live_pb.js";
 import type { EntityReference, EntityReferenceSchema } from "./generated/soulfire/domain_pb.js";
@@ -141,8 +142,10 @@ export function loadoutRequirements(
   return requirements.map((requirement) => {
     const maximumCount = requirement.maximumCount ?? 0;
     if (
-      requirement.minimumCount < 0 ||
-      requirement.targetCount < requirement.minimumCount ||
+      !EffectNumber.between(requirement.minimumCount, {
+        minimum: 0,
+        maximum: requirement.targetCount,
+      }) ||
       (maximumCount > 0 && maximumCount < requirement.targetCount)
     ) {
       throw new RangeError(
@@ -171,8 +174,10 @@ export function buildBlocks(
 export function buildSubstitutions(
   substitutions: Readonly<Record<string, readonly string[]>> | undefined,
 ): MessageInitShape<typeof BuildMaterialSubstitutionSchema>[] {
-  return Object.entries(substitutions ?? {}).map(([sourceBlockId, replacementBlockIds]) => ({
-    sourceBlockId,
-    replacementBlockIds: [...replacementBlockIds],
-  }));
+  return EffectRecord.toEntries(substitutions ?? {}).map(
+    ([sourceBlockId, replacementBlockIds]) => ({
+      sourceBlockId,
+      replacementBlockIds: [...replacementBlockIds],
+    }),
+  );
 }

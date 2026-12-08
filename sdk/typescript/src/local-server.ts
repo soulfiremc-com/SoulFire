@@ -171,11 +171,12 @@ export function installLocalServer(
     const secretKey = yield* installIO("install.token", () =>
       readFile(path.join(runDirectory, "secret-key.bin")),
     );
+    const token = yield* createRootApiToken(secretKey);
     return {
       get info() {
         return info;
       },
-      token: createRootApiToken(secretKey),
+      token,
       isRunning: () => child?.exitCode === null && child.signalCode === null,
       logs: () => [...logs],
       restart: () => semaphore.withPermits(1)(stop.pipe(Effect.andThen(start()))),
@@ -257,22 +258,27 @@ function stopChild(child: ChildProcessWithoutNullStreams): Effect.Effect<void> {
   });
 }
 
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
-function createRootApiToken(secretKey: Buffer): string {
-  // The local server validates token timestamps against its wall clock.
-  const issuedAt = Math.floor(DateTime.toEpochMillis(DateTime.nowUnsafe()) / 1000);
-  const header = Buffer.from(encodeJson({ alg: "HS256", typ: "JWT" })).toString("base64url");
-  const claims = Buffer.from(
-    encodeJson({
+function createRootApiToken(secretKey: Buffer): Effect.Effect<string> {
+  return Effect.gen(function* () {
+    // The local server validates token timestamps against its wall clock.
+    const issuedAt = Math.floor(DateTime.toEpochMillis(DateTime.nowUnsafe()) / 1000);
+    const headerJson = yield* encodeJson({ alg: "HS256", typ: "JWT" });
+    const claimsJson = yield* encodeJson({
       aud: ["api"],
       iat: issuedAt,
       sub: ROOT_USER_UUID,
-    }),
-  ).toString("base64url");
-  const unsignedToken = `${header}.${claims}`;
-  const signature = createHmac("sha256", secretKey).update(unsignedToken).digest("base64url");
-  return `${unsignedToken}.${signature}`;
+    });
+    const header = Buffer.from(headerJson).toString("base64url");
+    const claims = Buffer.from(claimsJson).toString("base64url");
+    const unsignedToken = `${header}.${claims}`;
+    const signature = createHmac("sha256", secretKey).update(unsignedToken).digest("base64url");
+    return `${unsignedToken}.${signature}`;
+  }).pipe(
+    // Plain JSON values always encode; a failure here is a defect, as the sync encoder threw before.
+    Effect.orDie,
+  );
 }
 
 function installIO<A>(

@@ -26,7 +26,9 @@ import { promisify } from "node:util";
 import { SDK_VERSION } from "./connection.js";
 import type { PluginApiDescriptor } from "./generated/soulfire/plugin_api_pb.js";
 
+// oxlint-disable-next-line effecttsgo/schema-sync -- the generator renders source text in synchronous template functions
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+// oxlint-disable-next-line effecttsgo/schema-sync -- the generator renders source text in synchronous template functions
 const encodePrettyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 
 // oxlint-disable-next-line typescript/strict-void-return -- promisify uses execFile's custom promisified form; the ChildProcess return value is not used

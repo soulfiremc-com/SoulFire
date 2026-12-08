@@ -2,7 +2,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
 
-import { Schema } from "effect";
+import { Record as EffectRecord, Schema } from "effect";
 
 const encodePrettyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 
@@ -61,7 +61,7 @@ async function updateJsrExports(): Promise<void> {
     exports: {
       ".": "./src/index.ts",
       "./platform": "./src/platform.ts",
-      ...Object.fromEntries(
+      ...EffectRecord.fromEntries(
         generated.map((modulePath) => [
           `./generated/${modulePath.replace(/_pb\.ts$/u, "_pb")}`,
           `./src/generated/${modulePath}`,

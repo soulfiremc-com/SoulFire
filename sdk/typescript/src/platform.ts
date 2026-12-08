@@ -1,7 +1,7 @@
 import type * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpMethod from "effect/http/HttpMethod";
-import { Effect, Stream } from "effect";
+import { Effect, Record as EffectRecord, Stream } from "effect";
 
 /**
  * Adapts an Effect Platform HTTP client to the Fetch contract used by
@@ -24,6 +24,7 @@ export function makeEffectHttpClientFetch(client: HttpClient.HttpClient): typeof
     }
     request = HttpClientRequest.setHeaders(request, webRequest.headers.entries());
     const httpRequest = request;
+    // oxlint-disable-next-line effecttsgo/new-promise -- Fetch resolves with the headers while the Effect keeps streaming the body.
     return new Promise<Response>((resolve, reject) => {
       const effectController = new AbortController();
       const abort = () => {
@@ -50,7 +51,7 @@ export function makeEffectHttpClientFetch(client: HttpClient.HttpClient): typeof
         responseResolved = true;
         resolve(
           new Response(body, {
-            headers: Object.entries(response.headers),
+            headers: EffectRecord.toEntries<string, string>(response.headers),
             status: response.status,
           }),
         );

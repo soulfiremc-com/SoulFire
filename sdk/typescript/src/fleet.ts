@@ -1,7 +1,7 @@
 import type { DescMessage, MessageInitShape, MessageShape } from "@bufbuild/protobuf";
 import type { Value } from "@bufbuild/protobuf/wkt";
 import type { CallOptions } from "@connectrpc/connect";
-import { Effect, Result, Stream } from "effect";
+import { Effect, Record as EffectRecord, Result, Stream } from "effect";
 import { operationError, type SoulFireOperationError } from "./errors.js";
 
 import type { SoulFireInstance } from "./client.js";
@@ -527,7 +527,7 @@ function matchesSelector(bot: FleetBot, selector: FleetSelector): boolean {
 
 function matchesMetadata(bot: FleetBot, condition: FleetMetadataSelector): boolean {
   const namespace = bot.metadata[condition.namespace];
-  const present = namespace !== undefined && Object.hasOwn(namespace, condition.key);
+  const present = namespace !== undefined && EffectRecord.has(namespace, condition.key);
   if (condition.exists !== undefined && present !== condition.exists) {
     return false;
   }
@@ -588,10 +588,10 @@ function orderBots(bots: FleetBot[], selector: FleetSelector): void {
 function metadataRecord(
   namespaces: readonly MinecraftAccountProto["persistentMetadata"][number][],
 ): Readonly<Record<string, Readonly<Record<string, unknown>>>> {
-  return Object.fromEntries(
+  return EffectRecord.fromEntries(
     namespaces.map((namespace) => [
       namespace.namespace,
-      Object.fromEntries(
+      EffectRecord.fromEntries(
         namespace.entries.map((entry) => [entry.key, valueToUnknown(entry.value)]),
       ),
     ]),
@@ -612,8 +612,11 @@ function valueToUnknown(value: Value | undefined): unknown {
       return value.kind.value;
     }
     case "structValue": {
-      return Object.fromEntries(
-        Object.entries(value.kind.value.fields).map(([key, child]) => [key, valueToUnknown(child)]),
+      return EffectRecord.fromEntries(
+        EffectRecord.toEntries(value.kind.value.fields).map(([key, child]) => [
+          key,
+          valueToUnknown(child),
+        ]),
       );
     }
     case "listValue": {
@@ -638,12 +641,12 @@ function deepEqual(left: unknown, right: unknown): boolean {
     );
   }
   if (isRecord(left) && isRecord(right)) {
-    const leftEntries = Object.entries(left);
+    const leftEntries = EffectRecord.toEntries(left);
     const rightRecord = right;
     return (
-      leftEntries.length === Object.keys(rightRecord).length &&
+      leftEntries.length === EffectRecord.keys(rightRecord).length &&
       leftEntries.every(
-        ([key, value]) => Object.hasOwn(rightRecord, key) && deepEqual(value, rightRecord[key]),
+        ([key, value]) => EffectRecord.has(rightRecord, key) && deepEqual(value, rightRecord[key]),
       )
     );
   }
