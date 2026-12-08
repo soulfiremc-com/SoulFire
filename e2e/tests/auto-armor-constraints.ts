@@ -1,5 +1,5 @@
 import { GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { Effect } from "effect";
+import { Effect, Number as EffectNumber } from "effect";
 import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
 
 export default {
@@ -98,8 +98,10 @@ export default {
           .pipe(
             Effect.flatMap((state) =>
               check(
-                state.slots.filter((slot) => slot.slot >= 9 && slot.slot <= 44 && slot.count > 0)
-                  .length === 36,
+                state.slots.filter(
+                  (slot) =>
+                    EffectNumber.between(slot.slot, { minimum: 9, maximum: 44 }) && slot.count > 0,
+                ).length === 36,
                 "The full inventory fixture never arrived",
               ),
             ),

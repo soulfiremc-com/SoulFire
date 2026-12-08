@@ -62,7 +62,7 @@ export default {
                   Effect.map((result) => result.entities[0]?.reference),
                   Effect.filterOrFail(
                     (reference) => reference !== undefined,
-                    () => new CheckFailed({ message: "The cow never became observable" }),
+                    () => CheckFailed.make({ message: "The cow never became observable" }),
                   ),
                 ),
               "5 seconds",
@@ -162,7 +162,7 @@ export default {
                 abort.abort();
               }
             },
-            catch: (cause) => new CheckFailed({ message: String(cause) }),
+            catch: (cause) => CheckFailed.make({ message: String(cause) }),
           });
           if (mode === "preempted-attack" && task)
             yield* check(

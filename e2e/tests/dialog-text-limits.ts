@@ -116,7 +116,7 @@ export default {
       const service = client.service(BotService);
       const read = Effect.tryPromise({
         try: () => service.getDialog(scope),
-        catch: (cause) => new CheckFailed({ message: String(cause) }),
+        catch: (cause) => CheckFailed.make({ message: String(cause) }),
       });
       const show = (title: string, initial: string, limit: number, multiline: boolean) =>
         Effect.gen(function* () {
@@ -212,7 +212,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Native text limit check failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Native text limit check failed: ${String(cause)}` }),
       });
     }).pipe(
       Effect.ensuring(rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(Effect.ignore)),

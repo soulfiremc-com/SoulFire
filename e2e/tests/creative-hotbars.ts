@@ -79,7 +79,7 @@ const hotbarShortcut = (client: SoulFireClient, bot: SoulFireBot, activator: num
       }
     },
     catch: (cause) =>
-      new CheckFailed({ message: `Native hotbar shortcut failed: ${String(cause)}` }),
+      CheckFailed.make({ message: `Native hotbar shortcut failed: ${String(cause)}` }),
   });
 
 const openSaved = (target: SoulFireBot) =>
@@ -96,7 +96,7 @@ const openSaved = (target: SoulFireBot) =>
     const tab = (yield* target.inventoryState()).layout?.buttons.find(
       (button) => button.iconItemId === "minecraft:bookshelf",
     );
-    if (!tab) return yield* new CheckFailed({ message: "The Saved Hotbars tab is missing" });
+    if (!tab) return yield* CheckFailed.make({ message: "The Saved Hotbars tab is missing" });
     yield* target.clickContainerButton(tab.buttonId);
     yield* target.clickContainerButton(-2);
     return undefined;
@@ -188,7 +188,7 @@ export default {
             duration: "15 seconds",
             orElse: () =>
               Effect.fail(
-                new CheckFailed({ message: "The replacement connection did not become ready" }),
+                CheckFailed.make({ message: "The replacement connection did not become ready" }),
               ),
           }),
         );

@@ -52,7 +52,7 @@ export default {
             Effect.map((r) => r.recipes[0]),
             Effect.filterOrFail(
               (r) => r !== undefined,
-              () => new CheckFailed({ message: "The plank recipe never became available" }),
+              () => CheckFailed.make({ message: "The plank recipe never became available" }),
             ),
           ),
           "5 seconds",

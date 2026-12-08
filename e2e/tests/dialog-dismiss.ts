@@ -28,7 +28,7 @@ export default {
       yield* eventually(
         Effect.tryPromise({
           try: () => service.getDialog(scope),
-          catch: (cause) => new CheckFailed({ message: `Container RPC failed: ${String(cause)}` }),
+          catch: (cause) => CheckFailed.make({ message: `Container RPC failed: ${String(cause)}` }),
         }).pipe(
           Effect.flatMap((state) => check(!!state.dialog, "The server notice never appeared")),
         ),
@@ -36,7 +36,7 @@ export default {
       );
       const response = yield* Effect.tryPromise({
         try: () => service.closeDialog(scope),
-        catch: (cause) => new CheckFailed({ message: `Container RPC failed: ${String(cause)}` }),
+        catch: (cause) => CheckFailed.make({ message: `Container RPC failed: ${String(cause)}` }),
       });
       yield* check(response.success, "The dialog dismissal was rejected");
       yield* eventually(
@@ -88,7 +88,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Native dialog dismissal failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Native dialog dismissal failed: ${String(cause)}` }),
       });
       yield* eventually(
         rcon(`scoreboard players get ${BOT_NAME} ${OBJECTIVE}`).pipe(
@@ -101,7 +101,7 @@ export default {
       yield* eventually(
         Effect.tryPromise({
           try: () => service.getDialog(scope),
-          catch: (cause) => new CheckFailed({ message: `Container RPC failed: ${String(cause)}` }),
+          catch: (cause) => CheckFailed.make({ message: `Container RPC failed: ${String(cause)}` }),
         }).pipe(
           Effect.flatMap((state) =>
             check(!state.dialog, "The closed dialog is still reported as active"),

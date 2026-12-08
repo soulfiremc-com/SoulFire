@@ -32,7 +32,7 @@ export default {
             ),
             Effect.filterOrFail(
               (found) => found !== undefined,
-              () => new CheckFailed({ message: "A smithing material did not arrive" }),
+              () => CheckFailed.make({ message: "A smithing material did not arrive" }),
             ),
           ),
           "5 seconds",
@@ -56,7 +56,7 @@ export default {
       const frame = yield* bot.renderPov({ width: 1280, height: 720, maxDistance: 16 });
       const image = yield* Effect.try({
         try: () => PNG.sync.read(Buffer.from(frame.imageBase64, "base64")),
-        catch: (cause) => new CheckFailed({ message: `Invalid preview image: ${String(cause)}` }),
+        catch: (cause) => CheckFailed.make({ message: `Invalid preview image: ${String(cause)}` }),
       });
       // Vanilla's 176x166 menu uses GUI scale 3 at 1280x720. Only inspect
       // the armor-stand preview, excluding the item slots and tooltips.

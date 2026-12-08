@@ -42,7 +42,7 @@ export default {
         (button) => button.iconItemId === "minecraft:compass",
       );
       if (!searchTab)
-        return yield* new CheckFailed({ message: "The creative search tab is missing" });
+        return yield* CheckFailed.make({ message: "The creative search tab is missing" });
       yield* bot.clickContainerButton(searchTab.buttonId);
       const clock = yield* Clock.Clock;
       const effectContext = yield* Effect.context();
@@ -156,7 +156,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Native creative search failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Native creative search failed: ${String(cause)}` }),
       });
       yield* eventually(
         rcon(`data get entity ${BOT_NAME} Inventory`).pipe(

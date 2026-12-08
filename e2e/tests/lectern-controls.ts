@@ -12,7 +12,7 @@ import {
 
 const LECTERN = { x: 2481, y: 64, z: 8 };
 const rpc = <A>(call: () => Promise<A>) =>
-  Effect.tryPromise({ try: call, catch: (cause) => new CheckFailed({ message: String(cause) }) });
+  Effect.tryPromise({ try: call, catch: (cause) => CheckFailed.make({ message: String(cause) }) });
 
 export default {
   name: "lectern-controls",

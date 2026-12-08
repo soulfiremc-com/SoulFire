@@ -115,7 +115,7 @@ export default {
             abort.abort();
           }
         },
-        catch: (cause) => new CheckFailed({ message: String(cause) }),
+        catch: (cause) => CheckFailed.make({ message: String(cause) }),
       });
     }).pipe(
       Effect.ensuring(

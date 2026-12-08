@@ -35,7 +35,7 @@ export default {
           Effect.map((state) => state.slots.find((slot) => slot.itemId === "minecraft:iron_sword")),
           Effect.filterOrFail(
             (slot) => slot !== undefined,
-            () => new CheckFailed({ message: "The sword never reached the open anvil menu" }),
+            () => CheckFailed.make({ message: "The sword never reached the open anvil menu" }),
           ),
         ),
         "5 seconds",
@@ -62,7 +62,7 @@ export default {
             fieldId: "item_name",
             text: DRAFT,
           }),
-        catch: (cause) => new CheckFailed({ message: `Rename request failed: ${String(cause)}` }),
+        catch: (cause) => CheckFailed.make({ message: `Rename request failed: ${String(cause)}` }),
       });
       yield* check(response.success, response.error ?? "The rename request was rejected");
       yield* eventually(
@@ -151,7 +151,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Native anvil input failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Native anvil input failed: ${String(cause)}` }),
       });
       yield* eventually(
         bot

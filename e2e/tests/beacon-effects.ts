@@ -1,5 +1,5 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { Effect } from "effect";
+import { Effect, Number as EffectNumber } from "effect";
 import {
   BOT_NAME,
   CheckFailed,
@@ -12,7 +12,7 @@ import {
 
 const BEACON = { x: 821, y: 68, z: 0 };
 const rpc = <A>(call: () => Promise<A>) =>
-  Effect.tryPromise({ try: call, catch: (cause) => new CheckFailed({ message: String(cause) }) });
+  Effect.tryPromise({ try: call, catch: (cause) => CheckFailed.make({ message: String(cause) }) });
 export default {
   name: "beacon-effects",
   run: ({ bot, client }) =>
@@ -47,7 +47,7 @@ export default {
       const iron = (yield* bot.inventoryState()).slots.find(
         (slot) => slot.itemId === "minecraft:iron_ingot",
       );
-      if (!iron) return yield* new CheckFailed({ message: "The beacon payment never arrived" });
+      if (!iron) return yield* CheckFailed.make({ message: "The beacon payment never arrived" });
       yield* bot.clickInventory(iron.slot);
       yield* bot.clickInventory(0);
       yield* bot.clickInventory(iron.slot);
@@ -118,7 +118,7 @@ export default {
               state.layout?.buttons
                 .filter((button) => button.selected)
                 .map((button) => button.buttonId)
-                .toSorted((a, b) => a - b)
+                .toSorted(EffectNumber.Order)
                 .join(",") === "-2,0",
               "The reopened beacon lost its primary and secondary selection",
             ),
@@ -130,7 +130,9 @@ export default {
         (slot) => slot.itemId === "minecraft:iron_ingot",
       );
       if (!remaining)
-        return yield* new CheckFailed({ message: "Beacon confirmation consumed too much payment" });
+        return yield* CheckFailed.make({
+          message: "Beacon confirmation consumed too much payment",
+        });
       yield* check(remaining.count === 1, "Beacon confirmation consumed too much payment");
       yield* bot.transferInventorySlot(remaining.slot);
       yield* click(2);

@@ -36,7 +36,7 @@ export default {
           ),
           Effect.filterOrFail(
             (slot) => slot !== undefined,
-            () => new CheckFailed({ message: "The quartz never reached the stonecutter menu" }),
+            () => CheckFailed.make({ message: "The quartz never reached the stonecutter menu" }),
           ),
         ),
         "5 seconds",
@@ -47,7 +47,7 @@ export default {
         bot.inventoryState().pipe(
           Effect.filterOrFail(
             (current) => current.slots.some((slot) => slot.slot === 0),
-            () => new CheckFailed({ message: "The stonecutter input is empty" }),
+            () => CheckFailed.make({ message: "The stonecutter input is empty" }),
           ),
         ),
         "5 seconds",
@@ -62,14 +62,14 @@ export default {
       const scope = { instanceId: bot.instanceId, botId: bot.id };
       const invalid = yield* Effect.tryPromise({
         try: () => service.clickContainerButton({ ...scope, buttonId: buttons.length }),
-        catch: (cause) => new CheckFailed({ message: `Container RPC failed: ${String(cause)}` }),
+        catch: (cause) => CheckFailed.make({ message: `Container RPC failed: ${String(cause)}` }),
       });
       yield* check(!invalid.success, "A nonexistent stonecutter recipe was accepted");
       const recipe = buttons.find((button) => button.iconItemId === "minecraft:quartz_slab");
-      if (!recipe) return yield* new CheckFailed({ message: "The quartz slab recipe is missing" });
+      if (!recipe) return yield* CheckFailed.make({ message: "The quartz slab recipe is missing" });
       const selected = yield* Effect.tryPromise({
         try: () => service.clickContainerButton({ ...scope, buttonId: recipe.buttonId }),
-        catch: (cause) => new CheckFailed({ message: `Container RPC failed: ${String(cause)}` }),
+        catch: (cause) => CheckFailed.make({ message: `Container RPC failed: ${String(cause)}` }),
       });
       yield* check(selected.success, "The quartz slab recipe was rejected");
       yield* eventually(

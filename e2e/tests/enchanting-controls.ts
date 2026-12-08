@@ -41,7 +41,7 @@ export default {
               ),
               Effect.filterOrFail(
                 (found) => found !== undefined,
-                () => new CheckFailed({ message: "The enchanting material never arrived" }),
+                () => CheckFailed.make({ message: "The enchanting material never arrived" }),
               ),
             ),
             "5 seconds",
@@ -71,7 +71,7 @@ export default {
         Effect.tryPromise({
           try: () =>
             service.clickContainerButton({ instanceId: bot.instanceId, botId: bot.id, buttonId }),
-          catch: (cause) => new CheckFailed({ message: String(cause) }),
+          catch: (cause) => CheckFailed.make({ message: String(cause) }),
         });
       yield* check(!(yield* click(0)).success, "An unavailable enchantment reports success");
       yield* bot.transferInventorySlot(0);

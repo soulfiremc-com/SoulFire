@@ -153,7 +153,7 @@ export default {
                   if (!tookControl) throw new Error("No frame was available for control takeover");
                 },
                 catch: (cause) =>
-                  new CheckFailed({ message: `POV control takeover failed: ${String(cause)}` }),
+                  CheckFailed.make({ message: `POV control takeover failed: ${String(cause)}` }),
               });
             }
             const result = yield* task.result({ call: { timeoutMs: 10_000 } });

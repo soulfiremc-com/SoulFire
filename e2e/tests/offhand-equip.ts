@@ -1,7 +1,7 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { InventoryService } from "@soulfiremc/sdk/generated/soulfire/inventory_pb";
-import { Effect } from "effect";
+import { Effect, Number as EffectNumber } from "effect";
 import {
   BOT_NAME,
   CheckFailed,
@@ -105,8 +105,9 @@ export default {
                         slot.itemId === itemId &&
                         slot.count === spec.count,
                     ) &&
-                      state.slots.filter((slot) => slot.slot >= 9 && slot.slot <= 44).length ===
-                        (spec.full ? 36 : spec.fromHead ? 0 : 1) &&
+                      state.slots.filter((slot) =>
+                        EffectNumber.between(slot.slot, { minimum: 9, maximum: 44 }),
+                      ).length === (spec.full ? 36 : spec.fromHead ? 0 : 1) &&
                       state.slots.some((slot) => slot.slot === 45) === !!spec.offhand,
                     "The offhand fixture did not arrive",
                   ),
@@ -146,7 +147,7 @@ export default {
                 throw cause;
               }
             },
-            catch: (cause) => new CheckFailed({ message: String(cause) }),
+            catch: (cause) => CheckFailed.make({ message: String(cause) }),
           });
           yield* check(
             result === spec.error,

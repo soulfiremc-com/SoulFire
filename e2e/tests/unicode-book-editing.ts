@@ -131,7 +131,7 @@ export default {
             if (!closed) throw new Error("Book did not finish signing");
           },
           catch: (cause) =>
-            new CheckFailed({
+            CheckFailed.make({
               message: `${test.name}: native book input failed: ${String(cause)}`,
             }),
         });

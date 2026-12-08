@@ -73,7 +73,7 @@ export default {
               Effect.map((result) => result.entities[0]?.reference),
               Effect.filterOrFail(
                 (reference) => reference !== undefined,
-                () => new CheckFailed({ message: "The follow target is not observable" }),
+                () => CheckFailed.make({ message: "The follow target is not observable" }),
               ),
             );
         const target = yield* eventually(observe(), "10 seconds", "100 millis");

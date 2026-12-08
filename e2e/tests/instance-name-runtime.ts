@@ -25,7 +25,7 @@ export default {
                 cursor: 9,
               }),
             catch: (cause) =>
-              new CheckFailed({ message: `Instance name completion failed: ${String(cause)}` }),
+              CheckFailed.make({ message: `Instance name completion failed: ${String(cause)}` }),
           });
           yield* check(
             result.suggestions.some((entry) => entry.suggestion === name) &&

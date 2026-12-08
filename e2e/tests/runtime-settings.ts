@@ -30,7 +30,7 @@ export default {
             value: { kind: { case: "boolValue", value } },
           }),
         catch: (cause) =>
-          new CheckFailed({ message: `Changing bot settings failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Changing bot settings failed: ${String(cause)}` }),
       });
     const giveUpgrade = Effect.gen(function* () {
       yield* rcon(`clear ${BOT_NAME}`, { check: false });

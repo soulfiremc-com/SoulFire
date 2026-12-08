@@ -16,12 +16,12 @@ export default {
         fs.exists(storage).pipe(Effect.orElseSucceed(() => false));
       const directory = client.localServer?.runDirectory;
       if (!directory)
-        return yield* new CheckFailed({
+        return yield* CheckFailed.make({
           message: "Deletion test requires the local SoulFire runtime",
         });
       const settings = (yield* client.instance(bot.instanceId).info()).config?.settings;
       if (!settings)
-        return yield* new CheckFailed({ message: "The source instance has no settings" });
+        return yield* CheckFailed.make({ message: "The source instance has no settings" });
       for (let attempt = 0; attempt < 3; attempt++) {
         yield* Effect.scoped(
           Effect.gen(function* () {
@@ -56,7 +56,7 @@ export default {
             yield* Effect.tryPromise({
               try: () => deleteInstanceWithScripts(client, instance),
               catch: (cause) =>
-                new CheckFailed({ message: `Script cleanup failed: ${String(cause)}` }),
+                CheckFailed.make({ message: `Script cleanup failed: ${String(cause)}` }),
             });
             yield* check(
               !(yield* client.instances()).some((entry) => entry.id === instance.id),

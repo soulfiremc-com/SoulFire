@@ -10,14 +10,15 @@ import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import type { SoulFireBot, SoulFireClient, SoulFireOperationError } from "@soulfiremc/sdk";
 import { SoulFire } from "@soulfiremc/sdk/node";
 import {
-  Schema,
   Config,
   ConfigProvider,
   Console,
   Duration,
   Effect,
   Option,
+  Record as EffectRecord,
   Schedule,
+  Schema,
   Semaphore,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
@@ -61,7 +62,7 @@ export type TestError = CommandFailed | CheckFailed | SoulFireOperationError;
 
 /** Fails with `message` unless `condition` holds. */
 export const check = (condition: boolean, message: string): Effect.Effect<void, CheckFailed> =>
-  condition ? Effect.void : Effect.fail(new CheckFailed({ message }));
+  condition ? Effect.void : Effect.fail(CheckFailed.make({ message }));
 
 /** Succeeds with `item`, or fails with `message` when it is missing. */
 export const present = <T>(
@@ -69,7 +70,7 @@ export const present = <T>(
   message: string,
 ): Effect.Effect<T, CheckFailed> =>
   item === undefined || item === null
-    ? Effect.fail(new CheckFailed({ message }))
+    ? Effect.fail(CheckFailed.make({ message }))
     : Effect.succeed(item);
 
 /** Returns `item`, or throws when something the test depends on is missing. */
@@ -95,7 +96,7 @@ const run = (
   Effect.tryPromise({
     try: () => execFileAsync(command, [...args], options),
     catch: (e) =>
-      new CommandFailed({
+      CommandFailed.make({
         command: `${command} ${args.join(" ")}`,
         message: e instanceof Error ? e.message : String(e),
       }),
@@ -147,7 +148,7 @@ export const rcon = (
       Effect.map(({ stdout }) => stdout.trim()),
       Effect.filterOrFail(
         (out) => !checkReply || !RCON_ERROR.test(out),
-        (out) => new CommandFailed({ command: `/${command}`, message: out }),
+        (out) => CommandFailed.make({ command: `/${command}`, message: out }),
       ),
     ),
   );
@@ -228,12 +229,11 @@ export const startMinecraft = Effect.fn("startMinecraft")(function* ({
     ]);
   }
   const ready = eventually(rcon("list"), MINECRAFT_START_TIMEOUT, "1 second").pipe(
-    Effect.mapError(
-      (e) =>
-        new CommandFailed({
-          command: e.command,
-          message: `the server didn't start: ${e.message} (see \`docker logs ${CONTAINER}\`)`,
-        }),
+    Effect.mapError((e) =>
+      CommandFailed.make({
+        command: e.command,
+        message: `the server didn't start: ${e.message} (see \`docker logs ${CONTAINER}\`)`,
+      }),
     ),
   );
   const [took] = yield* Effect.timed(ready);
@@ -264,7 +264,7 @@ const prepareWorld = Effect.forEach(
 );
 
 function env(vars: Record<string, string>) {
-  return Object.entries(vars).flatMap(([k, v]) => ["--env", `${k}=${v}`]);
+  return EffectRecord.toEntries(vars).flatMap(([k, v]) => ["--env", `${k}=${v}`]);
 }
 
 // ---- SoulFire --------------------------------------------------------------------------------
@@ -353,8 +353,8 @@ export const startSoulFire = Effect.fn("startSoulFire")(function* (
     soulfire.getOrCreateInstance(INSTANCE_NAME, { server: `${minecraft.host}:${minecraft.port}` }),
     (i) => i.delete().pipe(Effect.ignore),
   );
-  for (const [namespace, entries] of Object.entries(BOT_SETTINGS)) {
-    for (const [key, v] of Object.entries(entries)) {
+  for (const [namespace, entries] of EffectRecord.toEntries(BOT_SETTINGS)) {
+    for (const [key, v] of EffectRecord.toEntries(entries)) {
       yield* instance.setConfigEntry({ namespace, key, value: v });
     }
   }
@@ -420,7 +420,7 @@ export const serverPosition: Effect.Effect<Pos, CommandFailed | CheckFailed> = E
     const m = out.match(/\[(-?[\d.]+)d, (-?[\d.]+)d, (-?[\d.]+)d\]/u);
     return m
       ? Effect.succeed({ x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) })
-      : Effect.fail(new CheckFailed({ message: `unexpected Pos output: ${out}` }));
+      : Effect.fail(CheckFailed.make({ message: `unexpected Pos output: ${out}` }));
   },
 );
 

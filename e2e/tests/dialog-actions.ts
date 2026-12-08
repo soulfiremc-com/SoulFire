@@ -15,7 +15,7 @@ const OBJECTIVE = "sf_inputs";
 const rpc = <A>(call: () => Promise<A>) =>
   Effect.tryPromise({
     try: call,
-    catch: (cause) => new CheckFailed({ message: `Dialog RPC failed: ${String(cause)}` }),
+    catch: (cause) => CheckFailed.make({ message: `Dialog RPC failed: ${String(cause)}` }),
   });
 const resetScore = Effect.gen(function* () {
   yield* rcon(`scoreboard players set ${BOT_NAME} ${OBJECTIVE} 0`);

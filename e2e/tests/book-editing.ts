@@ -116,7 +116,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Native book editing failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Native book editing failed: ${String(cause)}` }),
       });
       yield* eventually(
         rcon(`data get entity ${BOT_NAME} SelectedItem`).pipe(

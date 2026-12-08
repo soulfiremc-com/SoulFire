@@ -42,7 +42,7 @@ export default {
             Effect.map((result) => result.entities[0]?.reference),
             Effect.filterOrFail(
               (reference) => reference !== undefined,
-              () => new CheckFailed({ message: "The villager never became observable" }),
+              () => CheckFailed.make({ message: "The villager never became observable" }),
             ),
           ),
         "5 seconds",
@@ -57,7 +57,7 @@ export default {
           Effect.filterOrFail(
             (current) =>
               current.layout?.containerType === "merchant" && current.layout.buttons.length === 3,
-            () => new CheckFailed({ message: "The villager trade menu did not open" }),
+            () => CheckFailed.make({ message: "The villager trade menu did not open" }),
           ),
         ),
         "5 seconds",
@@ -88,7 +88,7 @@ export default {
         "The fixture did not produce demand-adjusted and clamped prices",
       );
       const trade = state.layout?.buttons.find((button) => button.iconItemId === "minecraft:apple");
-      if (!trade) return yield* new CheckFailed({ message: "The apple trade is missing" });
+      if (!trade) return yield* CheckFailed.make({ message: "The apple trade is missing" });
       const selected = yield* Effect.tryPromise({
         try: () =>
           client.service(BotService).clickContainerButton({
@@ -96,7 +96,7 @@ export default {
             botId: bot.id,
             buttonId: trade.buttonId,
           }),
-        catch: (cause) => new CheckFailed({ message: `Trade selection failed: ${String(cause)}` }),
+        catch: (cause) => CheckFailed.make({ message: `Trade selection failed: ${String(cause)}` }),
       });
       yield* check(selected.success, "Trade selection was rejected");
       const selection = (yield* bot.inventoryState()).layout?.buttons.filter(
@@ -173,7 +173,7 @@ export default {
             botId: bot.id,
             buttonId: 0,
           }),
-        catch: (cause) => new CheckFailed({ message: String(cause) }),
+        catch: (cause) => CheckFailed.make({ message: String(cause) }),
       });
       yield* check(bread.success, "The discounted offer was rejected");
       const reopenedSelection = (yield* bot.inventoryState()).layout?.buttons.filter(

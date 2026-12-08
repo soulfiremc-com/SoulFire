@@ -1,5 +1,5 @@
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect } from "effect";
+import { Effect, Number as EffectNumber } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -99,7 +99,10 @@ export default {
           timestamps.length - rateStart >= 35,
           `POV audio stalled at a 15 FPS video target (${timestamps.length - rateStart} packets/s)`,
         );
-        const silentPeak = Math.max(...sizes);
+        const silentPeak = sizes.reduce(
+          (highest, value) => EffectNumber.max(highest, value),
+          Number.NEGATIVE_INFINITY,
+        );
         sizes.length = 0;
         for (let note = 0; note < 5; note++) {
           yield* rcon(

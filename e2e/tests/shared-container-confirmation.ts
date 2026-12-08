@@ -296,7 +296,7 @@ export default {
                       throw cause;
                     }
                   },
-                  catch: (cause) => new CheckFailed({ message: String(cause) }),
+                  catch: (cause) => CheckFailed.make({ message: String(cause) }),
                 }),
               { concurrency: 2 },
             );

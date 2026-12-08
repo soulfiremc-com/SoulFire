@@ -67,7 +67,7 @@ export default {
                 const slot = state.slots.find((entry) => entry.itemId === `minecraft:${item}`);
                 return slot
                   ? Effect.succeed(slot.slot)
-                  : Effect.fail(new CheckFailed({ message: "The fixture item did not arrive" }));
+                  : Effect.fail(CheckFailed.make({ message: "The fixture item did not arrive" }));
               }),
             ),
             "5 seconds",
@@ -160,7 +160,7 @@ export default {
                   throw error;
                 }
               },
-              catch: (cause) => new CheckFailed({ message: String(cause) }),
+              catch: (cause) => CheckFailed.make({ message: String(cause) }),
             });
             yield* check(rejected, "An inactive mount slot accepted a click");
           }

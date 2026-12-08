@@ -84,7 +84,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Native chat editing failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Native chat editing failed: ${String(cause)}` }),
       });
       yield* eventually(
         rcon(`scoreboard players get ${BOT_NAME} ${OBJECTIVE}`).pipe(

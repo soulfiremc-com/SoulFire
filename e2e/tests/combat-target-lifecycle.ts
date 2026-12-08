@@ -45,7 +45,7 @@ export default {
               Effect.map((result) => result.entities[0]?.reference),
               Effect.filterOrFail(
                 (reference) => reference !== undefined,
-                () => new CheckFailed({ message: "The cow never became observable" }),
+                () => CheckFailed.make({ message: "The cow never became observable" }),
               ),
             ),
           "5 seconds",

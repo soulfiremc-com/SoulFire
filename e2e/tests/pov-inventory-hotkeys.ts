@@ -44,7 +44,8 @@ export default {
       const tab = (yield* bot.inventoryState()).layout?.buttons.find(
         (button) => button.iconItemId === "minecraft:chest",
       );
-      if (!tab) return yield* new CheckFailed({ message: "The creative Inventory tab is missing" });
+      if (!tab)
+        return yield* CheckFailed.make({ message: "The creative Inventory tab is missing" });
       yield* bot.clickContainerButton(tab.buttonId);
 
       const clock = yield* Clock.Clock;
@@ -148,7 +149,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Native inventory hotkeys failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Native inventory hotkeys failed: ${String(cause)}` }),
       });
       yield* eventually(
         Effect.gen(function* () {

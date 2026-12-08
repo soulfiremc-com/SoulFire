@@ -110,5 +110,5 @@ export const nativeInput = (
         await pending.catch(() => {});
       }
     },
-    catch: (cause) => new CheckFailed({ message: `Native input failed: ${String(cause)}` }),
+    catch: (cause) => CheckFailed.make({ message: `Native input failed: ${String(cause)}` }),
   });

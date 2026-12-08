@@ -5,7 +5,7 @@ import { create, fromJson } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { ProxyProtoSchema, ProxyProto_Type } from "@soulfiremc/sdk/generated/soulfire/common_pb";
 import { ProxyCheckService } from "@soulfiremc/sdk/generated/soulfire/proxy-check_pb";
-import { Config, Effect } from "effect";
+import { Config, Effect, Record as EffectRecord } from "effect";
 import { randomUuid, CheckFailed, check, type E2ETest } from "../harness.ts";
 
 export default {
@@ -93,7 +93,7 @@ export default {
               proxy.once("error", reject);
               proxy.listen(0, "127.0.0.1", resolve);
             }),
-          catch: (cause) => new CheckFailed({ message: String(cause) }),
+          catch: (cause) => CheckFailed.make({ message: String(cause) }),
         }),
         () =>
           Effect.promise(
@@ -112,7 +112,7 @@ export default {
         }),
         (created) => created.delete().pipe(Effect.orDie),
       );
-      for (const [key, value] of Object.entries({
+      for (const [key, value] of EffectRecord.toEntries({
         "proxy-check-address": `127.0.0.1:${targetPort}`,
         "proxy-check-timeout": 3,
       })) {
@@ -124,7 +124,7 @@ export default {
       }
       const address = proxy.address();
       if (address === null || typeof address === "string")
-        return yield* new CheckFailed({ message: "The test proxy did not expose a TCP port" });
+        return yield* CheckFailed.make({ message: "The test proxy did not expose a TCP port" });
       const port = address.port;
       for (let attempt = 0; attempt < 4; attempt++) {
         const expectValid = attempt !== 3;
@@ -148,7 +148,7 @@ export default {
             }
             return results.length === 1 && results[0] === expectValid;
           },
-          catch: (cause) => new CheckFailed({ message: String(cause) }),
+          catch: (cause) => CheckFailed.make({ message: String(cause) }),
         });
         yield* check(
           valid,

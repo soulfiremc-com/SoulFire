@@ -39,7 +39,7 @@ export default {
             ),
             Effect.filterOrFail(
               (found) => found !== undefined,
-              () => new CheckFailed({ message: "The loom material never arrived" }),
+              () => CheckFailed.make({ message: "The loom material never arrived" }),
             ),
           ),
           "5 seconds",
@@ -53,7 +53,7 @@ export default {
               current.slots.some(
                 (slot) => slot.slot === 3 && slot.itemId === "minecraft:white_banner",
               ),
-            () => new CheckFailed({ message: "The loom preview never arrived" }),
+            () => CheckFailed.make({ message: "The loom preview never arrived" }),
           ),
         ),
         "5 seconds",
@@ -66,7 +66,7 @@ export default {
       const invalid = yield* Effect.tryPromise({
         try: () =>
           service.clickContainerButton({ instanceId: bot.instanceId, botId: bot.id, buttonId: 1 }),
-        catch: (cause) => new CheckFailed({ message: String(cause) }),
+        catch: (cause) => CheckFailed.make({ message: String(cause) }),
       });
       yield* check(!invalid.success, "The loom accepted an unavailable pattern index");
       yield* bot.transferInventorySlot(3);

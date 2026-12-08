@@ -83,7 +83,7 @@ export default {
                 Effect.map((r) => r.entities[0]?.reference),
                 Effect.filterOrFail(
                   (r) => r !== undefined,
-                  () => new CheckFailed({ message: "The handoff target never became observable" }),
+                  () => CheckFailed.make({ message: "The handoff target never became observable" }),
                 ),
               ),
             "5 seconds",

@@ -193,7 +193,7 @@ export default {
                 throw cause;
               }
             },
-            catch: (cause) => new CheckFailed({ message: String(cause) }),
+            catch: (cause) => CheckFailed.make({ message: String(cause) }),
           });
           yield* check(rejected, "A pre-death inventory revision changed the respawned player");
           yield* check(

@@ -15,7 +15,7 @@ const CHEST = { x: 1681, y: 64, z: 0 };
 const CRAFTER = { x: 1681, y: 64, z: 1 };
 const ANVIL = { x: 1681, y: 64, z: -1 };
 const rpc = <A>(call: () => Promise<A>) =>
-  Effect.tryPromise({ try: call, catch: (cause) => new CheckFailed({ message: String(cause) }) });
+  Effect.tryPromise({ try: call, catch: (cause) => CheckFailed.make({ message: String(cause) }) });
 const expectAborted = (call: () => Promise<unknown>) =>
   rpc(async () => {
     try {
@@ -144,7 +144,7 @@ export default {
             );
             return slot
               ? Effect.succeed(slot.slot)
-              : Effect.fail(new CheckFailed({ message: "Sword did not arrive" }));
+              : Effect.fail(CheckFailed.make({ message: "Sword did not arrive" }));
           }),
         ),
         "3 seconds",
@@ -201,7 +201,7 @@ export default {
       const search = creative.layout?.buttons.find(
         (button) => button.iconItemId === "minecraft:compass",
       );
-      if (!search) return yield* new CheckFailed({ message: "Creative search tab is missing" });
+      if (!search) return yield* CheckFailed.make({ message: "Creative search tab is missing" });
       yield* rpc(() =>
         service.clickContainerButton({
           ...scope,

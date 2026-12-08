@@ -16,7 +16,7 @@ const OBJECTIVE = "sf_dialog_id";
 const rpc = <A>(call: () => Promise<A>) =>
   Effect.tryPromise({
     try: call,
-    catch: (cause) => new CheckFailed({ message: `Dialog identity RPC failed: ${String(cause)}` }),
+    catch: (cause) => CheckFailed.make({ message: `Dialog identity RPC failed: ${String(cause)}` }),
   });
 
 export default {
@@ -48,7 +48,7 @@ export default {
                 state.dialog?.title === title
                   ? Effect.succeed(state.dialog)
                   : Effect.fail(
-                      new CheckFailed({ message: "The replacement dialog did not appear" }),
+                      CheckFailed.make({ message: "The replacement dialog did not appear" }),
                     ),
               ),
             ),

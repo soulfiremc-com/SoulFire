@@ -11,7 +11,7 @@ export default {
       Effect.gen(function* () {
         const source = (yield* client.instance(bot.instanceId).info()).config;
         if (!source)
-          return yield* new CheckFailed({ message: "The source profile has no configuration" });
+          return yield* CheckFailed.make({ message: "The source profile has no configuration" });
         const suffix = randomUuid().slice(0, 8);
         const instance = yield* Effect.acquireRelease(
           client.getOrCreateInstance(`e2e-replace-${suffix}`),
@@ -37,7 +37,7 @@ export default {
         const accounts = (yield* instance.info()).config?.accounts ?? [];
         const retained = accounts.find((account) => account.profileId === keeper.id);
         if (!retained)
-          return yield* new CheckFailed({ message: "The retained account was not stored" });
+          return yield* CheckFailed.make({ message: "The retained account was not stored" });
         const epoch = keeper.state.epoch;
         const invalid = create(MinecraftAccountProtoSchema, {
           profileId: removed.id,

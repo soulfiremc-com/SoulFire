@@ -38,7 +38,7 @@ export default {
             const [potion] = potions;
             return potions.length === 3 && potion !== undefined
               ? Effect.succeed(potion)
-              : Effect.fail(new CheckFailed({ message: "The water bottles did not arrive" }));
+              : Effect.fail(CheckFailed.make({ message: "The water bottles did not arrive" }));
           }),
         ),
         "5 seconds",
@@ -49,7 +49,7 @@ export default {
             Effect.map((s) => s.slots.find((v) => v.slot >= 5 && v.itemId === "minecraft:potion")),
             Effect.filterOrFail(
               (v) => v !== undefined,
-              () => new CheckFailed({ message: "A water bottle disappeared before placement" }),
+              () => CheckFailed.make({ message: "A water bottle disappeared before placement" }),
             ),
           ),
           "5 seconds",
@@ -62,7 +62,7 @@ export default {
             Effect.map((s) => s.slots.find((v) => v.slot >= 5 && v.itemId === `minecraft:${item}`)),
             Effect.filterOrFail(
               (v) => v !== undefined,
-              () => new CheckFailed({ message: "A brewing material disappeared" }),
+              () => CheckFailed.make({ message: "A brewing material disappeared" }),
             ),
           ),
           "5 seconds",
@@ -90,7 +90,7 @@ export default {
                   (v) => v.slot === index && v.itemId === "minecraft:potion" && v.count === 1,
                 ),
               ),
-            () => new CheckFailed({ message: "The brewed bottles did not synchronize" }),
+            () => CheckFailed.make({ message: "The brewed bottles did not synchronize" }),
           ),
         ),
         "5 seconds",
@@ -146,7 +146,7 @@ export default {
           Effect.map((s) => s.slots.filter((v) => v.itemId === "minecraft:enchanted_book")),
           Effect.filterOrFail(
             (v) => v.length === 2,
-            () => new CheckFailed({ message: "The enchanted books did not arrive" }),
+            () => CheckFailed.make({ message: "The enchanted books did not arrive" }),
           ),
         ),
         "5 seconds",

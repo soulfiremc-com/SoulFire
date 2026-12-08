@@ -75,7 +75,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Reconnect observation failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Reconnect observation failed: ${String(cause)}` }),
       });
       yield* bot.connect({ readyTimeoutMs: 15_000 });
       yield* check(

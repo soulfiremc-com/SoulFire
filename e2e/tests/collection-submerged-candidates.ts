@@ -1,4 +1,4 @@
-import { Console, Effect } from "effect";
+import { Console, Effect, Number as EffectNumber } from "effect";
 import { CollectBlocksCompletionReason } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import {
   encodeJson,
@@ -69,11 +69,9 @@ export default {
                       ({ position }) =>
                         position &&
                         ((position.x === 4278 && position.y === 64 && position.z === 4) ||
-                          (position.x >= 4261 &&
-                            position.x <= 4276 &&
+                          (EffectNumber.between(position.x, { minimum: 4261, maximum: 4276 }) &&
                             position.y === 64 &&
-                            position.z >= 6 &&
-                            position.z <= 9)),
+                            EffectNumber.between(position.z, { minimum: 6, maximum: 9 }))),
                     ),
                   "The 65 candidate blocks have not arrived",
                 ),

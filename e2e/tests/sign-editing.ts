@@ -151,7 +151,7 @@ export default {
               }
             },
             catch: (cause) =>
-              new CheckFailed({
+              CheckFailed.make({
                 message: `${hanging ? "Hanging" : "Standing"} sign ${side}: ${String(cause)}`,
               }),
           });

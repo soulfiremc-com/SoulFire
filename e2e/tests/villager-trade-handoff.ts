@@ -76,7 +76,7 @@ export default {
                     Effect.map((response) => response.entities[0]?.reference),
                     Effect.filterOrFail(
                       (value) => value !== undefined,
-                      () => new CheckFailed({ message: "The merchant did not load" }),
+                      () => CheckFailed.make({ message: "The merchant did not load" }),
                     ),
                   ),
                 "5 seconds",
@@ -92,7 +92,7 @@ export default {
                     (state) =>
                       state.layout?.containerType === "merchant" &&
                       state.layout.buttons.length === 2,
-                    () => new CheckFailed({ message: "The merchant menu did not open" }),
+                    () => CheckFailed.make({ message: "The merchant menu did not open" }),
                   ),
                 ),
                 "5 seconds",
@@ -169,7 +169,7 @@ export default {
                   bot.inventoryState().pipe(
                     Effect.filterOrFail(
                       (state) => state.layout?.containerType === "furnace",
-                      () => new CheckFailed({ message: "The urgent furnace did not open" }),
+                      () => CheckFailed.make({ message: "The urgent furnace did not open" }),
                     ),
                   ),
                   "5 seconds",

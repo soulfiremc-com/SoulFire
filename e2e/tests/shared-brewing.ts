@@ -143,7 +143,7 @@ export default {
                     Effect.forEach(tasks, (task) => task.refresh(), { concurrency: 1 }),
                     (current) =>
                       Effect.fail(
-                        new CheckFailed({
+                        CheckFailed.make({
                           message: `Round ${round} brewing did not finish (${error.message}): ${current
                             .map(
                               (state) =>

@@ -12,7 +12,7 @@ import {
 
 const CRAFTER = { x: 621, y: 64, z: 0 };
 const rpc = <A>(call: () => Promise<A>) =>
-  Effect.tryPromise({ try: call, catch: (cause) => new CheckFailed({ message: String(cause) }) });
+  Effect.tryPromise({ try: call, catch: (cause) => CheckFailed.make({ message: String(cause) }) });
 export default {
   name: "crafter-controls",
   run: ({ bot, client }) =>
@@ -48,7 +48,7 @@ export default {
       );
       const diamond = state.slots.find((slot) => slot.itemId === "minecraft:diamond");
       if (!diamond)
-        return yield* new CheckFailed({ message: "The player hotbar item never arrived" });
+        return yield* CheckFailed.make({ message: "The player hotbar item never arrived" });
       yield* check(
         hotbar?.startIndex === diamond.slot,
         "The crafter hotbar is shifted away from the real player slots",

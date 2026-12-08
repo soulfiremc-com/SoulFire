@@ -41,7 +41,7 @@ export default {
       const sword = (yield* bot.inventoryState()).slots.find(
         (slot) => slot.itemId === "minecraft:iron_sword",
       );
-      if (!sword) return yield* new CheckFailed({ message: "Anvil sword is missing" });
+      if (!sword) return yield* CheckFailed.make({ message: "Anvil sword is missing" });
       yield* bot.clickInventory(sword.slot);
       yield* bot.clickInventory(0);
       yield* Effect.tryPromise({
@@ -147,7 +147,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `POV clipboard editing failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `POV clipboard editing failed: ${String(cause)}` }),
       });
       yield* eventually(bot.transferInventorySlot(2), "5 seconds");
       yield* eventually(

@@ -153,7 +153,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Native recipe book input failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Native recipe book input failed: ${String(cause)}` }),
       });
       yield* eventually(
         rcon(`data get entity ${BOT_NAME} Inventory`).pipe(

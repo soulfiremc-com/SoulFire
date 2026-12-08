@@ -64,7 +64,7 @@ export default {
                   Effect.map((response) => response.recipes[0]),
                   Effect.filterOrFail(
                     (value) => value !== undefined,
-                    () => new CheckFailed({ message: "The crafting recipe did not load" }),
+                    () => CheckFailed.make({ message: "The crafting recipe did not load" }),
                   ),
                 ),
                 "5 seconds",

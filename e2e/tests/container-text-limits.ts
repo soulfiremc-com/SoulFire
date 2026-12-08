@@ -36,7 +36,7 @@ export default {
           Effect.tryPromise({
             try: () =>
               service.setContainerText({ ...scope, expectedMenuId: menuId, fieldId, text }),
-            catch: (cause) => new CheckFailed({ message: String(cause) }),
+            catch: (cause) => CheckFailed.make({ message: String(cause) }),
           }).pipe(
             Effect.tap((result) => check(result.success, "The native text setter rejected text")),
           );

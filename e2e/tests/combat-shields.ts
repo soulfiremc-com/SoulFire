@@ -108,7 +108,7 @@ export default {
                 Effect.map((result) => result.entities[0]?.reference),
                 Effect.filterOrFail(
                   (reference) => reference !== undefined,
-                  () => new CheckFailed({ message: "The task target never became observable" }),
+                  () => CheckFailed.make({ message: "The task target never became observable" }),
                 ),
               ),
             "5 seconds",

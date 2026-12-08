@@ -113,12 +113,12 @@ export default {
       const inventoryTab = tabs.find((button) => button.iconItemId === "minecraft:chest");
       const buildingTab = tabs.find((button) => button.iconItemId === "minecraft:bricks");
       if (!inventoryTab || !buildingTab)
-        return yield* new CheckFailed({ message: "The native creative tabs are missing" });
+        return yield* CheckFailed.make({ message: "The native creative tabs are missing" });
       const search = (text: string) =>
         Effect.tryPromise({
           try: () => service.setContainerText({ ...scope, fieldId: "search", text }),
           catch: (cause) =>
-            new CheckFailed({ message: `Creative search failed: ${String(cause)}` }),
+            CheckFailed.make({ message: `Creative search failed: ${String(cause)}` }),
         });
       yield* check(
         (yield* search("nether star")).success,

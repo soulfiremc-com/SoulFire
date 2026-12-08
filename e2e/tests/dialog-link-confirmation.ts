@@ -8,7 +8,7 @@ const URL = "https://example.invalid/soulfire-link-qa";
 const rpc = <A>(call: () => Promise<A>) =>
   Effect.tryPromise({
     try: call,
-    catch: (cause) => new CheckFailed({ message: `Link dialog RPC failed: ${String(cause)}` }),
+    catch: (cause) => CheckFailed.make({ message: `Link dialog RPC failed: ${String(cause)}` }),
   });
 
 export default {
@@ -25,7 +25,7 @@ export default {
           Effect.flatMap((state) =>
             state.dialog
               ? Effect.succeed(state.dialog)
-              : Effect.fail(new CheckFailed({ message: "The link notice did not appear" })),
+              : Effect.fail(CheckFailed.make({ message: "The link notice did not appear" })),
           ),
         ),
         "5 seconds",
@@ -46,7 +46,7 @@ export default {
                   state.dialog.screenId !== parent.screenId
                     ? Effect.succeed(state.dialog)
                     : Effect.fail(
-                        new CheckFailed({
+                        CheckFailed.make({
                           message: "The native URL confirmation disappeared from the dialog API",
                         }),
                       ),

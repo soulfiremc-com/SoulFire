@@ -59,7 +59,7 @@ export default {
               Effect.map((result) => result.entities[0]?.reference),
               Effect.filterOrFail(
                 (reference) => reference !== undefined,
-                () => new CheckFailed({ message: "The crystal never became observable" }),
+                () => CheckFailed.make({ message: "The crystal never became observable" }),
               ),
             ),
           "10 seconds",

@@ -72,7 +72,7 @@ export default {
       yield* eventually(
         Effect.tryPromise({
           try: () => service.getDialog(scope),
-          catch: (cause) => new CheckFailed({ message: `Dialog read failed: ${String(cause)}` }),
+          catch: (cause) => CheckFailed.make({ message: `Dialog read failed: ${String(cause)}` }),
         }).pipe(Effect.flatMap((state) => check(!!state.dialog, "The scroll dialog did not open"))),
         "5 seconds",
       );
@@ -131,7 +131,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Dialog scroll capture failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Dialog scroll capture failed: ${String(cause)}` }),
       });
     }).pipe(
       Effect.ensuring(

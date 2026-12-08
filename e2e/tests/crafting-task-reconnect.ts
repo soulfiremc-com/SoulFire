@@ -5,7 +5,7 @@ import {
   BotTaskReconnectPolicy,
   BotTaskStatus,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { Effect } from "effect";
+import { Effect, Number as EffectNumber } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -71,7 +71,7 @@ export default {
           Effect.map((response) => response.recipes[0]),
           Effect.filterOrFail(
             (recipe) => recipe !== undefined,
-            () => new CheckFailed({ message: "The crafting recipe did not load" }),
+            () => CheckFailed.make({ message: "The crafting recipe did not load" }),
           ),
         ),
         "5 seconds",
@@ -133,7 +133,10 @@ export default {
                 yield* waitStatus(craft, BotTaskStatus.SUSPENDED);
                 const menu = yield* bot.inventoryState();
                 yield* check(
-                  !menu.carriedItem && !menu.slots.some((slot) => slot.slot >= 1 && slot.slot <= 4),
+                  !menu.carriedItem &&
+                    !menu.slots.some((slot) =>
+                      EffectNumber.between(slot.slot, { minimum: 1, maximum: 4 }),
+                    ),
                   "The confirmed-progress fixture still has crafting inputs or a cursor item",
                 );
                 yield* reconnect(guard);

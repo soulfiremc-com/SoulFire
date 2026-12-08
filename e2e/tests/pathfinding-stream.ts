@@ -94,7 +94,7 @@ export default {
               }
               return received;
             },
-            catch: (error) => new CheckFailed({ message: `${name}: ${String(error)}` }),
+            catch: (error) => CheckFailed.make({ message: `${name}: ${String(error)}` }),
           });
           const first = yield* present(frames[0], `${name} did not identify its task`);
           yield* check(!!first.actionId, `${name} did not identify its task`);
@@ -105,7 +105,7 @@ export default {
           const taskId = first.actionId;
           const getTask = Effect.tryPromise({
             try: () => taskService.getBotTask({ taskId }),
-            catch: (error) => new CheckFailed({ message: String(error) }),
+            catch: (error) => CheckFailed.make({ message: String(error) }),
           });
           if (name === "invalid-options") {
             const task = yield* getTask;

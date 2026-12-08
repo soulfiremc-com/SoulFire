@@ -44,7 +44,7 @@ export default {
             Effect.map((result) => result.entities[0]?.reference),
             Effect.filterOrFail(
               (value) => value !== undefined,
-              () => new CheckFailed({ message: "The scale-test villager did not load" }),
+              () => CheckFailed.make({ message: "The scale-test villager did not load" }),
             ),
           ),
         "5 seconds",
@@ -100,7 +100,7 @@ export default {
           }
         },
         catch: (cause) =>
-          new CheckFailed({ message: `Adaptive menu input failed: ${String(cause)}` }),
+          CheckFailed.make({ message: `Adaptive menu input failed: ${String(cause)}` }),
       });
       yield* eventually(
         bot.inventoryState().pipe(

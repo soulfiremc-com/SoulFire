@@ -30,7 +30,7 @@ const cases = [
   { source: 5, destination: 0, count: 2, packets: 3 },
 ];
 
-const incomplete = () => new CheckFailed({ message: "The click packet header is incomplete" });
+const incomplete = () => CheckFailed.make({ message: "The click packet header is incomplete" });
 
 function clickedSlot(event: RawPacketEvent): number {
   const bytes = event.encodedPacket;
@@ -115,7 +115,7 @@ export default {
                 if (event) return event.sequence;
                 await pause(20);
               }
-              throw new CheckFailed({
+              throw CheckFailed.make({
                 message: "The click stream did not deliver the empty-slot marker",
               });
             };
@@ -358,7 +358,7 @@ export default {
               await stream;
             }
           },
-          catch: (cause) => new CheckFailed({ message: String(cause) }),
+          catch: (cause) => CheckFailed.make({ message: String(cause) }),
         });
       }),
     ),

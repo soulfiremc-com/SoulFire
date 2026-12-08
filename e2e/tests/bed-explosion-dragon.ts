@@ -1,5 +1,5 @@
 import { BlockFace, Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
-import { Console, Effect } from "effect";
+import { Console, Effect, Number as EffectNumber } from "effect";
 import {
   encodeJson,
   BOT_NAME,
@@ -35,7 +35,7 @@ const topSolid = (x: number, z: number, from: number) =>
         return y;
       }
     }
-    return yield* new CheckFailed({ message: `No ground at ${x} ${z}` });
+    return yield* CheckFailed.make({ message: `No ground at ${x} ${z}` });
   });
 
 // Checks that a bed set off under a perched dragon's head hurts it badly
@@ -73,7 +73,10 @@ export default {
         yield* eventually(
           dragonNumber("DragonPhase").pipe(
             Effect.flatMap((phase) =>
-              check(phase >= 5 && phase <= 7, `The dragon is not perched (phase ${phase})`),
+              check(
+                EffectNumber.between(phase, { minimum: 5, maximum: 7 }),
+                `The dragon is not perched (phase ${phase})`,
+              ),
             ),
           ),
           "120 seconds",
