@@ -167,6 +167,12 @@
     "vitest/prefer-to-have-been-called-times": "error",
     "vitest/prefer-todo": "error",
     "effecttsgo/deterministic-keys": "error",
+    "effecttsgo/instance-of-schema": "error",
+    "effecttsgo/new-promise": "error",
+    "effecttsgo/new-schema-class": "error",
+    "effecttsgo/prefer-effect-number": "error",
+    "effecttsgo/prefer-effect-record": "error",
+    "effecttsgo/schema-sync": "error",
     "effecttsgo/effect-do-notation": "error",
     "effecttsgo/for-loop-push-to-for-each": "error",
     "effecttsgo/map-map-error-to-map-both": "error",
@@ -327,6 +333,35 @@
   },
   "overrides": [
     {
+      "files": [
+        "**/*.test.ts",
+        "sdk/*/test/**",
+        "e2e/**",
+        "scripts/**",
+        "sdk/*/scripts/**",
+        "sdk/beat-game/smoke/**",
+        "**/*.config.{ts,mts}"
+      ],
+      "rules": {
+        // Tests, scripts and config files are synchronous entry points, not application code.
+        "effecttsgo/schema-sync": "off"
+      }
+    },
+    {
+      "files": ["sdk/typescript/src/*.generated.ts"],
+      "rules": {
+        // The SDK generator emits the same bound checks for TypeScript, Python and Kotlin, including exclusive bounds.
+        "effecttsgo/prefer-effect-number": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.ts", "sdk/*/test/**", "e2e/**"],
+      "rules": {
+        // Test doubles and integration scenarios drive raw Promise and socket APIs directly.
+        "effecttsgo/new-promise": "off"
+      }
+    },
+    {
       "files": ["**/*.{ts,tsx,mts,cts}"],
       "rules": {
         "eslint/no-undef": "off"
@@ -418,7 +453,6 @@
       "files": [
         "sdk/typescript/src/platform.ts",
         "sdk/typescript/src/browser.ts",
-        "sdk/typescript/src/bun.ts",
         "sdk/typescript/src/node.ts",
         "sdk/typescript/src/client.ts",
         "sdk/typescript/test/api.test.ts",
@@ -457,13 +491,6 @@
       "files": ["sdk/typescript/src/**/*.ts"],
       "rules": {
         "typescript/explicit-module-boundary-types": "error"
-      }
-    },
-    {
-      "files": ["**/*.test.ts", "**/*.test.tsx"],
-      "rules": {
-        // Each test runs its own Effect program, so providing layers there is an entry point.
-        "effecttsgo/strict-effect-provide": "off"
       }
     }
   ]
