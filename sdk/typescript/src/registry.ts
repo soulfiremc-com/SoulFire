@@ -4,12 +4,15 @@ import { GeneratedSoulFireRegistry } from "./registry.generated.js";
 import type { RegistryService } from "./generated/soulfire/registry_pb.js";
 
 export class SoulFireRegistry extends GeneratedSoulFireRegistry {
-  public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof RegistryService>,
-  ) {
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof RegistryService>;
+
+  public constructor(instanceId: string, botId: string, client: Client<typeof RegistryService>) {
     super();
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
   }
 
   protected override registryServiceClient(): Client<typeof RegistryService> {

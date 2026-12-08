@@ -121,17 +121,27 @@ export interface FleetTaskStartOptions extends TaskStartOptions {
 }
 
 export class FleetTaskGroupError<Result extends DescMessage | undefined> extends Error {
-  public constructor(public readonly report: FleetTaskReport<Result>) {
+  public readonly report: FleetTaskReport<Result>;
+
+  public constructor(report: FleetTaskReport<Result>) {
     super(`${report.rejected.length} of ${report.outcomes.length} fleet tasks failed`);
+    this.report = report;
+
     this.name = "FleetTaskGroupError";
   }
 }
 
 export class SoulFireFleetTaskGroup<Result extends DescMessage | undefined = undefined> {
+  private readonly members: readonly FleetTaskMember<Result>[];
+  public readonly startFailures: readonly FleetTaskStartFailure[];
+
   public constructor(
-    private readonly members: readonly FleetTaskMember<Result>[],
-    public readonly startFailures: readonly FleetTaskStartFailure[],
-  ) {}
+    members: readonly FleetTaskMember<Result>[],
+    startFailures: readonly FleetTaskStartFailure[],
+  ) {
+    this.members = members;
+    this.startFailures = startFailures;
+  }
 
   public get size(): number {
     return this.members.length + this.startFailures.length;
@@ -241,10 +251,13 @@ export class SoulFireFleetTaskGroup<Result extends DescMessage | undefined = und
 }
 
 export class SoulFireFleet {
-  public constructor(
-    private readonly instance: SoulFireInstance,
-    private readonly capabilities?: CapabilitySet | undefined,
-  ) {}
+  private readonly instance: SoulFireInstance;
+  private readonly capabilities?: CapabilitySet | undefined;
+
+  public constructor(instance: SoulFireInstance, capabilities?: CapabilitySet) {
+    this.instance = instance;
+    this.capabilities = capabilities;
+  }
 
   public select(
     selector: FleetSelector = {},

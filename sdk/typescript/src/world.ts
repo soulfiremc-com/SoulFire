@@ -24,12 +24,15 @@ type BotScoped<T extends DescMessage> = Omit<
 type PlayerRaycastRequest = Omit<BotScoped<typeof RaycastRequestSchema>, "direction" | "origin">;
 
 export class SoulFireWorld extends GeneratedSoulFireWorld {
-  public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof WorldService>,
-  ) {
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof WorldService>;
+
+  public constructor(instanceId: string, botId: string, client: Client<typeof WorldService>) {
     super();
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
   }
 
   protected override worldServiceClient(): Client<typeof WorldService> {

@@ -23,8 +23,11 @@ const SoulFireExtensionBase: new () => SoulFireExtension = class {
 };
 
 export class ExamplePluginClient extends SoulFireExtensionBase {
-  public constructor(private readonly client: Client<typeof ExamplePluginService>) {
+  private readonly client: Client<typeof ExamplePluginService>;
+
+  public constructor(client: Client<typeof ExamplePluginService>) {
     super();
+    this.client = client;
   }
 
   public echo(

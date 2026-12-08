@@ -38,14 +38,24 @@ export type InventoryRankingOptions = Omit<InventoryRankOptions, "equipmentSlot"
  * A block container opened with `inventory.open`. `await using` closes it.
  */
 export class SoulFireContainer {
+  private readonly scope: { instanceId: string; botId: string };
+  private readonly client: Client<typeof InventoryService>;
+  private readonly actionOptions: (options?: CallOptions) => CallOptions | undefined;
+  private current: ContainerSnapshot;
+
   #closed = false;
 
   public constructor(
-    private readonly scope: { instanceId: string; botId: string },
-    private readonly client: Client<typeof InventoryService>,
-    private readonly actionOptions: (options?: CallOptions) => CallOptions | undefined,
-    private current: ContainerSnapshot,
-  ) {}
+    scope: { instanceId: string; botId: string },
+    client: Client<typeof InventoryService>,
+    actionOptions: (options?: CallOptions) => CallOptions | undefined,
+    current: ContainerSnapshot,
+  ) {
+    this.scope = scope;
+    this.client = client;
+    this.actionOptions = actionOptions;
+    this.current = current;
+  }
 
   public get snapshot(): Readonly<ContainerSnapshot> {
     return this.current;
@@ -192,8 +202,12 @@ export class SoulFireContainer {
 }
 
 export class SoulFireContainerClosedError extends Error {
-  public constructor(public readonly containerId: number) {
+  public readonly containerId: number;
+
+  public constructor(containerId: number) {
     super(`Container ${containerId} is already closed`);
+    this.containerId = containerId;
+
     this.name = "SoulFireContainerClosedError";
   }
 }
@@ -204,13 +218,22 @@ export class SoulFireContainerClosedError extends Error {
  * when not 0, they fail with ABORTED if the menu changed since that revision.
  */
 export class SoulFireInventory extends GeneratedSoulFireInventory {
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof InventoryService>;
+  private readonly actionOptions: (options?: CallOptions) => CallOptions | undefined;
+
   public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof InventoryService>,
-    private readonly actionOptions: (options?: CallOptions) => CallOptions | undefined,
+    instanceId: string,
+    botId: string,
+    client: Client<typeof InventoryService>,
+    actionOptions: (options?: CallOptions) => CallOptions | undefined,
   ) {
     super();
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
+    this.actionOptions = actionOptions;
   }
 
   protected override inventoryServiceClient(): Client<typeof InventoryService> {

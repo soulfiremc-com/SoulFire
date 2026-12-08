@@ -5,8 +5,12 @@ import { SoulFireActionError } from "./actions.js";
 import { SoulFireCapabilityError, SoulFireCompatibilityError } from "./connection.js";
 
 export class SoulFireTaskError extends Error {
-  public constructor(public readonly task: BotTask) {
+  public readonly task: BotTask;
+
+  public constructor(task: BotTask) {
     super(task.failure?.message ?? `Task ${task.taskId} ended in status ${task.status}`);
+    this.task = task;
+
     this.name = "SoulFireTaskError";
   }
 }

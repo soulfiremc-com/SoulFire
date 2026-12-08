@@ -23,13 +23,22 @@ import type {
 } from "./tasks.js";
 
 export class SoulFireRecipes extends GeneratedSoulFireRecipes {
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof RecipeService>;
+  private readonly tasks: SoulFireTasks;
+
   public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof RecipeService>,
-    private readonly tasks: SoulFireTasks,
+    instanceId: string,
+    botId: string,
+    client: Client<typeof RecipeService>,
+    tasks: SoulFireTasks,
   ) {
     super();
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
+    this.tasks = tasks;
   }
 
   protected override recipeServiceClient(): Client<typeof RecipeService> {

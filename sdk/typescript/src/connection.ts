@@ -26,20 +26,25 @@ export interface ServerMetadata {
 }
 
 export class SoulFireCompatibilityError extends Error {
+  public override readonly cause?: unknown;
+
   public readonly _tag = "SoulFireCompatibilityError";
-  public constructor(
-    message: string,
-    public override readonly cause?: unknown,
-  ) {
+  public constructor(message: string, cause?: unknown) {
     super(message, cause === undefined ? undefined : { cause });
+    this.cause = cause;
+
     this.name = "SoulFireCompatibilityError";
   }
 }
 
 export class SoulFireCapabilityError extends Error {
+  public readonly capability: string;
+
   public readonly _tag = "SoulFireCapabilityError";
-  public constructor(public readonly capability: string) {
+  public constructor(capability: string) {
     super(`SoulFire capability is unavailable: ${capability}`);
+    this.capability = capability;
+
     this.name = "SoulFireCapabilityError";
   }
 }

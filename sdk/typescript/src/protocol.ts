@@ -32,12 +32,15 @@ export interface SendRawPacketOptions {
  * remote server protocol. SoulFire applies ViaVersion translation afterward.
  */
 export class SoulFireProtocol extends GeneratedSoulFireProtocol {
-  public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof BotProtocolService>,
-  ) {
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof BotProtocolService>;
+
+  public constructor(instanceId: string, botId: string, client: Client<typeof BotProtocolService>) {
     super();
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
   }
 
   protected override botProtocolServiceClient(): Client<typeof BotProtocolService> {

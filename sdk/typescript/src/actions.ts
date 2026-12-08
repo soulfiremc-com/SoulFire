@@ -5,9 +5,13 @@ import { BotActionStatus, type BotActionResult } from "./generated/soulfire/bot_
  * holds the status and the error.
  */
 export class SoulFireActionError extends Error {
+  public readonly result: BotActionResult;
+
   public readonly _tag = "SoulFireActionError";
-  public constructor(public readonly result: BotActionResult) {
+  public constructor(result: BotActionResult) {
     super(result.error ?? `Bot action ${result.actionId} did not complete`);
+    this.result = result;
+
     this.name = "SoulFireActionError";
   }
 }

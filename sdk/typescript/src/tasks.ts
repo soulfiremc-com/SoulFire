@@ -164,14 +164,22 @@ export { SoulFireTaskError } from "./errors.js";
  * @category Tasks
  */
 export class SoulFireTask<Result extends DescMessage | undefined = undefined> {
+  private readonly client: Client<typeof BotTaskService>;
+  private readonly resultSchema: Result | undefined;
+  private readonly callOptions: (options?: CallOptions) => CallOptions | undefined;
+
   #snapshot: BotTask;
 
   public constructor(
-    private readonly client: Client<typeof BotTaskService>,
+    client: Client<typeof BotTaskService>,
     snapshot: BotTask,
-    private readonly resultSchema: Result | undefined,
-    private readonly callOptions: (options?: CallOptions) => CallOptions | undefined,
+    resultSchema: Result | undefined,
+    callOptions: (options?: CallOptions) => CallOptions | undefined,
   ) {
+    this.client = client;
+    this.resultSchema = resultSchema;
+    this.callOptions = callOptions;
+
     this.#snapshot = snapshot;
   }
 
@@ -382,13 +390,22 @@ export class SoulFireTask<Result extends DescMessage | undefined = undefined> {
  * @category Tasks
  */
 export class SoulFireTasks extends GeneratedSoulFireTasks {
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof BotTaskService>;
+  private readonly callOptions: (options?: CallOptions) => CallOptions | undefined;
+
   public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof BotTaskService>,
-    private readonly callOptions: (options?: CallOptions) => CallOptions | undefined,
+    instanceId: string,
+    botId: string,
+    client: Client<typeof BotTaskService>,
+    callOptions: (options?: CallOptions) => CallOptions | undefined,
   ) {
     super();
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
+    this.callOptions = callOptions;
   }
 
   /**

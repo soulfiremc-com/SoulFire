@@ -147,14 +147,22 @@ export type BotEventStreamFactory = (
  * reconnects and resumes where it left off. Its Effect scope closes it.
  */
 export class BotSession {
+  private readonly eventsHub: PubSub.PubSub<Exit.Exit<BotEvent, SoulFireOperationError>>;
+  private readonly ready: Deferred.Deferred<undefined, SoulFireOperationError>;
+  private readonly scope: Scope.Closeable;
+
   #state: BotSessionState = emptyBotSessionState();
   #failure: Cause.Cause<SoulFireOperationError> | undefined;
 
   private constructor(
-    private readonly eventsHub: PubSub.PubSub<Exit.Exit<BotEvent, SoulFireOperationError>>,
-    private readonly ready: Deferred.Deferred<undefined, SoulFireOperationError>,
-    private readonly scope: Scope.Closeable,
-  ) {}
+    eventsHub: PubSub.PubSub<Exit.Exit<BotEvent, SoulFireOperationError>>,
+    ready: Deferred.Deferred<undefined, SoulFireOperationError>,
+    scope: Scope.Closeable,
+  ) {
+    this.eventsHub = eventsHub;
+    this.ready = ready;
+    this.scope = scope;
+  }
 
   public static open(
     stream: BotEventStreamFactory,

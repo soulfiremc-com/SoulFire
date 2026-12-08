@@ -56,28 +56,34 @@ export interface SoulFirePluginModule<T extends SoulFireExtension> {
 }
 
 export class SoulFirePluginNotFoundError extends Error {
-  public constructor(public readonly pluginId: string) {
+  public readonly pluginId: string;
+
+  public constructor(pluginId: string) {
     super(`SoulFire plugin is not installed: ${pluginId}`);
+    this.pluginId = pluginId;
+
     this.name = "SoulFirePluginNotFoundError";
   }
 }
 
 export class SoulFirePluginCompatibilityError extends Error {
-  public constructor(
-    public readonly pluginId: string,
-    message: string,
-  ) {
+  public readonly pluginId: string;
+
+  public constructor(pluginId: string, message: string) {
     super(message);
+    this.pluginId = pluginId;
+
     this.name = "SoulFirePluginCompatibilityError";
   }
 }
 
 export class SoulFirePluginDescriptorError extends Error {
-  public constructor(
-    public readonly pluginId: string,
-    message: string,
-  ) {
+  public readonly pluginId: string;
+
+  public constructor(pluginId: string, message: string) {
     super(message);
+    this.pluginId = pluginId;
+
     this.name = "SoulFirePluginDescriptorError";
   }
 }
@@ -89,11 +95,15 @@ export interface ReflectiveMessage {
 }
 
 export class ReflectivePlugin {
-  public constructor(
-    public readonly descriptor: PluginApiDescriptor,
-    private readonly registry: Registry,
-    private readonly transport: Transport,
-  ) {}
+  public readonly descriptor: PluginApiDescriptor;
+  private readonly registry: Registry;
+  private readonly transport: Transport;
+
+  public constructor(descriptor: PluginApiDescriptor, registry: Registry, transport: Transport) {
+    this.descriptor = descriptor;
+    this.registry = registry;
+    this.transport = transport;
+  }
 
   public call(
     serviceName: string,

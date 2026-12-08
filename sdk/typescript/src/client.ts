@@ -645,6 +645,8 @@ export class SoulFireClient {
  * @category Bots
  */
 export class SoulFireInstance extends GeneratedSoulFireInstance {
+  public readonly id: string;
+
   readonly #botClient: Client<typeof BotService>;
   readonly #botLiveClient: Client<typeof BotLiveService>;
   readonly #instanceClient: Client<typeof InstanceService>;
@@ -662,7 +664,7 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
   readonly #instanceScopes: InstanceScopes;
 
   public constructor(
-    public readonly id: string,
+    id: string,
     botClient: Client<typeof BotService>,
     botLiveClient: Client<typeof BotLiveService>,
     instanceClient: Client<typeof InstanceService>,
@@ -680,6 +682,8 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
     instanceScopes: InstanceScopes = new InstanceScopes(),
   ) {
     super();
+    this.id = id;
+
     this.#botClient = botClient;
     this.#botLiveClient = botLiveClient;
     this.#taskClient = taskClient;
@@ -1083,6 +1087,20 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
  * @category Bots
  */
 export class SoulFireBot extends GeneratedSoulFireBot {
+  public readonly instanceId: string;
+  public readonly id: string;
+  private readonly botClient: Client<typeof BotService>;
+  private readonly liveClient: Client<typeof BotLiveService>;
+  private readonly taskClient?: Client<typeof BotTaskService> | undefined;
+  private readonly pathfinderClient?: Client<typeof PathfinderService> | undefined;
+  private readonly chatClient?: Client<typeof ChatService> | undefined;
+  private readonly inventoryClient?: Client<typeof InventoryService> | undefined;
+  private readonly recipeClient?: Client<typeof RecipeService> | undefined;
+  private readonly registryClient?: Client<typeof RegistryService> | undefined;
+  private readonly worldClient?: Client<typeof WorldService> | undefined;
+  private readonly protocolClient?: Client<typeof BotProtocolService> | undefined;
+  private readonly instanceScopes: InstanceScopes;
+
   #controlToken: string | undefined;
   #session: BotSession | undefined;
 
@@ -1187,21 +1205,34 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   }
 
   public constructor(
-    public readonly instanceId: string,
-    public readonly id: string,
-    private readonly botClient: Client<typeof BotService>,
-    private readonly liveClient: Client<typeof BotLiveService>,
-    private readonly taskClient?: Client<typeof BotTaskService> | undefined,
-    private readonly pathfinderClient?: Client<typeof PathfinderService> | undefined,
-    private readonly chatClient?: Client<typeof ChatService> | undefined,
-    private readonly inventoryClient?: Client<typeof InventoryService> | undefined,
-    private readonly recipeClient?: Client<typeof RecipeService> | undefined,
-    private readonly registryClient?: Client<typeof RegistryService> | undefined,
-    private readonly worldClient?: Client<typeof WorldService> | undefined,
-    private readonly protocolClient?: Client<typeof BotProtocolService> | undefined,
-    private readonly instanceScopes: InstanceScopes = new InstanceScopes(),
+    instanceId: string,
+    id: string,
+    botClient: Client<typeof BotService>,
+    liveClient: Client<typeof BotLiveService>,
+    taskClient?: Client<typeof BotTaskService>,
+    pathfinderClient?: Client<typeof PathfinderService>,
+    chatClient?: Client<typeof ChatService>,
+    inventoryClient?: Client<typeof InventoryService>,
+    recipeClient?: Client<typeof RecipeService>,
+    registryClient?: Client<typeof RegistryService>,
+    worldClient?: Client<typeof WorldService>,
+    protocolClient?: Client<typeof BotProtocolService>,
+    instanceScopes: InstanceScopes = new InstanceScopes(),
   ) {
     super();
+    this.instanceId = instanceId;
+    this.id = id;
+    this.botClient = botClient;
+    this.liveClient = liveClient;
+    this.taskClient = taskClient;
+    this.pathfinderClient = pathfinderClient;
+    this.chatClient = chatClient;
+    this.inventoryClient = inventoryClient;
+    this.recipeClient = recipeClient;
+    this.registryClient = registryClient;
+    this.worldClient = worldClient;
+    this.protocolClient = protocolClient;
+    this.instanceScopes = instanceScopes;
   }
 
   protected override botServiceClient(): Client<typeof BotService> {
@@ -1732,12 +1763,13 @@ export class SoulFireBot extends GeneratedSoulFireBot {
  * @category Bots
  */
 export class SoulFireBotControlLease {
+  private readonly bot: SoulFireBot;
+
   #lease: BotControlLease | undefined;
 
-  public constructor(
-    private readonly bot: SoulFireBot,
-    lease: BotControlLease,
-  ) {
+  public constructor(bot: SoulFireBot, lease: BotControlLease) {
+    this.bot = bot;
+
     this.#lease = lease;
   }
 

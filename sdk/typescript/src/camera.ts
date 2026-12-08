@@ -31,11 +31,15 @@ export type WorldMapOptions = BotScoped<typeof BotWorldMapRequestSchema>;
  * Captures POV images and map-ready world snapshots for one bot.
  */
 export class SoulFireCamera {
-  public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof BotService>,
-  ) {}
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof BotService>;
+
+  public constructor(instanceId: string, botId: string, client: Client<typeof BotService>) {
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
+  }
 
   /**
    * Renders what the bot sees as a PNG (base64 in `imageBase64`). The size

@@ -28,12 +28,22 @@ export interface PlanPathOptions {
 }
 
 export class SoulFirePathfinder {
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof PathfinderService>;
+  private readonly tasks: SoulFireTasks;
+
   public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof PathfinderService>,
-    private readonly tasks: SoulFireTasks,
-  ) {}
+    instanceId: string,
+    botId: string,
+    client: Client<typeof PathfinderService>,
+    tasks: SoulFireTasks,
+  ) {
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
+    this.tasks = tasks;
+  }
 
   /**
    * Plans a route to `goal` from the loaded world, without moving the bot.

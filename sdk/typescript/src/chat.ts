@@ -47,13 +47,25 @@ type BotEventStream = (
 ) => Stream.Stream<BotEvent, SoulFireOperationError>;
 
 export class SoulFireChat {
+  private readonly instanceId: string;
+  private readonly botId: string;
+  private readonly client: Client<typeof ChatService>;
+  private readonly actionOptions: (options?: CallOptions) => CallOptions | undefined;
+  private readonly eventStream?: BotEventStream | undefined;
+
   public constructor(
-    private readonly instanceId: string,
-    private readonly botId: string,
-    private readonly client: Client<typeof ChatService>,
-    private readonly actionOptions: (options?: CallOptions) => CallOptions | undefined,
-    private readonly eventStream?: BotEventStream | undefined,
-  ) {}
+    instanceId: string,
+    botId: string,
+    client: Client<typeof ChatService>,
+    actionOptions: (options?: CallOptions) => CallOptions | undefined,
+    eventStream?: BotEventStream,
+  ) {
+    this.instanceId = instanceId;
+    this.botId = botId;
+    this.client = client;
+    this.actionOptions = actionOptions;
+    this.eventStream = eventStream;
+  }
 
   /**
    * To public chat. `message` can't be blank or longer than 256 characters.
