@@ -85,6 +85,7 @@
       }
     ],
     "typescript/consistent-type-definitions": ["error", "interface"],
+    "typescript/dot-notation": ["error", { "allowIndexSignaturePropertyAccess": true }],
     "typescript/no-unnecessary-condition": [
       "error",
       {
@@ -122,6 +123,7 @@
     "typescript/adjacent-overload-signatures": "error",
     "typescript/ban-tslint-comment": "error",
     "typescript/consistent-type-assertions": "error",
+    "typescript/prefer-regexp-exec": "error",
     "typescript/method-signature-style": "error",
     "typescript/no-unnecessary-qualifier": "error",
     "typescript/prefer-find": "error",
