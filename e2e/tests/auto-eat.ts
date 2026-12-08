@@ -24,8 +24,9 @@ export default {
     return Effect.gen(function* () {
       const effectContext = yield* Effect.context();
       const runPromise = Effect.runPromiseWith(effectContext);
-      const previousDifficulty = (yield* rcon("difficulty"))
-        .match(/difficulty is (Peaceful|Easy|Normal|Hard)/u)?.[1]
+      const difficultyText = yield* rcon("difficulty");
+      const previousDifficulty = /difficulty is (Peaceful|Easy|Normal|Hard)/u
+        .exec(difficultyText)?.[1]
         ?.toLowerCase();
       yield* check(!!previousDifficulty, "Cannot determine the difficulty to restore");
       const failures: string[] = [];

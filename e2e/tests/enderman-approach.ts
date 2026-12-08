@@ -19,7 +19,8 @@ export default {
     Effect.scoped(
       Effect.gen(function* () {
         // The test world is peaceful, where no monster can exist.
-        const difficulty = (yield* rcon("difficulty")).match(/is (\w+)\s*$/u)?.[1]?.toLowerCase();
+        const difficultyText = yield* rcon("difficulty");
+        const difficulty = /is (\w+)\s*$/u.exec(difficultyText)?.[1]?.toLowerCase();
         yield* check(difficulty !== undefined, "The difficulty could not be read");
         yield* Effect.addFinalizer(() =>
           rcon(`difficulty ${difficulty}`, { check: false }).pipe(Effect.ignore),

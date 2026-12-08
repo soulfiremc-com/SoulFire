@@ -18,8 +18,9 @@ export default {
   run: ({ bot }) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const difficulty = (yield* rcon("difficulty"))
-          .match(/difficulty is (Peaceful|Easy|Normal|Hard)/u)?.[1]
+        const difficultyText = yield* rcon("difficulty");
+        const difficulty = /difficulty is (Peaceful|Easy|Normal|Hard)/u
+          .exec(difficultyText)?.[1]
           ?.toLowerCase();
         yield* check(!!difficulty, "Cannot determine the difficulty to restore");
         yield* Effect.addFinalizer(() => rcon(`difficulty ${difficulty}`).pipe(Effect.ignore));
@@ -181,12 +182,12 @@ export default {
             `data get entity ${BOT_NAME} Inventory[{id:"minecraft:bread"}].count`,
           );
           yield* check(
-            Number(bread.match(/: (\d+)$/u)?.[1]) === 2,
+            Number(/: (\d+)$/u.exec(bread)?.[1]) === 2,
             `${mode} did not consume exactly one bread on vanilla`,
           );
           const food = yield* rcon(`data get entity ${BOT_NAME} foodLevel`);
           yield* check(
-            Number(food.match(/: (\d+)$/u)?.[1]) > foodBefore,
+            Number(/: (\d+)$/u.exec(food)?.[1]) > foodBefore,
             `${mode} did not restore food on vanilla`,
           );
         }

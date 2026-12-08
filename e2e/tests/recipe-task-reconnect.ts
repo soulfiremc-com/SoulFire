@@ -192,7 +192,7 @@ export default {
                   ).pipe(
                     Effect.tap((text) =>
                       check(
-                        Number(text.match(/: (\d+)$/u)?.[1]) > 0,
+                        Number(/: (\d+)$/u.exec(text)?.[1]) > 0,
                         "Vanilla has not started processing",
                       ),
                     ),

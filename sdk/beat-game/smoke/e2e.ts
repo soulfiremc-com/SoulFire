@@ -3557,7 +3557,7 @@ function fromPromise<A>(operation: string, run: () => Promise<A>): Effect.Effect
 }
 
 function parsePublishedPort(output: string): number {
-  const match = output.trim().match(/:(\d+)$/u);
+  const match = /:(\d+)$/u.exec(output.trim());
   const value = Number(match?.[1]);
   if (!Number.isSafeInteger(value) || value < 1 || value > 65_535) {
     throw new Error(`Could not parse Minecraft port from ${quote(output)}`);
@@ -3566,7 +3566,7 @@ function parsePublishedPort(output: string): number {
 }
 
 function parseStronghold(output: string): Readonly<{ x: number; z: number }> {
-  const match = output.match(/\[\s*(-?\d+)\s*,\s*(?:~|-?\d+)\s*,\s*(-?\d+)\s*\]/u);
+  const match = /\[\s*(-?\d+)\s*,\s*(?:~|-?\d+)\s*,\s*(-?\d+)\s*\]/u.exec(output);
   if (match === null) {
     throw new Error(`Could not parse stronghold coordinates from ${quote(output)}`);
   }
@@ -3574,7 +3574,7 @@ function parseStronghold(output: string): Readonly<{ x: number; z: number }> {
 }
 
 function parseWorldSpawn(output: string): Readonly<{ x: number; y: number; z: number }> {
-  const match = output.match(/Set the world spawn point to\s+(-?\d+),\s*(-?\d+),\s*(-?\d+)/iu);
+  const match = /Set the world spawn point to\s+(-?\d+),\s*(-?\d+),\s*(-?\d+)/iu.exec(output);
   if (match === null) {
     throw new Error(`Could not parse world spawn coordinates from ${quote(output)}`);
   }

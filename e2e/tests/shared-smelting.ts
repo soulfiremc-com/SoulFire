@@ -171,5 +171,5 @@ export default {
 function countMaterial(nbt: string) {
   return [...nbt.matchAll(/\{[^{}]+\}/gu)]
     .filter(([entry]) => /id: "minecraft:iron_(ore|ingot)"/u.test(entry))
-    .reduce((total, [entry]) => total + Number(entry.match(/count: (\d+)/u)?.[1] ?? 0), 0);
+    .reduce((total, [entry]) => total + Number(/count: (\d+)/u.exec(entry)?.[1] ?? 0), 0);
 }

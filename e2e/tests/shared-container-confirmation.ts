@@ -16,7 +16,7 @@ const selector = { itemIds: ["minecraft:diamond"] };
 const materialCount = (nbt: string, item = "minecraft:diamond") =>
   [...nbt.matchAll(/\{[^{}]+\}/gu)]
     .filter(([entry]) => entry.includes(`id: "${item}"`))
-    .reduce((sum, [entry]) => sum + Number(entry.match(/count: (\d+)/u)?.[1] ?? 0), 0);
+    .reduce((sum, [entry]) => sum + Number(/count: (\d+)/u.exec(entry)?.[1] ?? 0), 0);
 
 interface TransferResult {
   index: number;

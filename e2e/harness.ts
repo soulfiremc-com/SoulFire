@@ -273,8 +273,8 @@ function env(vars: Record<string, string>) {
 export function soulfireJar() {
   const configuredJar = readEnvironment("SOULFIRE_E2E_JAR");
   if (configuredJar) return path.resolve(configuredJar);
-  const version = readFileSync(path.join(REPO_DIR, "gradle.properties"), "utf8").match(
-    /^maven_version=(.+)$/mu,
+  const version = /^maven_version=(.+)$/mu.exec(
+    readFileSync(path.join(REPO_DIR, "gradle.properties"), "utf8"),
   )?.[1];
   return path.join(
     REPO_DIR,
@@ -417,7 +417,7 @@ export const placeBot = Effect.fn("placeBot")(function* (bot: SoulFireBot, at: P
 export const serverPosition: Effect.Effect<Pos, CommandFailed | CheckFailed> = Effect.flatMap(
   rcon(`data get entity ${BOT_NAME} Pos`),
   (out) => {
-    const m = out.match(/\[(-?[\d.]+)d, (-?[\d.]+)d, (-?[\d.]+)d\]/u);
+    const m = /\[(-?[\d.]+)d, (-?[\d.]+)d, (-?[\d.]+)d\]/u.exec(out);
     return m
       ? Effect.succeed({ x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) })
       : Effect.fail(CheckFailed.make({ message: `unexpected Pos output: ${out}` }));

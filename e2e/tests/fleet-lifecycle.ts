@@ -94,7 +94,7 @@ export default {
           yield* eventually(
             rcon(`data get entity ${NAMES[index]} Rotation`).pipe(
               Effect.flatMap((text) => {
-                const values = text.match(/\[(-?[\d.]+)f, (-?[\d.]+)f\]/u);
+                const values = /\[(-?[\d.]+)f, (-?[\d.]+)f\]/u.exec(text);
                 return check(
                   !!values &&
                     Number(values[1]) === index * 90 - 90 &&

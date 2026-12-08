@@ -273,7 +273,7 @@ export default {
           yield* eventually(
             Effect.gen(function* () {
               const inventory = yield* rcon(`clear ${BOT_NAME} ${item} 0`, { check: false });
-              const held = Number(inventory.match(/Found (\d+) /u)?.[1] ?? 0);
+              const held = Number(/Found (\d+) /u.exec(inventory)?.[1] ?? 0);
               if ("stored" in spec) {
                 const storage = yield* rcon(
                   `data get block ${TABLE.x} ${TABLE.y} ${TABLE.z} Items`,
