@@ -1,9 +1,9 @@
 // Two adult cows in a small pen, and wheat in the bot's inventory: the breed task feeds both, and
 // a calf is born. On the client an animal's age is only -1 (baby) or 1 (adult); the real age stays
 // on the server. Before #1019 the task looked for age 0, found no pair, and this test failed.
-import { BreedCompletionReason } from "@soulfiremc/sdk/generated/soulfire/task_pb";
+import { BreedCompletionReasonSchema } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
+import { BOT_NAME, check, type E2ETest, enumName, eventually, placeBot, rcon } from "../harness.ts";
 
 /** The pen's centre, where the bot stands (feet). */
 const CENTER = { x: 200, y: 64, z: 0 };
@@ -64,7 +64,7 @@ export default {
       const result = yield* task.result();
       yield* check(
         result.pairsStarted === 1,
-        `the breed task started ${result.pairsStarted} pairs, fed ${result.animalsFed} animals, and ended with ${BreedCompletionReason[result.reason]}`,
+        `the breed task started ${result.pairsStarted} pairs, fed ${result.animalsFed} animals, and ended with ${enumName(BreedCompletionReasonSchema, result.reason)}`,
       );
 
       yield* eventually(

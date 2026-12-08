@@ -1,5 +1,10 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { PovInputEvent_Kind as Kind, PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import {
+  PovInputEvent_Kind as Kind,
+  type PovInputEventSchema,
+  PovService,
+} from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect } from "effect";
 import {
   randomUuid,
@@ -12,6 +17,8 @@ import {
   rcon,
   required,
 } from "../harness.ts";
+
+type PovInputEventInit = MessageInitShape<typeof PovInputEventSchema>;
 
 const key = (code: number, modifiers = 0) => [
   { kind: Kind.KEY, code, modifiers, action: 1 },
@@ -165,10 +172,7 @@ export default {
             const first = await frames.next();
             if (first.done || !first.value.screenOpen)
               throw new Error("Setup dialog is not visible");
-            const send = (
-              events: ReturnType<typeof key> | ReturnType<typeof text>,
-              clipboard?: string,
-            ) =>
+            const send = (events: PovInputEventInit[], clipboard?: string) =>
               pov.input({
                 sessionId,
                 inputToken: first.value.inputToken,

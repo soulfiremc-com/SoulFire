@@ -735,3 +735,27 @@ const instances = soulfire.service(InstanceService);
 Prefer the high-level object model for application code. Generated services
 expose the wire contract directly and do not add SDK validation or task
 semantics.
+
+## Use protobuf enums
+
+Protobuf enums such as `BotTaskStatus` and `EntityCategory` are plain
+`as const` objects, not TypeScript `enum` declarations. Each one also exports
+a type with the same name, which is the union of its values. Use the members
+as before:
+
+```ts
+import { BotTaskStatus } from "@soulfiremc/sdk";
+
+if (task.status === BotTaskStatus.COMPLETED) {
+  // ...
+}
+```
+
+The objects have no reverse mapping, so `BotTaskStatus[task.status]` does not
+return a name. To get the name of a value, read it from the enum descriptor:
+
+```ts
+import { BotTaskStatusSchema } from "@soulfiremc/sdk/generated/soulfire/task_pb";
+
+const name = BotTaskStatusSchema.value[task.status]?.localName;
+```

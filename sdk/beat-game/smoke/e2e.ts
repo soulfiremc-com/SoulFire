@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, isUnknownEnum } from "@bufbuild/protobuf";
 import { StructSchema, ValueSchema } from "@bufbuild/protobuf/wkt";
 import {
   beatGameWithDriver,
@@ -31,6 +31,7 @@ import {
   SettingsNamespace_SettingsEntrySchema,
   SettingsNamespaceSchema,
 } from "@soulfiremc/sdk/generated/soulfire/common_pb";
+import { EntityCategory, EntityCategorySchema } from "@soulfiremc/sdk/generated/soulfire/domain_pb";
 import { goals, type SoulFireBot, type SoulFireOperationError } from "@soulfiremc/sdk";
 import { SoulFire } from "@soulfiremc/sdk/node";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
@@ -3263,7 +3264,7 @@ function debugEntitySelector(input: unknown): BeatGameEntitySelector {
     ...(selector["categories"] === undefined
       ? {}
       : {
-          categories: debugNumberArray(selector["categories"], "selector.categories"),
+          categories: debugEntityCategories(selector["categories"], "selector.categories"),
         }),
     ...(selector["uuid"] === undefined ? {} : { uuid: debugString(selector, "uuid") }),
     ...(selector["networkId"] === undefined
@@ -3408,6 +3409,21 @@ function debugNumberArray(input: unknown, name: string): readonly number[] {
     }
   }
   throw new SmokeDebugRequestError(`${name} must be an array of finite numbers`);
+}
+
+// Generated enums are `as const` objects, so a number needs a check before it
+// is an EntityCategory. Numbers that are not members stay valid unknown values.
+function debugEntityCategories(input: unknown, name: string): EntityCategory[] {
+  return debugNumberArray(input, name).map((value) => {
+    const known = EffectRecord.values(EntityCategory).find((category) => category === value);
+    if (known !== undefined) {
+      return known;
+    }
+    if (isUnknownEnum(EntityCategorySchema, value)) {
+      return value;
+    }
+    throw new SmokeDebugRequestError(`${name} contains an invalid entity category`);
+  });
 }
 
 function debugStringRecord(input: unknown, name: string): Readonly<Record<string, string>> {

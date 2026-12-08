@@ -1,4 +1,9 @@
-import { PovInputEvent_Kind as Kind, PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import {
+  PovInputEvent_Kind as Kind,
+  type PovInputEventSchema,
+  PovService,
+} from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect } from "effect";
 import {
   randomUuid,
@@ -10,6 +15,8 @@ import {
   rcon,
   required,
 } from "../harness.ts";
+
+type PovInputEventInit = MessageInitShape<typeof PovInputEventSchema>;
 
 const OBJECTIVE = "sf_e2e_chat";
 const text = (value: string) =>
@@ -49,7 +56,7 @@ export default {
               },
               { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) },
             )) {
-              const input = (events: ReturnType<typeof text>, width = 640, height = 480) =>
+              const input = (events: PovInputEventInit[], width = 640, height = 480) =>
                 pov.input({
                   sessionId,
                   sequence: nextSequence(),

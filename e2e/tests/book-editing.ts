@@ -1,5 +1,10 @@
 import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
-import { PovInputEvent_Kind as Kind, PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import {
+  PovInputEvent_Kind as Kind,
+  type PovInputEventSchema,
+  PovService,
+} from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect } from "effect";
 import {
   randomUuid,
@@ -12,6 +17,8 @@ import {
   rcon,
   required,
 } from "../harness.ts";
+
+type PovInputEventInit = MessageInitShape<typeof PovInputEventSchema>;
 
 const PAGE = "Book page before signing";
 const SECOND_PAGE = "Second page before signing";
@@ -60,7 +67,7 @@ export default {
               { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) },
             )) {
               const input = (
-                events: ReturnType<typeof text>,
+                events: PovInputEventInit[],
                 width = 640,
                 height = 480,
                 clipboard?: string,

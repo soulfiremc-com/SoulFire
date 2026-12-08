@@ -291,14 +291,15 @@ export {
   type ProxyProto,
   type WorldPosition,
 } from "./generated/soulfire/common_pb.js";
-export type {
-  BlockSnapshot,
-  EntityReference,
-  EntitySnapshot,
-  ItemStackSnapshot,
-  PlayerSnapshot,
-  TextComponent,
-  Vec3,
+export {
+  EntityCategory,
+  type BlockSnapshot,
+  type EntityReference,
+  type EntitySnapshot,
+  type ItemStackSnapshot,
+  type PlayerSnapshot,
+  type TextComponent,
+  type Vec3,
 } from "./generated/soulfire/domain_pb.js";
 export {
   InstanceEventFilterSchema,

@@ -1,9 +1,10 @@
 import { fromBinary } from "@bufbuild/protobuf";
 import { BrewTaskResultSchema } from "@soulfiremc/sdk/generated/soulfire/recipe_pb";
-import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
+import { BotTaskStatus, BotTaskStatusSchema } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Config, Effect } from "effect";
 import {
   encodeJson,
+  enumName,
   CheckFailed,
   check,
   type E2ETest,
@@ -147,7 +148,7 @@ export default {
                           message: `Round ${round} brewing did not finish (${error.message}): ${current
                             .map(
                               (state) =>
-                                `${BotTaskStatus[state.status]} ${encodeJson(state.failure ?? null)}`,
+                                `${enumName(BotTaskStatusSchema, state.status)} ${encodeJson(state.failure ?? null)}`,
                             )
                             .join(", ")}`,
                         }),

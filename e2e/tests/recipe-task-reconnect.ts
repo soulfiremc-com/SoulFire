@@ -4,9 +4,11 @@ import {
   BotTaskPriority,
   BotTaskReconnectPolicy,
   BotTaskStatus,
+  BotTaskStatusSchema,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Console, Effect } from "effect";
 import {
+  enumName,
   randomUuid,
   encodeJson,
   BOT_NAME,
@@ -136,7 +138,7 @@ export default {
                         Effect.tap((value) =>
                           check(
                             value.status === BotTaskStatus.SUSPENDED,
-                            `Recipe missed its suspension checkpoint (${kind} ${phase}: ${BotTaskStatus[value.status]}, progress ${value.progress?.current})`,
+                            `Recipe missed its suspension checkpoint (${kind} ${phase}: ${enumName(BotTaskStatusSchema, value.status)}, progress ${value.progress?.current})`,
                           ),
                         ),
                       ),

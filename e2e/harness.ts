@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { accessSync, appendFileSync, constants, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
-import { create } from "@bufbuild/protobuf";
+import { create, type DescEnum } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import type { SoulFireBot, SoulFireClient, SoulFireOperationError } from "@soulfiremc/sdk";
 import { SoulFire } from "@soulfiremc/sdk/node";
@@ -72,6 +72,10 @@ export const present = <T>(
   item === undefined || item === null
     ? Effect.fail(CheckFailed.make({ message }))
     : Effect.succeed(item);
+
+// Generated enums are `as const` objects, so they have no reverse mapping from a value to its name.
+export const enumName = (schema: DescEnum, enumValue: number): string | undefined =>
+  schema.value[enumValue]?.localName;
 
 /** Returns `item`, or throws when something the test depends on is missing. */
 export const required = <T>(item: T | null | undefined, what: string): T => {

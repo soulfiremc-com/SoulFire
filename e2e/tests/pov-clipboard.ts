@@ -1,5 +1,10 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
+import type { MessageInitShape } from "@bufbuild/protobuf";
+import {
+  PovInputEvent_Kind as Kind,
+  type PovInputEventSchema,
+  PovService,
+} from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect } from "effect";
 import {
   randomUuid,
@@ -13,6 +18,8 @@ import {
   rcon,
   required,
 } from "../harness.ts";
+
+type PovInputEventInit = MessageInitShape<typeof PovInputEventSchema>;
 
 const ANVIL = { x: 1741, y: 64, z: 0 };
 const key = (code: number, modifiers = 0) => [
@@ -65,11 +72,7 @@ export default {
               { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) },
             )) {
               if (!frame.screenOpen) continue;
-              const send = (
-                events: ReturnType<typeof key> | ReturnType<typeof text>,
-                clipboard?: string,
-                captured = true,
-              ) =>
+              const send = (events: PovInputEventInit[], clipboard?: string, captured = true) =>
                 pov.input({
                   sessionId,
                   inputToken: frame.inputToken,

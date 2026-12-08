@@ -275,7 +275,8 @@ export default {
                       const reported = result.container?.slots
                         .filter(
                           (slot) =>
-                            [InventoryArea.MAIN, InventoryArea.HOTBAR].includes(slot.area) &&
+                            (slot.area === InventoryArea.MAIN ||
+                              slot.area === InventoryArea.HOTBAR) &&
                             slot.item?.itemId === "minecraft:diamond",
                         )
                         .reduce((sum, slot) => sum + (slot.item?.count ?? 0), 0);

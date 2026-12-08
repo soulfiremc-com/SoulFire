@@ -3,6 +3,7 @@ import {
   BotLifecycleKind,
   BotTaskConflictPolicy,
   BotTaskReconnectPolicy,
+  type EntityCategory,
   goals,
   Hand,
   InventoryArea,
@@ -60,7 +61,7 @@ export interface BeatGameItemSelector {
 export interface BeatGameEntitySelector {
   readonly entityTypes?: readonly string[];
   readonly tags?: readonly string[];
-  readonly categories?: readonly number[];
+  readonly categories?: readonly EntityCategory[];
   readonly uuid?: string;
   readonly networkId?: number;
   readonly alive?: boolean;
