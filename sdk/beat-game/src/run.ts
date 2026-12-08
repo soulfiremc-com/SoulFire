@@ -3940,7 +3940,31 @@ function executeDecision(
     ),
   };
   const policyContext = policyContextFor(state, observation, actionCheckpoint);
-  const execute: Effect.Effect<ActionResult, unknown> = (() => {
+  const actionFailure = (error: unknown): BeatGameError =>
+    isBeatGameError(error)
+      ? error
+      : actionError(
+          actionCheckpoint,
+          error instanceof Error ? error.message : `Action ${decision.action} failed`,
+          false,
+          error,
+        );
+  // Strategy hooks can fail with any value. Keep SoulFire errors as they are
+  // and report other values as the action error they become below.
+  function runPolicy<A>(
+    effect: Effect.Effect<A, unknown>,
+  ): Effect.Effect<A, BeatGameDriverError | BeatGameError>;
+  function runPolicy<A>(
+    effect: Effect.Effect<A, unknown> | undefined,
+  ): Effect.Effect<A, BeatGameDriverError | BeatGameError> | undefined;
+  function runPolicy<A>(effect: Effect.Effect<A, unknown> | undefined) {
+    return effect?.pipe(
+      Effect.mapError((error) =>
+        error instanceof BeatGameDriverError ? error : actionFailure(error),
+      ),
+    );
+  }
+  const execute: Effect.Effect<ActionResult, BeatGameDriverError | BeatGameError> = (() => {
     switch (decision.type) {
       case "recover-death": {
         return Effect.gen(function* () {
@@ -3986,7 +4010,7 @@ function executeDecision(
           let recoveryAttempted = pendingDeath.recoverItems;
           let recoveryOrigin: BeatGamePosition | undefined;
           if (customRecovery !== undefined) {
-            yield* customRecovery(policyContext);
+            yield* runPolicy(customRecovery(policyContext));
           } else {
             const beforeRespawn = yield* observeDriverFresh(state);
             const recoverableDeaths = (yield* Ref.get(state.pendingDeaths)).filter(
@@ -4397,7 +4421,7 @@ function executeDecision(
       }
       case "eat": {
         return (
-          state.hooks.eat?.(policyContext) ??
+          runPolicy(state.hooks.eat?.(policyContext)) ??
           eatUnlessEndangered(state, {
             foodItemIds: preferredUsableFoodItemIds(observation),
             foodLevel: state.strategy.eatBelowFood,
@@ -4407,13 +4431,13 @@ function executeDecision(
         ).pipe(Effect.as({} satisfies ActionResult));
       }
       case "retreat": {
-        return (state.hooks.retreat?.(policyContext) ?? retreatAndRecover(state)).pipe(
+        return (runPolicy(state.hooks.retreat?.(policyContext)) ?? retreatAndRecover(state)).pipe(
           Effect.as({} satisfies ActionResult),
         );
       }
       case "prepare-equipment": {
         return (
-          state.hooks.prepareEquipment?.(policyContext) ??
+          runPolicy(state.hooks.prepareEquipment?.(policyContext)) ??
           equipBestArmor(state.driver, {
             path: state.strategy.path,
           })
@@ -4423,10 +4447,12 @@ function executeDecision(
         const satisfy =
           state.hooks.satisfyRequirement === undefined
             ? satisfyRequirement(state, decision.requirement, observation)
-            : state.hooks.satisfyRequirement({
-                ...policyContext,
-                requirement: decision.requirement,
-              });
+            : runPolicy(
+                state.hooks.satisfyRequirement({
+                  ...policyContext,
+                  requirement: decision.requirement,
+                }),
+              );
         return satisfy.pipe(
           Effect.andThen(state.driver.observe),
           Effect.map((current) =>
@@ -4451,9 +4477,9 @@ function executeDecision(
         );
         const buildAndEnter =
           state.hooks.buildAndEnterNether !== undefined
-            ? state.hooks
-                .buildAndEnterNether(policyContext)
-                .pipe(Effect.as({} satisfies ActionResult))
+            ? runPolicy(state.hooks.buildAndEnterNether(policyContext)).pipe(
+                Effect.as({} satisfies ActionResult),
+              )
             : enterKnownPortal(state, actionCheckpoint, observation).pipe(
                 Effect.flatMap(
                   (
@@ -4532,9 +4558,9 @@ function executeDecision(
       }
       case "return-through-portal": {
         if (state.hooks.returnThroughPortal !== undefined) {
-          return state.hooks
-            .returnThroughPortal(policyContext)
-            .pipe(Effect.as({} satisfies ActionResult));
+          return runPolicy(state.hooks.returnThroughPortal(policyContext)).pipe(
+            Effect.as({} satisfies ActionResult),
+          );
         }
         return enterKnownPortal(state, actionCheckpoint, observation).pipe(
           Effect.flatMap((entered) =>
@@ -4566,7 +4592,9 @@ function executeDecision(
       }
       case "throw-eye": {
         return moveToEyeBaseline(state).pipe(
-          Effect.andThen(state.hooks.throwEye?.(policyContext) ?? throwEyeOfEnder(state.driver)),
+          Effect.andThen(
+            runPolicy(state.hooks.throwEye?.(policyContext)) ?? throwEyeOfEnder(state.driver),
+          ),
           Effect.flatMap((sample) => {
             const eyeSamples = [...actionCheckpoint.memory.eyeSamples, sample].slice(-16);
             const estimate = triangulateStronghold(eyeSamples);
@@ -4616,7 +4644,9 @@ function executeDecision(
         );
       }
       case "search-stronghold": {
-        return (state.hooks.searchStronghold?.(policyContext) ?? searchStronghold(state)).pipe(
+        return (
+          runPolicy(state.hooks.searchStronghold?.(policyContext)) ?? searchStronghold(state)
+        ).pipe(
           Effect.tap((found) =>
             !found
               ? Effect.void
@@ -4659,9 +4689,9 @@ function executeDecision(
       }
       case "activate-end-portal": {
         if (state.hooks.activateEndPortal !== undefined) {
-          return state.hooks
-            .activateEndPortal(policyContext)
-            .pipe(Effect.as({} satisfies ActionResult));
+          return runPolicy(state.hooks.activateEndPortal(policyContext)).pipe(
+            Effect.as({} satisfies ActionResult),
+          );
         }
         // A live bot stood eighty blocks from the frames it had found, and
         // the activation searched only around where it stood. It now walks
@@ -4766,19 +4796,17 @@ function executeDecision(
       }
       case "fight-ender-dragon": {
         if (state.hooks.fightEnderDragon !== undefined) {
-          return state.hooks
-            .fightEnderDragon(policyContext)
-            .pipe(
-              Effect.map((defeated): ActionResult =>
-                defeated ? { phase: BeatGamePhase.EXIT_END } : {},
-              ),
-            );
+          return runPolicy(state.hooks.fightEnderDragon(policyContext)).pipe(
+            Effect.map((defeated): ActionResult =>
+              defeated ? { phase: BeatGamePhase.EXIT_END } : {},
+            ),
+          );
         }
         return fightDragon(state);
       }
       case "exit-end": {
         return (
-          state.hooks.exitEnd?.(policyContext) ??
+          runPolicy(state.hooks.exitEnd?.(policyContext)) ??
           exitEnd(state.driver, {
             path: state.strategy.path,
           })
@@ -4791,7 +4819,7 @@ function executeDecision(
   })();
   const executeWithSafety = (
     safetyObservation: BeatGameObservation,
-  ): Effect.Effect<ActionResult, unknown> =>
+  ): Effect.Effect<ActionResult, BeatGameDriverError | BeatGameError> =>
     findImmediateActionThreat(state, decision, safetyObservation).pipe(
       Effect.filterOrElse(
         (initialThreat) => initialThreat !== undefined,
@@ -4933,14 +4961,7 @@ function executeDecision(
         ? error.operation === "pathfind"
           ? pathfindingError(actionCheckpoint, error)
           : actionError(actionCheckpoint, error.message, error.retryable, error)
-        : isBeatGameError(error)
-          ? error
-          : actionError(
-              actionCheckpoint,
-              error instanceof Error ? error.message : `Action ${decision.action} failed`,
-              false,
-              error,
-            ),
+        : actionFailure(error),
     ),
   );
 }

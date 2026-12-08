@@ -42,7 +42,7 @@
     ],
     "eslint/no-duplicate-imports": ["error", { "allowSeparateTypeImports": true }],
     "eslint/no-implicit-coercion": ["error", { "allow": ["!!"] }],
-    "effecttsgo/any-unknown-in-error-context": "off",
+    "effecttsgo/any-unknown-in-error-context": "error",
     "effecttsgo/unsafe-effect-type-assertion": "error",
     "eslint/eqeqeq": [
       "error",
@@ -316,7 +316,14 @@
     "vitest/prefer-mock-promise-shorthand": "error",
     "vitest/prefer-spy-on": "error",
     "vitest/prefer-to-have-length": "error",
-    "effecttsgo/strict-effect-provide": "error"
+    "effecttsgo/strict-effect-provide": "error",
+    "unicorn/catch-error-name": [
+      "error",
+      {
+        "ignore": ["^cause$"]
+      }
+    ],
+    "eslint/arrow-body-style": "error"
   },
   "overrides": [
     {

@@ -52,9 +52,9 @@ export function runBehaviors<E, R>(
 export function sequence<const B extends readonly BotBehavior<unknown, unknown, unknown>[]>(
   ...behaviors: B
 ): BotBehavior<BehaviorResults<B>, BehaviorError<B[number]>, BehaviorContext<B[number]>>;
-export function sequence(
-  ...behaviors: readonly BotBehavior<unknown, unknown, unknown>[]
-): BotBehavior<readonly unknown[], unknown, unknown> {
+export function sequence<A, E, R>(
+  ...behaviors: readonly BotBehavior<A, E, R>[]
+): BotBehavior<readonly A[], E, R> {
   return defineBehavior((bot) =>
     Effect.forEach(behaviors, (behavior) => behavior.run(bot), { concurrency: 1 }),
   );
@@ -67,10 +67,10 @@ export function parallel<const B extends readonly BotBehavior<unknown, unknown, 
   behaviors: B,
   options?: ParallelOptions,
 ): BotBehavior<BehaviorResults<B>, BehaviorError<B[number]>, BehaviorContext<B[number]>>;
-export function parallel(
-  behaviors: readonly BotBehavior<unknown, unknown, unknown>[],
+export function parallel<A, E, R>(
+  behaviors: readonly BotBehavior<A, E, R>[],
   options: ParallelOptions = {},
-): BotBehavior<readonly unknown[], unknown, unknown> {
+): BotBehavior<readonly A[], E, R> {
   return defineBehavior((bot) =>
     Effect.forEach(behaviors, (behavior) => behavior.run(bot), {
       concurrency: options.concurrency ?? "unbounded",
@@ -86,9 +86,7 @@ export function race<
 >(
   ...behaviors: B
 ): BotBehavior<BehaviorResult<B[number]>, BehaviorError<B[number]>, BehaviorContext<B[number]>>;
-export function race(
-  ...behaviors: readonly BotBehavior<unknown, unknown, unknown>[]
-): BotBehavior<unknown, unknown, unknown> {
+export function race<A, E, R>(...behaviors: readonly BotBehavior<A, E, R>[]): BotBehavior<A, E, R> {
   return defineBehavior((bot) => Effect.raceAll(behaviors.map((behavior) => behavior.run(bot))));
 }
 

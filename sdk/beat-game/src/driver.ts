@@ -12,6 +12,7 @@ import {
   type SchematicBlock,
   type SoulFireBot,
   type SoulFireBotControlLease,
+  type SoulFireOperationError,
 } from "@soulfiremc/sdk";
 import { Effect, Semaphore, Stream } from "effect";
 
@@ -817,10 +818,10 @@ export function makeSoulFireBeatGameDriver(
     };
     const started: Effect.Effect<
       {
-        readonly result: () => Effect.Effect<unknown, unknown>;
-        readonly cancel: (reason?: string) => Effect.Effect<unknown, unknown>;
+        readonly result: () => Effect.Effect<unknown, SoulFireOperationError>;
+        readonly cancel: (reason?: string) => Effect.Effect<unknown, SoulFireOperationError>;
       },
-      unknown
+      SoulFireOperationError
     > = (() => {
       switch (task.type) {
         case "collect-blocks": {
@@ -1439,7 +1440,7 @@ function finiteMetadataNumber(
 function executePrimitive(
   bot: SoulFireBot,
   action: BeatGamePrimitiveAction,
-): Effect.Effect<unknown, unknown> {
+): Effect.Effect<unknown, SoulFireOperationError> {
   switch (action.type) {
     case "look": {
       return bot.look(action.yaw, action.pitch);

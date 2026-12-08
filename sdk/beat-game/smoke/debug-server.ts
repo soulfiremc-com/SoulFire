@@ -19,7 +19,7 @@ export interface SmokeDebugOperation {
   readonly path: `/${string}`;
   readonly description: string;
   readonly unsafe?: boolean;
-  readonly execute: (input: unknown) => Effect.Effect<unknown, unknown>;
+  readonly execute: (input: unknown) => Effect.Effect<unknown, Error>;
 }
 
 export interface SmokeDebugServerOptions {

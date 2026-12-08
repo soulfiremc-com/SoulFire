@@ -18764,6 +18764,30 @@ describe("beat-game run lifecycle", () => {
     },
   );
 
+  it("reports a hook that fails with a plain error as an action error with that cause", async () => {
+    const driver = new FakeBeatGameDriver();
+    const failure = new Error("custom requirement hook failed");
+
+    const completion = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            strategy: { observationPollMs: 1 },
+            hooks: { satisfyRequirement: () => Effect.fail(failure) },
+          });
+          return yield* run.awaitCompletion.pipe(Effect.flip, Effect.timeout("5 seconds"));
+        }),
+      ),
+    );
+
+    expect(completion).toMatchObject({
+      _tag: "BeatGameActionError",
+      message: failure.message,
+      retryable: false,
+    });
+    expect(completion).toHaveProperty("cause", failure);
+  });
+
   it("does not restart an in-progress corpse recovery meal", async () => {
     const driver = new FakeBeatGameDriver();
     const store = new InMemoryBeatGameCheckpointStore();

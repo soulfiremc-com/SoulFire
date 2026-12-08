@@ -8,6 +8,7 @@ import {
   SoulFireTaskError,
   SoulFireTaskFailed,
   type SoulFireBot,
+  type SoulFireOperationError,
 } from "@soulfiremc/sdk";
 import { create } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
@@ -26,9 +27,13 @@ import {
 } from "../src/index.js";
 import { objectContaining } from "./matchers.js";
 
+// Driver results are unknown, so drop them before flipping out the failure.
+const driverFailure = <E>(effect: Effect.Effect<unknown, E>): Effect.Effect<E, void> =>
+  Effect.flip(Effect.asVoid(effect));
+
 function effectBot(
-  taskResult: Effect.Effect<unknown, unknown> = Effect.succeed({}),
-  selectHotbarResult: Effect.Effect<unknown, unknown> = Effect.succeed({}),
+  taskResult: Effect.Effect<unknown, SoulFireOperationError> = Effect.succeed({}),
+  selectHotbarResult: Effect.Effect<unknown, SoulFireOperationError> = Effect.succeed({}),
   eventStream: Stream.Stream<unknown, unknown> = Stream.empty,
   entityResults: readonly unknown[] = [],
 ) {
@@ -668,7 +673,7 @@ describe("production SoulFire beat-game driver", () => {
     const driver = makeSoulFireBeatGameDriver(bot);
 
     const error = await Effect.runPromise(
-      Effect.flip(
+      driverFailure(
         driver.runTask(
           {
             type: "collect-blocks",
@@ -696,7 +701,7 @@ describe("production SoulFire beat-game driver", () => {
     const driver = makeSoulFireBeatGameDriver(bot);
 
     const error = await Effect.runPromise(
-      Effect.flip(
+      driverFailure(
         driver.act({
           type: "select-item",
           selector: { itemIds: ["minecraft:iron_pickaxe"] },
@@ -725,7 +730,7 @@ describe("production SoulFire beat-game driver", () => {
     const driver = makeSoulFireBeatGameDriver(bot);
 
     const error = await Effect.runPromise(
-      Effect.flip(
+      driverFailure(
         driver.act({
           type: "select-item",
           selector: { itemIds: ["minecraft:iron_pickaxe"] },
@@ -749,7 +754,7 @@ describe("production SoulFire beat-game driver", () => {
     const driver = makeSoulFireBeatGameDriver(bot);
 
     const error = await Effect.runPromise(
-      Effect.flip(
+      driverFailure(
         driver.act({
           type: "select-item",
           selector: { itemIds: ["minecraft:iron_pickaxe"] },
@@ -777,7 +782,7 @@ describe("production SoulFire beat-game driver", () => {
     const driver = makeSoulFireBeatGameDriver(bot);
 
     const error = await Effect.runPromise(
-      Effect.flip(
+      driverFailure(
         driver.act({
           type: "select-item",
           selector: { itemIds: ["minecraft:iron_pickaxe"] },
@@ -801,7 +806,7 @@ describe("production SoulFire beat-game driver", () => {
     const driver = makeSoulFireBeatGameDriver(bot);
 
     const error = await Effect.runPromise(
-      Effect.flip(
+      driverFailure(
         driver.act({
           type: "select-item",
           selector: { itemIds: ["minecraft:iron_pickaxe"] },
@@ -826,7 +831,7 @@ describe("production SoulFire beat-game driver", () => {
     const driver = makeSoulFireBeatGameDriver(bot);
 
     const error = await Effect.runPromise(
-      Effect.flip(
+      driverFailure(
         driver.act({
           type: "select-item",
           selector: { itemIds: ["minecraft:cobblestone"] },

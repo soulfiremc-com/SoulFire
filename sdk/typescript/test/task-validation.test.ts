@@ -91,7 +91,7 @@ describe("generated task validation", () => {
     Effect.runPromise(
       Effect.gen(function* () {
         const { bot, requests } = testBot();
-        const error = yield* Effect.flip(start(bot));
+        const error = yield* Effect.flip(Effect.asVoid(start(bot)));
         expect(error).toMatchObject({ _tag: "SoulFireValidationError", message });
         expect(requests).toHaveLength(0);
       }),

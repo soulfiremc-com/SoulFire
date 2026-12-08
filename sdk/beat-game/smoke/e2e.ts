@@ -11,7 +11,9 @@ import {
   overworldDayTime,
   type BeatGameBlockSelector,
   type BeatGameDriver,
+  type BeatGameDriverError,
   type BeatGameEntitySelector,
+  type BeatGameError,
   type BeatGameEvent,
   type BeatGamePathPolicy,
   type BeatGamePosition,
@@ -29,7 +31,7 @@ import {
   SettingsNamespace_SettingsEntrySchema,
   SettingsNamespaceSchema,
 } from "@soulfiremc/sdk/generated/soulfire/common_pb";
-import { goals, type SoulFireBot } from "@soulfiremc/sdk";
+import { goals, type SoulFireBot, type SoulFireOperationError } from "@soulfiremc/sdk";
 import { SoulFire } from "@soulfiremc/sdk/node";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import { execFile as execFileCallback } from "node:child_process";
@@ -2480,7 +2482,10 @@ function captureSmokeDiagnostics(
     run: BeatGameRun;
     strategy: BeatGameStrategy;
   }>,
-): Effect.Effect<unknown, unknown> {
+): Effect.Effect<
+  unknown,
+  BeatGameDriverError | BeatGameError | SmokeDebugRequestError | SoulFireOperationError
+> {
   return Effect.gen(function* () {
     const request = yield* debugRequest(() =>
       debugRecord(options.input, "diagnostic snapshot request"),
@@ -2877,7 +2882,7 @@ function parseDebugBlockRequest(input: unknown): Readonly<{
 function inspectDebugWorldVolume(
   bot: SoulFireBot,
   input: unknown,
-): Effect.Effect<unknown, unknown> {
+): Effect.Effect<unknown, SmokeDebugRequestError | SoulFireOperationError> {
   return Effect.gen(function* () {
     const parsed = yield* debugRequest(() => {
       const request = debugRecord(input, "nearby world request");
@@ -3083,7 +3088,7 @@ function captureSmokeActivePath(
     lastPathOutcome: SmokePathOutcome | undefined;
     taskRoute: ReturnType<typeof latestSmokeTaskRoute>;
   }>,
-): Effect.Effect<unknown, unknown> {
+): Effect.Effect<unknown, SmokeDebugRequestError | SoulFireOperationError> {
   if (options.activePath === undefined) {
     return Effect.succeed({
       status: options.taskRoute === undefined ? "idle" : "task-active",
@@ -3203,7 +3208,7 @@ function evaluateDebugSource(
             }),
           );
           return Effect.isEffect(result)
-            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion, effecttsgo/unsafe-effect-type-assertion -- debug eval returns arbitrary user code; an Effect that needs services fails when it runs
+            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion, effecttsgo/unsafe-effect-type-assertion, effecttsgo/any-unknown-in-error-context -- debug eval returns arbitrary user code, so its error type is unknown; an Effect that needs services fails when it runs
               Effect.runPromise(result as Effect.Effect<unknown, unknown>)
             : result;
         },

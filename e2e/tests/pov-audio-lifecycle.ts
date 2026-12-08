@@ -73,8 +73,8 @@ export default {
                 session.packets++;
               }
             }
-          } catch (failure) {
-            if (!session.abort.signal.aborted) session.failure = failure;
+          } catch (error) {
+            if (!session.abort.signal.aborted) session.failure = error;
           }
         });
         const heartbeat = setInterval(() => {
@@ -93,8 +93,8 @@ export default {
                 { signal: session.abort.signal },
               )
               .then(() => undefined)
-              .catch((failure: unknown) => {
-                if (!session.abort.signal.aborted) session.failure = failure;
+              .catch((error: unknown) => {
+                if (!session.abort.signal.aborted) session.failure = error;
               })
               .finally(() => {
                 session.sending = false;
