@@ -17,6 +17,7 @@ function connect(
   options: SoulFireOptions,
 ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
   return UniversalSoulFire.connectWithHttpClient(options).pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- platform SDK entry point binds the stateless fetch HttpClient layer
     Effect.provide(FetchHttpClient.layer),
   );
 }

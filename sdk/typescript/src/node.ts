@@ -22,6 +22,7 @@ function connect(
   options: SoulFireOptions,
 ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
   return UniversalSoulFire.connectWithHttpClient(options).pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- platform SDK entry point binds the stateless fetch HttpClient layer
     Effect.provide(FetchHttpClient.layer),
   );
 }
@@ -49,6 +50,7 @@ function install(
     );
   }).pipe(
     Effect.mapError((cause) => new SoulFireConnectionError({ cause })),
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- platform SDK entry point binds the stateless fetch HttpClient layer
     Effect.provide(FetchHttpClient.layer),
   );
 }
