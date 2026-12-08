@@ -4,8 +4,7 @@
     "allowImportingTsExtensions": true,
     "noEmit": true,
     "rootDir": ".",
-    "types": ["node"],
-    "erasableSyntaxOnly": true
+    "types": ["node"]
   },
   "include": ["*.ts", "tests/**/*.ts"]
 }

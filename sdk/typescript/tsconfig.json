@@ -16,12 +16,7 @@
     "target": "ES2023",
     "verbatimModuleSyntax": true,
     "noUncheckedSideEffectImports": true,
-    // erasableSyntaxOnly stays off. It reports 169 errors: 89 from generated
-    // protobuf enums and 80 from constructor parameter properties in src.
-    // The protobuf-es output in src/generated declares TypeScript enums that
-    // are part of the published @soulfiremc/sdk API. Its erasable_syntax
-    // option emits `as const` objects instead, which drops the reverse
-    // mappings and enum member types that SDK consumers can use.
+    "erasableSyntaxOnly": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "types": ["node"]

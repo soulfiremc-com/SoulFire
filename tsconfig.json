@@ -16,12 +16,7 @@
     "types": ["node"],
     "verbatimModuleSyntax": true,
     "noUncheckedSideEffectImports": true,
-    // erasableSyntaxOnly stays off. It reports 40 errors, all from the
-    // generated protobuf enums in sdk/typescript/src/generated, which the
-    // scripts import. Those enums are part of the published @soulfiremc/sdk
-    // API. The protobuf-es erasable_syntax option emits `as const` objects
-    // instead, which drops reverse mappings and enum member types that SDK
-    // consumers can use.
+    "erasableSyntaxOnly": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
