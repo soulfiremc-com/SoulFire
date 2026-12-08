@@ -3203,7 +3203,7 @@ function evaluateDebugSource(
             }),
           );
           return Effect.isEffect(result)
-            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- debug eval returns arbitrary user code; an Effect that needs services fails when it runs
+            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion, effecttsgo/unsafe-effect-type-assertion -- debug eval returns arbitrary user code; an Effect that needs services fails when it runs
               Effect.runPromise(result as Effect.Effect<unknown, unknown>)
             : result;
         },

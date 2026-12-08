@@ -23,9 +23,12 @@ export default {
           }
         };
         const readers = [poll(), poll(), poll(), poll()];
-        const finish = Effect.promise(async () => {
+        const finish = Effect.suspend(() => {
           control.polling = false;
-          await Promise.all(readers);
+          return Effect.forEach(readers, (reader) => Effect.promise(() => reader), {
+            concurrency: "unbounded",
+            discard: true,
+          });
         });
         yield* Effect.addFinalizer(() => finish);
         for (let cycle = 0; cycle < 6; cycle++) {

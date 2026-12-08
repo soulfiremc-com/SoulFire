@@ -159,11 +159,15 @@ export default {
           }
         }).pipe(
           Effect.ensuring(
-            Effect.promise(async () => {
+            Effect.suspend(() => {
               clearInterval(heartbeat);
               for (const session of sessions) session.abort.abort();
-              await Promise.allSettled(watchers);
-              await Promise.allSettled(sessions.map((session) => session.pending));
+              // Watchers and input requests record their own failures on the session and never reject.
+              return Effect.forEach(
+                [...watchers, ...sessions.map((session) => session.pending)],
+                (promise) => Effect.promise(() => promise),
+                { concurrency: "unbounded", discard: true },
+              );
             }),
           ),
         );
