@@ -349,7 +349,9 @@
     "eslint/func-name-matching": "error",
     "typescript/parameter-properties": "error",
     "import/extensions": "error",
-    "import/newline-after-import": "error"
+    "import/newline-after-import": "error",
+    // Unstable Effect modules such as effect/http are allowed. HTTP goes through HttpClient.
+    "effecttsgo/unstable-api-usage": "off"
   },
   "overrides": [
     {
@@ -477,25 +479,6 @@
       ],
       "rules": {
         "effecttsgo/extends-native-error": "off"
-      }
-    },
-    {
-      "files": [
-        "sdk/typescript/src/platform.ts",
-        "sdk/typescript/src/browser.ts",
-        "sdk/typescript/src/node.ts",
-        "sdk/typescript/src/client.ts",
-        "sdk/typescript/test/api.test.ts",
-        "sdk/typescript/examples/quickstart.ts",
-        "scripts/validate-mineflayer-parity.ts",
-        "scripts/validate-pov-session.ts",
-        "sdk/beat-game/smoke/{e2e,qualify}.ts",
-        "e2e/harness.ts",
-        "e2e/tests/instance-deletion.ts",
-        "e2e/run.ts"
-      ],
-      "rules": {
-        "effecttsgo/unstable-api-usage": "off"
       }
     },
     {
