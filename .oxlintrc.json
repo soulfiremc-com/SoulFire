@@ -331,7 +331,25 @@
         "ignore": ["^cause$"]
       }
     ],
-    "eslint/arrow-body-style": "error"
+    "eslint/arrow-body-style": "error",
+    "effecttsgo/global-random": "error",
+    "effecttsgo/global-fetch": "error",
+    "effecttsgo/global-timers": "error",
+    "effecttsgo/process-env": "error",
+    "eslint/no-template-curly-in-string": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-empty-interface": "error",
+    "eslint/prefer-object-spread": "error",
+    "typescript/no-var-requires": "error",
+    "eslint/no-labels": "error",
+    "unicorn/no-unreadable-array-destructuring": "error",
+    "typescript/non-nullable-type-assertion-style": "error",
+    "unicorn/custom-error-definition": "error",
+    "promise/param-names": "error",
+    "eslint/func-name-matching": "error",
+    "typescript/parameter-properties": "error",
+    "import/extensions": "error",
+    "import/newline-after-import": "error"
   },
   "overrides": [
     {
@@ -361,6 +379,16 @@
       "rules": {
         // Test doubles and integration scenarios drive raw Promise and socket APIs directly.
         "effecttsgo/new-promise": "off"
+      }
+    },
+    {
+      "files": [
+        "sdk/typescript/test/{api,fleet}.test.ts",
+        "sdk/typescript/test/fixtures/managed-server.ts"
+      ],
+      "rules": {
+        // Fake RPC handlers delay with Promise timers, and the managed server fixture is a plain Node child process.
+        "effecttsgo/global-timers": "off"
       }
     },
     {

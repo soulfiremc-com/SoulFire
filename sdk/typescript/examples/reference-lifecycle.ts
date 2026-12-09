@@ -1,13 +1,14 @@
-import { DateTime, Effect, Stream } from "effect";
+import { Config, DateTime, Effect, Option, Stream } from "effect";
 import { SoulFire } from "../src/node.js";
 
 // Use the SoulFire gRPC-Web address here, not the Minecraft address.
 // #region collectWithClient
 export const collectWithClient = Effect.scoped(
   Effect.gen(function* () {
+    const token = yield* Config.option(Config.String("SOULFIRE_TOKEN"));
     const client = yield* SoulFire.connect({
       baseUrl: "http://localhost:38765",
-      token: () => process.env["SOULFIRE_TOKEN"],
+      token: () => Option.getOrUndefined(token),
     });
     const instance = yield* client.getOrCreateInstance("reference-example", {
       server: "localhost:25565",

@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
-import { Effect, Stream } from "effect";
-import { describe, expect, it, vi } from "vitest";
+import { Effect, Random, Stream } from "effect";
+import { describe, expect, it } from "vitest";
 
 import { SoulFire, SoulFireBot, SoulFireInstance } from "../src/client.js";
 import {
@@ -612,18 +612,18 @@ describe("SoulFireInstance", () => {
               },
             });
           });
-          const random = vi.spyOn(Math, "random").mockReturnValue(0);
           const instance = new SoulFireInstance(
             "instance-id",
             createClient(BotService, transport),
             createClient(BotLiveService, transport),
             createClient(InstanceService, transport),
           );
-          try {
-            yield* instance.start({ count: 1 });
-          } finally {
-            random.mockRestore();
-          }
+          yield* instance.start({ count: 1 }).pipe(
+            Effect.provideService(Random.Random, {
+              nextDoubleUnsafe: () => 0,
+              nextIntUnsafe: () => 0,
+            }),
+          );
           expect(received).toMatchObject({
             instanceId: "instance-id",
             botIds: ["second"],

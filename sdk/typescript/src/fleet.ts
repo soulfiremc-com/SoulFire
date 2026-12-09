@@ -1,7 +1,7 @@
 import type { DescMessage, MessageInitShape, MessageShape } from "@bufbuild/protobuf";
 import type { Value } from "@bufbuild/protobuf/wkt";
 import type { CallOptions } from "@connectrpc/connect";
-import { Effect, Record as EffectRecord, Result, Stream } from "effect";
+import { Effect, Random, Record as EffectRecord, Result, Stream } from "effect";
 import { operationError, type SoulFireOperationError } from "./errors.js";
 
 import type { SoulFireInstance } from "./client.js";
@@ -306,6 +306,9 @@ export class SoulFireFleet {
           { concurrency: "unbounded" },
         );
       }
+      if (selector.orderBy === "random") {
+        bots = yield* Random.shuffle(bots);
+      }
       return yield* Effect.try({
         try: () => {
           orderBots(bots, selector);
@@ -552,19 +555,8 @@ function matchesMetadata(bot: FleetBot, condition: FleetMetadataSelector): boole
 
 function orderBots(bots: FleetBot[], selector: FleetSelector): void {
   const order = selector.orderBy ?? "configured";
-  if (order === "configured") {
-    return;
-  }
-  if (order === "random") {
-    for (let index = bots.length - 1; index > 0; index--) {
-      const other = Math.floor(Math.random() * (index + 1));
-      const current = bots[index];
-      const swapped = bots[other];
-      if (current !== undefined && swapped !== undefined) {
-        bots[index] = swapped;
-        bots[other] = current;
-      }
-    }
+  // Random order is applied before this with the Effect Random service.
+  if (order === "configured" || order === "random") {
     return;
   }
   if (typeof order === "function") {

@@ -7365,13 +7365,14 @@ function craftItemDependencies(
       }
     }
     let lastFailure: BeatGameDriverError | undefined;
-    recipeLoop: for (const recipe of recipes) {
+    for (const recipe of recipes) {
       if (recipe.resultCount <= 0) {
         continue;
       }
       const operations = Math.ceil(requestedCount / recipe.resultCount);
       let craftability = yield* driver.canCraft(recipe.recipeId, operations);
       if (!craftability.canCraft) {
+        let missingUnresolved = false;
         for (const missing of craftability.missing) {
           let resolved = false;
           let remainingMissing = missing.missing;
@@ -7413,8 +7414,12 @@ function craftItemDependencies(
               `Missing ${missing.missing} of ${missing.itemIds.join(" or ")} while producing ${resultItemId}`,
               "resource-exhausted",
             );
-            continue recipeLoop;
+            missingUnresolved = true;
+            break;
           }
+        }
+        if (missingUnresolved) {
+          continue;
         }
         craftability = yield* driver.canCraft(recipe.recipeId, operations);
         if (!craftability.canCraft) {

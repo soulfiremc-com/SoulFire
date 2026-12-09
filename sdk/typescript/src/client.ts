@@ -9,7 +9,7 @@ import {
 } from "@connectrpc/connect";
 import { createGrpcWebTransport, type GrpcWebTransportOptions } from "@connectrpc/connect-web";
 import * as HttpClient from "effect/http/HttpClient";
-import { Context, Effect, Exit, Filter, Layer, Option, Stream, type Scope } from "effect";
+import { Context, Effect, Exit, Filter, Layer, Option, Random, Stream, type Scope } from "effect";
 import {
   operationError,
   rpcError,
@@ -1023,10 +1023,10 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
       if (count === 0) {
         return [];
       }
-      if (yield* this.#shuffleAccountsEnabled(options)) {
-        shuffle(candidates);
-      }
-      return candidates.slice(0, count).map((bot) => bot.profileId);
+      const ordered = (yield* this.#shuffleAccountsEnabled(options))
+        ? yield* Random.shuffle(candidates)
+        : candidates;
+      return ordered.slice(0, count).map((bot) => bot.profileId);
     });
   }
 
@@ -1823,13 +1823,6 @@ function normalizeCount(count: number): number {
     throw new TypeError("Bot count must be a finite number");
   }
   return Math.max(0, Math.floor(count));
-}
-
-function shuffle(values: unknown[]): void {
-  for (let index = values.length - 1; index > 0; index -= 1) {
-    const selectedIndex = Math.floor(Math.random() * (index + 1));
-    [values[index], values[selectedIndex]] = [values[selectedIndex], values[index]];
-  }
 }
 
 function requiredBotStatus(statuses: readonly BotStatus[], botId: string): BotStatus {

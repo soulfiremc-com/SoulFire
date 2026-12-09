@@ -15,7 +15,7 @@ describe("RPC interruption", () => {
           const fiber = yield* rpc(
             "pending",
             (signal) =>
-              new Promise<void>((_, reject) => {
+              new Promise<void>((_resolve, reject) => {
                 signal.addEventListener(
                   "abort",
                   () => {
@@ -48,7 +48,7 @@ describe("RPC interruption", () => {
             (async function* () {
               try {
                 yield 1;
-                await new Promise<void>((_, reject) => {
+                await new Promise<void>((_resolve, reject) => {
                   signal.addEventListener(
                     "abort",
                     () => {
