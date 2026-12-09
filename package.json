@@ -21,20 +21,20 @@
     "knip": "knip"
   },
   "devDependencies": {
-    "@bufbuild/buf": "1.75.0",
+    "@bufbuild/buf": "1.76.0",
     "@bufbuild/protoc-gen-es": "2.17.0",
-    "@connectrpc/connect": "2.3.0",
-    "@connectrpc/connect-web": "2.3.0",
-    "@effect/platform-node": "4.1.4",
+    "@connectrpc/connect": "2.3.2",
+    "@connectrpc/connect-web": "2.3.2",
+    "@effect/platform-node": "4.2.1",
     "@effect/tsgo": "0.76.0",
-    "effect": "4.1.4",
-    "knip": "6.35.0",
-    "lefthook": "2.2.2",
-    "oxfmt": "0.79.0",
-    "oxlint": "1.96.0",
-    "tsrs": "7.1.0-beta.tsrs9"
+    "effect": "4.2.1",
+    "knip": "6.54.0",
+    "lefthook": "2.3.2",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
+    "tsrs": "7.1.0-rc.2"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "trustedDependencies": [
     "@bufbuild/buf",
     "esbuild"

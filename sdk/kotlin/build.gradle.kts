@@ -83,7 +83,7 @@ wire {
     srcJar("com.google.protobuf:protobuf-java:${libs.versions.protobuf.get()}")
   }
   protoPath {
-    srcJar("com.google.api.grpc:proto-google-common-protos:2.82.0")
+    srcJar("com.google.api.grpc:proto-google-common-protos:2.83.0")
   }
   kotlin {
     rpcRole = "none"
