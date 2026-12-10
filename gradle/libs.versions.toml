@@ -1,19 +1,19 @@
 [versions]
 log4j = "2.26.1"
-grpc = "1.85.1"
+grpc = "1.86.0"
 protobuf = "4.36.2"
-reactor-netty = "1.3.8"
-reactor-core = "3.8.8"
-armeria = "1.43.0"
+reactor-netty = "1.4.0"
+reactor-core = "3.9.0"
+armeria = "1.43.1"
 classtransform = "1.15.1"
 kyori = "5.2.0"
-jooq = "3.21.9"
-flyway = "13.12.2"
+jooq = "3.21.10"
+flyway = "13.13.0"
 stackanvil = "0.4.34"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
-wire = "7.2.1"
-ktor = "3.6.1"
+wire = "7.2.2"
+ktor = "3.6.2"
 
 [plugins]
 protobuf = "com.google.protobuf:0.10.1"
@@ -26,8 +26,8 @@ wire = { id = "com.squareup.wire", version.ref = "wire" }
 gradle-plugin-shadow = "com.gradleup.shadow:com.gradleup.shadow.gradle.plugin:9.6.1"
 gradle-plugin-lombok = "io.freefair.gradle:lombok-plugin:9.8.3"
 gradle-plugin-indra-git = "net.kyori:indra-git:4.1.0"
-gradle-plugin-loom = "net.fabricmc:fabric-loom:1.19.4"
-gradle-plugin-spotless = "com.diffplug.spotless:spotless-plugin-gradle:8.11.0"
+gradle-plugin-loom = "net.fabricmc:fabric-loom:1.19.7"
+gradle-plugin-spotless = "com.diffplug.spotless:spotless-plugin-gradle:8.12.0"
 gradle-plugin-freefair = "io.freefair.gradle:maven-plugin:9.8.3"
 gradle-plugin-maven-publish = "com.vanniktech:gradle-maven-publish-plugin:0.37.0"
 log4j-api = { module = "org.apache.logging.log4j:log4j-api", version.ref = "log4j" }
@@ -62,7 +62,9 @@ grpc-netty = { module = "io.grpc:grpc-netty", version.ref = "grpc" }
 grpc-inprocess = { module = "io.grpc:grpc-inprocess", version.ref = "grpc" }
 protobuf-bom = { module = "com.google.protobuf:protobuf-bom", version.ref = "protobuf" }
 protobuf-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf" }
-netty-bom = "io.netty:netty-bom:4.2.20.Final"
+netty-bom = "io.netty:netty-bom:4.2.22.Final"
+# Reactor Netty 1.4 needs Micrometer 1.18. Armeria alone resolves 1.17.
+micrometer-bom = "io.micrometer:micrometer-bom:1.18.0"
 armeria-bom = { module = "com.linecorp.armeria:armeria-bom", version.ref = "armeria" }
 armeria = { module = "com.linecorp.armeria:armeria" }
 armeria-grpc = { module = "com.linecorp.armeria:armeria-grpc" }
@@ -85,7 +87,7 @@ flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
 flyway-mysql = { module = "org.flywaydb:flyway-mysql", version.ref = "flyway" }
 hikaricp = "com.zaxxer:HikariCP:7.1.0"
 mariadb = "org.mariadb.jdbc:mariadb-java-client:4.0.0"
-sqlite = "org.xerial:sqlite-jdbc:3.54.1.0"
+sqlite = "org.xerial:sqlite-jdbc:3.55.0.0"
 acme4j = "org.shredzone.acme4j:acme4j-client:5.1.0"
 kotlin-bom = { module = "org.jetbrains.kotlin:kotlin-bom", version.ref = "kotlin" }
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
@@ -108,11 +110,11 @@ javax-annotations = "javax.annotation:javax.annotation-api:1.3.2"
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 junit = "org.junit.jupiter:junit-jupiter:6.1.3"
 fabric-loader-junit = "net.fabricmc:fabric-loader-junit:0.19.5"
-mockito = "org.mockito:mockito-core:5.24.0"
+mockito = "org.mockito:mockito-core:5.25.0"
 evalex = "com.ezylang:EvalEx:3.8.0"
 
 [bundles]
-bom = ["netty-bom", "armeria-bom", "protobuf-bom", "kotlin-bom"]
+bom = ["netty-bom", "micrometer-bom", "armeria-bom", "protobuf-bom", "kotlin-bom"]
 log4j = ["log4j-api", "log4j-core", "log4j-slf4j2-impl", "log4j-iostreams", "log4j-jul"]
 grpc = ["grpc-proto", "grpc-services", "grpc-stub", "grpc-netty", "grpc-inprocess", "protobuf-util"]
 ansi4j = ["ansi4j-core-api", "ansi4j-core-impl"]
