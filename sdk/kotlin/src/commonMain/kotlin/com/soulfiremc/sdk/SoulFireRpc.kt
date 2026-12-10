@@ -21,7 +21,8 @@ import io.ktor.utils.io.readInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeout
 import kotlin.time.Duration
 
@@ -82,11 +83,24 @@ internal class SoulFireRpc(
     request: Message<*, *>,
     response: ProtoAdapter<R>,
     headers: Map<String, String> = emptyMap(),
-  ): Flow<R> = flow {
-    execute(operation, path, request, headers, null) { body ->
-      body.readAll { payload -> emit(decode(operation, response, payload)) }.throwIfError(operation)
-    }
-  }
+  ): Flow<R> =
+    // Ktor runs the response block in its own context on some engines, so a
+    // plain flow would emit from the wrong context. A channelFlow may send
+    // from any context. Errors travel through the channel after the messages
+    // before them, because a failing producer would cancel the channel and
+    // drop messages the collector has not taken yet.
+    channelFlow {
+      try {
+        execute(operation, path, request, headers, null) { body ->
+          body.readAll { payload -> send(Result.success(decode(operation, response, payload))) }
+            .throwIfError(operation)
+        }
+      } catch (exception: CancellationException) {
+        throw exception
+      } catch (exception: Exception) {
+        send(Result.failure(exception))
+      }
+    }.map { it.getOrThrow() }
 
   private suspend fun <T> execute(
     operation: String,
