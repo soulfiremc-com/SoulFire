@@ -41,6 +41,11 @@
       "matchPackageNames": ["typescript"],
       "matchFileNames": ["sdk/reference/package.json"],
       "allowedVersions": "<7"
+    },
+    {
+      "description": "Update the coupled Cloudflare CLI, config, build output and Miniflare packages together",
+      "matchPackageNames": ["cf", "@cloudflare/**", "miniflare"],
+      "groupName": "Cloudflare packages"
     }
   ]
 }

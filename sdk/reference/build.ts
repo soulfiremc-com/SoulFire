@@ -79,6 +79,6 @@ if (!result.success) throw result.error;
 const { worker, containers: _containers, ...settings } = result.data;
 if (!worker) throw new Error("Missing static reference Worker configuration");
 await cleanBuildOutputDir(root);
-await writeRootConfig(root, settings, context);
+await writeRootConfig({ root, settings, buildContext: context });
 await writeWorkerConfig({ root, config: worker });
 await writeAssets({ root, sourceDirectory: assets });
