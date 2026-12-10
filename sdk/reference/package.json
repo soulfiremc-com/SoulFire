@@ -9,9 +9,9 @@
     "deploy:python": "bun run build:python && cf deploy --prebuilt --mode python"
   },
   "devDependencies": {
-    "@cloudflare/build-output-utils": "0.9.14",
-    "@cloudflare/config": "0.32.1",
-    "cf": "1.0.0-beta.32",
+    "@cloudflare/build-output-utils": "1.0.0",
+    "@cloudflare/config": "1.0.0",
+    "cf": "1.0.0",
     "typedoc": "0.28.20",
     "typescript": "6.0.3"
   },
