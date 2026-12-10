@@ -17,7 +17,9 @@
  */
 package com.soulfiremc.server.script.nodes.ai;
 
+import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
+import com.openai.models.chat.completions.ChatCompletionMessage;
 import com.openai.models.chat.completions.ChatCompletionMessageParam;
 import com.openai.models.chat.completions.ChatCompletionSystemMessageParam;
 import com.openai.models.chat.completions.ChatCompletionUserMessageParam;
@@ -28,6 +30,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /// AI node that sends a prompt to an LLM and returns the response.
@@ -116,9 +119,13 @@ public final class LLMChatNode extends AbstractScriptNode {
 
         // Execute
         var completion = openAiClient.chat().completions().create(requestBuilder.build());
-        var choice = completion.choices().getFirst();
-        var responseText = choice.message().content().orElse("");
-        var tokensUsed = completion.usage().map(CompletionUsage::totalTokens).orElse(0L);
+        var responseText = completion.choices().stream()
+          .flatMap(List::stream)
+          .findFirst()
+          .flatMap(ChatCompletion.Choice::message)
+          .flatMap(ChatCompletionMessage::content)
+          .orElse("");
+        var tokensUsed = completion.usage().flatMap(CompletionUsage::totalTokens).orElse(0L);
 
         return results(
           StandardPorts.EXEC_SUCCESS, true,

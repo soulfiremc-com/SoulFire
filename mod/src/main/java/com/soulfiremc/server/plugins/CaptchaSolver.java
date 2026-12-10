@@ -93,8 +93,11 @@ public final class CaptchaSolver extends InternalPlugin {
 
     log.debug("Detecting captcha: {}", requestModel);
     var chatResult = api.chat().completions().create(requestModel);
-    var response = chatResult.choices().stream().findFirst()
-      .flatMap(f -> f.message().content())
+    var response = chatResult.choices().stream()
+      .flatMap(List::stream)
+      .findFirst()
+      .flatMap(ChatCompletion.Choice::message)
+      .flatMap(ChatCompletionMessage::content)
       .orElse("No text response");
 
     if (response.isBlank()) {

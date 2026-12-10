@@ -36,6 +36,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.lenni0451.lambdaevents.EventHandler;
 
 import java.util.ArrayList;
+import java.util.List;
 
 @Slf4j
 @InternalPluginClass
@@ -90,11 +91,14 @@ public final class AIChatBot extends InternalPlugin {
 
       log.debug("Chatting with AI: {}", requestModel);
       var chatResult = api.chat().completions().create(requestModel);
-      var response = chatResult.choices().stream().findFirst()
-        .flatMap(f -> f.message().content())
+      var response = chatResult.choices().stream()
+        .flatMap(List::stream)
+        .findFirst()
+        .flatMap(ChatCompletion.Choice::message)
+        .flatMap(ChatCompletionMessage::content)
         .orElse("No text response");
 
-      var chatHistory = new ArrayList<>(requestModel.messages());
+      var chatHistory = new ArrayList<>(requestModel.messages().orElseGet(List::of));
       chatHistory.add(ChatCompletionMessageParam.ofAssistant(ChatCompletionAssistantMessageParam.builder()
         .content(ChatCompletionAssistantMessageParam.Content.ofText(response))
         .build()
