@@ -13,6 +13,12 @@
   ],
   "packageRules": [
     {
+      "description": "release.yml calls this repository's own reusable workflows at main, so each release runs the workflow version its commits were pushed to. A digest pin makes the # main comment stale on every push.",
+      "matchManagers": ["github-actions"],
+      "matchDepNames": ["soulfiremc-com/SoulFire"],
+      "enabled": false
+    },
+    {
       "matchUpdateTypes": ["minor", "patch", "pin", "digest"],
       "automerge": true,
       "automergeType": "branch"
