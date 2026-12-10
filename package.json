@@ -26,7 +26,7 @@
     "@connectrpc/connect": "2.3.2",
     "@connectrpc/connect-web": "2.3.2",
     "@effect/platform-node": "4.2.1",
-    "@effect/tsgo": "0.76.0",
+    "@effect/tsgo": "0.76.2",
     "effect": "4.2.1",
     "knip": "6.54.0",
     "lefthook": "2.3.2",

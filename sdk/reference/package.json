@@ -15,5 +15,5 @@
     "typedoc": "0.28.20",
     "typescript": "6.0.3"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.4.5"
 }
