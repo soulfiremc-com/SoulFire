@@ -52,6 +52,11 @@
       "description": "Update the coupled Cloudflare CLI, config, build output and Miniflare packages together",
       "matchPackageNames": ["cf", "@cloudflare/**", "miniflare"],
       "groupName": "Cloudflare packages"
+    },
+    {
+      "description": "@effect/tsgo 0.76.2 patches only oxlint 1.94.0, 1.96.0 and 1.97.0, so its prepare step fails on any other release. Raise this limit when an @effect/tsgo release supports a newer oxlint, and update both together.",
+      "matchPackageNames": ["oxlint"],
+      "allowedVersions": "<=1.97.0"
     }
   ]
 }
