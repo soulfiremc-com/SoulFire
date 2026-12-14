@@ -11,7 +11,6 @@ import {
   validateCheckpointRevision,
   type BeatGameCheckpointStore,
 } from "./stores.js";
-import { randomUuid } from "./uuid.js";
 
 export interface JsonFileCheckpointStoreOptions {
   readonly lockTimeoutMs?: number;
@@ -81,7 +80,8 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
         );
         yield* fileOperation(() => mkdir(this.directory, { recursive: true }));
         const path = yield* this.#path(checkpoint.runId);
-        const temporary = `${path}.${process.pid}.${randomUuid()}.tmp`;
+        // oxlint-disable-next-line effecttsgo/crypto-random-uuid-in-effect -- SecureRandom is unstable, and this published package avoids unstable Effect APIs.
+        const temporary = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
         yield* Effect.acquireUseRelease(
           fileOperation(() => open(temporary, "wx", 0o600)),
           (handle) =>
