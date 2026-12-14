@@ -2,7 +2,8 @@ import { create } from "@bufbuild/protobuf";
 import { anyUnpack } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
+import { effectTest, runEffectTest } from "./effect-test.js";
 
 import { SoulFireBot } from "../src/client.js";
 import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
@@ -88,7 +89,7 @@ describe("generated task validation", () => {
   ];
 
   it.each(cases)("rejects input before sending it: %s", (message, start) =>
-    Effect.runPromise(
+    runEffectTest(() =>
       Effect.gen(function* () {
         const { bot, requests } = testBot();
         const error = yield* Effect.flip(Effect.asVoid(start(bot)));
@@ -98,31 +99,29 @@ describe("generated task validation", () => {
     ),
   );
 
-  it("fails the stream of a run method instead of throwing", () =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        const { bot, requests } = testBot();
-        const stream = bot.tasks.runFarm({ radius: 49 });
-        const error = yield* Effect.flip(Stream.runDrain(stream));
-        expect(error).toMatchObject({
-          _tag: "SoulFireValidationError",
-          message: "radius must be between 1 and 48",
-        });
-        expect(requests).toHaveLength(0);
-      }),
-    ));
+  effectTest("fails the stream of a run method instead of throwing", () =>
+    Effect.gen(function* () {
+      const { bot, requests } = testBot();
+      const stream = bot.tasks.runFarm({ radius: 49 });
+      const error = yield* Effect.flip(Stream.runDrain(stream));
+      expect(error).toMatchObject({
+        _tag: "SoulFireValidationError",
+        message: "radius must be between 1 and 48",
+      });
+      expect(requests).toHaveLength(0);
+    }),
+  );
 
-  it("uses separate defaults for start and run methods", () =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        const { bot, requests } = testBot();
-        yield* bot.tasks.farm();
-        yield* Stream.runDrain(bot.tasks.runFarm());
-        const [started, streamed] = requests.map((request) =>
-          anyUnpack(taskInput(request), FarmTaskSchema),
-        );
-        expect(started).toMatchObject({ maximumHarvests: 1, completeWhenNoMatureCrops: true });
-        expect(streamed).toMatchObject({ maximumHarvests: 0, completeWhenNoMatureCrops: false });
-      }),
-    ));
+  effectTest("uses separate defaults for start and run methods", () =>
+    Effect.gen(function* () {
+      const { bot, requests } = testBot();
+      yield* bot.tasks.farm();
+      yield* Stream.runDrain(bot.tasks.runFarm());
+      const [started, streamed] = requests.map((request) =>
+        anyUnpack(taskInput(request), FarmTaskSchema),
+      );
+      expect(started).toMatchObject({ maximumHarvests: 1, completeWhenNoMatureCrops: true });
+      expect(streamed).toMatchObject({ maximumHarvests: 0, completeWhenNoMatureCrops: false });
+    }),
+  );
 });

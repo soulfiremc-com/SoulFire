@@ -2,7 +2,8 @@ import { create, createRegistry } from "@bufbuild/protobuf";
 import { anyPack } from "@bufbuild/protobuf/wkt";
 import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect } from "bun:test";
+import { effectTest } from "./effect-test.js";
 
 import {
   file_soulfire_plugin_example_v1_example,
@@ -20,58 +21,52 @@ import { PluginCatalog, ReflectivePlugin } from "../src/plugins.js";
 const tickTypeUrl = "type.googleapis.com/soulfire.plugin.example.v1.Tick";
 
 describe("plugin events", () => {
-  it("filters and decodes typed plugin event streams", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          let request: WatchPluginEventsRequest | undefined;
-          const transport = eventTransport((value) => {
-            request = value;
-          });
-          const catalog = new PluginCatalog(transport, [pluginDescriptor()]);
-          const collected = yield* Stream.runCollect(
-            catalog.typedEvents("example", TickSchema, {
-              instanceId: "instance-id",
-              afterSequence: 40n,
-            }),
-          );
-          const events = [...collected];
-          expect(request).toMatchObject({
-            pluginIds: ["example"],
-            typeUrls: [tickTypeUrl],
-            instanceId: "instance-id",
-            afterSequence: 40n,
-          });
-          expect(events).toHaveLength(2);
-          expect(events[0]?.event).toMatchObject({
-            kind: PluginEventKind.READY,
-            resumeGap: true,
-          });
-          expect(events[0]?.value).toBeUndefined();
-          expect(events[1]?.value?.sequence).toBe(42);
+  effectTest("filters and decodes typed plugin event streams", () =>
+    Effect.gen(function* () {
+      let request: WatchPluginEventsRequest | undefined;
+      const transport = eventTransport((value) => {
+        request = value;
+      });
+      const catalog = new PluginCatalog(transport, [pluginDescriptor()]);
+      const collected = yield* Stream.runCollect(
+        catalog.typedEvents("example", TickSchema, {
+          instanceId: "instance-id",
+          afterSequence: 40n,
         }),
-      ),
-    ));
+      );
+      const events = [...collected];
+      expect(request).toMatchObject({
+        pluginIds: ["example"],
+        typeUrls: [tickTypeUrl],
+        instanceId: "instance-id",
+        afterSequence: 40n,
+      });
+      expect(events).toHaveLength(2);
+      expect(events[0]?.event).toMatchObject({
+        kind: PluginEventKind.READY,
+        resumeGap: true,
+      });
+      expect(events[0]?.value).toBeUndefined();
+      expect(events[1]?.value?.sequence).toBe(42);
+    }),
+  );
 
-  it("decodes unknown plugin event payloads reflectively", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const transport = eventTransport();
-          const plugin = new ReflectivePlugin(
-            pluginDescriptor(),
-            createRegistry(file_soulfire_plugin_example_v1_example),
-            transport,
-          );
-          const collected1 = yield* Stream.runCollect(plugin.events());
-          const events = [...collected1];
-          expect(events[1]?.message).toMatchObject({
-            typeName: "soulfire.plugin.example.v1.Tick",
-            json: { sequence: 42 },
-          });
-        }),
-      ),
-    ));
+  effectTest("decodes unknown plugin event payloads reflectively", () =>
+    Effect.gen(function* () {
+      const transport = eventTransport();
+      const plugin = new ReflectivePlugin(
+        pluginDescriptor(),
+        createRegistry(file_soulfire_plugin_example_v1_example),
+        transport,
+      );
+      const collected1 = yield* Stream.runCollect(plugin.events());
+      const events = [...collected1];
+      expect(events[1]?.message).toMatchObject({
+        typeName: "soulfire.plugin.example.v1.Tick",
+        json: { sequence: 42 },
+      });
+    }),
+  );
 });
 
 function pluginDescriptor() {

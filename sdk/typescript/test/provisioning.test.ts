@@ -1,7 +1,9 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Cause, Deferred, Effect, Exit, Fiber, Scope } from "effect";
-import { assert, describe, expect, it, vi } from "vitest";
+import { Cause, Deferred, Effect, Exit, Fiber, FiberSet, Scope } from "effect";
+import assert from "node:assert/strict";
+import { describe, expect, it, vi } from "bun:test";
+import { effectTest, runEffectTest } from "./effect-test.js";
 import { SoulFire as NodeSoulFire } from "../src/node.js";
 import { SoulFire as BunSoulFire } from "../src/bun.js";
 import * as LocalServer from "../src/local-server.js";
@@ -29,8 +31,8 @@ function server(
     snapshot?: boolean;
     cleanupError?: Code;
     deleteError?: Code;
-    beforeDelete?: () => Promise<void>;
-    beforeStop?: () => Promise<void>;
+    beforeDelete?: () => Promise<unknown>;
+    beforeStop?: () => Promise<unknown>;
   } = {},
 ) {
   const instanceRequests: InstanceGetOrCreateRequest[] = [];
@@ -179,38 +181,55 @@ function server(
 describe("named bot setup", () => {
   it.each([NodeSoulFire, BunSoulFire])(
     "installs automatically and releases the managed server",
-    async (entry) => {
-      const fixture = server();
-      let closed = false;
-      const close = Effect.sync(() => {
-        closed = true;
-      });
-      const controller: LocalServer.LocalServerHandle = {
-        info: {
-          baseUrl: "http://localhost",
-          directory: ".soulfire",
-          jarPath: "server.jar",
-          javaPath: "java",
-          pid: 1,
-          runDirectory: ".soulfire/server",
-          version: "test",
-        },
-        token: "token",
-        isRunning: () => !closed,
-        logs: () => [],
-        restart: () => Effect.void,
-        stop: () => close,
-        close: () => close,
-      };
-      const install = vi
-        .spyOn(LocalServer, "installLocalServer")
-        .mockReturnValue(
-          Effect.acquireRelease(Effect.succeed(controller), (handle) => handle.close()),
-        );
-      const connect = vi.spyOn(SoulFire, "connectManaged").mockReturnValue(fixture.connect);
-      try {
-        await Effect.runPromise(
-          Effect.scoped(
+    (entry) =>
+      runEffectTest(() =>
+        Effect.gen(function* () {
+          const fixture = server();
+          let closed = false;
+          const close = Effect.sync(() => {
+            closed = true;
+          });
+          const controller: LocalServer.LocalServerHandle = {
+            info: {
+              baseUrl: "http://localhost",
+              directory: ".soulfire",
+              jarPath: "server.jar",
+              javaPath: "java",
+              pid: 1,
+              runDirectory: ".soulfire/server",
+              version: "test",
+            },
+            token: "token",
+            isRunning: () => !closed,
+            logs: () => [],
+            restart: () => Effect.void,
+            stop: () => close,
+            close: () => close,
+          };
+          // Restore the spies when the test scope closes, also after a failure.
+          const install = yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              vi
+                .spyOn(LocalServer, "installLocalServer")
+                .mockReturnValue(
+                  Effect.acquireRelease(Effect.succeed(controller), (handle) => handle.close()),
+                ),
+            ),
+            (spy) =>
+              Effect.sync(() => {
+                spy.mockRestore();
+              }),
+          );
+          yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              vi.spyOn(SoulFire, "connectManaged").mockReturnValue(fixture.connect),
+            ),
+            (spy) =>
+              Effect.sync(() => {
+                spy.mockRestore();
+              }),
+          );
+          yield* Effect.scoped(
             Effect.gen(function* () {
               const bot = yield* entry.createBot({
                 server: "localhost:25565",
@@ -220,22 +239,18 @@ describe("named bot setup", () => {
               yield* bot.connect();
               expect(fixture.subscriptions).toBe(1);
             }),
-          ),
-        );
-        expect(install).toHaveBeenCalledTimes(1);
-        expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-        expect(closed).toBe(true);
-      } finally {
-        install.mockRestore();
-        connect.mockRestore();
-      }
-    },
+          );
+          expect(install).toHaveBeenCalledTimes(1);
+          expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+          expect(closed).toBe(true);
+        }),
+      ),
   );
 
-  it("configures an offline bot and owns its start and observation", async () => {
-    const fixture = server();
-    await Effect.runPromise(
-      Effect.scoped(
+  effectTest("configures an offline bot and owns its start and observation", () =>
+    Effect.gen(function* () {
+      const fixture = server();
+      yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           const bot = yield* client.createBot({ server: "localhost:25565", username: "Builder" });
@@ -254,72 +269,77 @@ describe("named bot setup", () => {
             auth: BotAuthentication.OFFLINE,
           });
         }),
-      ),
-    );
-    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-    expect(fixture.subscriptions).toBe(0);
-  });
+      );
+      expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
 
-  it("keeps an already running bot running after scope exit", async () => {
-    const fixture = server({ running: true });
-    await Effect.runPromise(
-      Effect.scoped(
+  effectTest("keeps an already running bot running after scope exit", () =>
+    Effect.gen(function* () {
+      const fixture = server({ running: true });
+      yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           yield* client.createBot({ server: "localhost:25565", username: "Builder" });
         }),
-      ),
-    );
-    expect(fixture.states).toStrictEqual([]);
-    expect(fixture.subscriptions).toBe(0);
-  });
+      );
+      expect(fixture.states).toStrictEqual([]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
 
   it.each([Code.NotFound, Code.PermissionDenied, Code.Unavailable])(
     "releases owned startup after confirmed deletion without hiding explicit stop errors (%s)",
-    async (code) => {
-      const fixture = server({ cleanupError: code });
-      const exit = await Effect.runPromiseExit(
+    (code) =>
+      runEffectTest(() =>
+        Effect.gen(function* () {
+          const fixture = server({ cleanupError: code });
+          const exit = yield* Effect.exit(
+            Effect.scoped(
+              Effect.gen(function* () {
+                const client = yield* fixture.connect;
+                const instance = yield* client.getOrCreateInstance("farm");
+                const bot = yield* instance.getOrCreateBot("Builder");
+                yield* client.instance(instance.id).delete();
+                const error = yield* bot.stop().pipe(Effect.flip);
+                expect(error).toMatchObject({ _tag: "SoulFireRpcError", code });
+              }),
+            ),
+          );
+          expect(Exit.isSuccess(exit)).toBe(true);
+          expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+          expect(fixture.subscriptions).toBe(0);
+        }),
+      ),
+  );
+
+  effectTest("still reports cleanup permission errors when no deletion succeeded", () =>
+    Effect.gen(function* () {
+      const fixture = server();
+      const exit = yield* Effect.exit(
         Effect.scoped(
           Effect.gen(function* () {
             const client = yield* fixture.connect;
-            const instance = yield* client.getOrCreateInstance("farm");
-            const bot = yield* instance.getOrCreateBot("Builder");
-            yield* client.instance(instance.id).delete();
-            const error = yield* bot.stop().pipe(Effect.flip);
-            expect(error).toMatchObject({ _tag: "SoulFireRpcError", code });
+            yield* client.createBot({ server: "localhost:25565", username: "Builder" });
+            fixture.revokeAccess();
           }),
         ),
       );
-      expect(Exit.isSuccess(exit)).toBe(true);
+      assert.ok(Exit.isFailure(exit));
+      expect(Cause.squash(exit.cause)).toMatchObject({
+        _tag: "SoulFireRpcError",
+        code: Code.PermissionDenied,
+      });
       expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
       expect(fixture.subscriptions).toBe(0);
-    },
+    }),
   );
 
-  it("still reports cleanup permission errors when no deletion succeeded", async () => {
-    const fixture = server();
-    const exit = await Effect.runPromiseExit(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const client = yield* fixture.connect;
-          yield* client.createBot({ server: "localhost:25565", username: "Builder" });
-          fixture.revokeAccess();
-        }),
-      ),
-    );
-    assert(Exit.isFailure(exit));
-    expect(Cause.squash(exit.cause)).toMatchObject({
-      _tag: "SoulFireRpcError",
-      code: Code.PermissionDenied,
-    });
-    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-    expect(fixture.subscriptions).toBe(0);
-  });
-
-  it("keeps cleanup ownership after a failed instance deletion", async () => {
-    const fixture = server({ deleteError: Code.Unavailable });
-    await Effect.runPromise(
-      Effect.scoped(
+  effectTest("keeps cleanup ownership after a failed instance deletion", () =>
+    Effect.gen(function* () {
+      const fixture = server({ deleteError: Code.Unavailable });
+      yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           const instance = yield* client.getOrCreateInstance("farm");
@@ -327,16 +347,16 @@ describe("named bot setup", () => {
           const error = yield* instance.delete().pipe(Effect.flip);
           expect(error).toMatchObject({ code: Code.Unavailable });
         }),
-      ),
-    );
-    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-    expect(fixture.subscriptions).toBe(0);
-  });
+      );
+      expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
 
-  it("does not release ownership for a different instance", async () => {
-    const fixture = server();
-    await Effect.runPromise(
-      Effect.scoped(
+  effectTest("does not release ownership for a different instance", () =>
+    Effect.gen(function* () {
+      const fixture = server();
+      yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           const instance = yield* client.getOrCreateInstance("farm");
@@ -344,76 +364,79 @@ describe("named bot setup", () => {
           const other = yield* client.getOrCreateInstance("other");
           yield* other.delete();
         }),
-      ),
-    );
-    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-    expect(fixture.subscriptions).toBe(0);
-  });
+      );
+      expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
 
   it.each([undefined, Code.Unavailable])(
     "settles pending deletion before cleanup (%s)",
-    async (deleteError) => {
+    (deleteError) =>
+      runEffectTest(() =>
+        Effect.gen(function* () {
+          const entered = Deferred.makeUnsafe<undefined>();
+          const proceed = Deferred.makeUnsafe<undefined>();
+          const runPromise = yield* FiberSet.makeRuntimePromise();
+          const fixture = server({
+            ...(deleteError === undefined ? {} : { deleteError }),
+            beforeDelete: () =>
+              runPromise(
+                Effect.gen(function* () {
+                  yield* Deferred.succeed(entered, undefined);
+                  yield* Deferred.await(proceed);
+                }),
+              ),
+          });
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const client = yield* fixture.connect;
+              const instance = yield* client.getOrCreateInstance("farm");
+              const scope = yield* Effect.acquireRelease(Scope.make(), (value) =>
+                Scope.close(value, Exit.void),
+              );
+              yield* instance.getOrCreateBot("Builder").pipe(Scope.provide(scope));
+              yield* Effect.gen(function* () {
+                const deleting = yield* Effect.forkChild(
+                  client.instance(instance.id).delete().pipe(Effect.exit),
+                );
+                yield* Deferred.await(entered);
+                const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
+                yield* Effect.sleep("20 millis");
+                expect(closing.pollUnsafe()).toBeUndefined();
+                expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING]);
+                yield* Deferred.succeed(proceed, undefined);
+                const deleted = yield* Fiber.join(deleting);
+                expect(Exit.isSuccess(deleted)).toBe(deleteError === undefined);
+                yield* Fiber.join(closing);
+              }).pipe(Effect.ensuring(Deferred.succeed(proceed, undefined)));
+            }),
+          );
+          expect(fixture.states).toStrictEqual(
+            deleteError === undefined
+              ? [BotDesiredState.RUNNING]
+              : [BotDesiredState.RUNNING, BotDesiredState.STOPPED],
+          );
+          expect(fixture.subscriptions).toBe(0);
+        }),
+      ),
+  );
+
+  effectTest("keeps cleanup ownership when instance deletion is interrupted", () =>
+    Effect.gen(function* () {
       const entered = Deferred.makeUnsafe<undefined>();
       const proceed = Deferred.makeUnsafe<undefined>();
+      const runPromise = yield* FiberSet.makeRuntimePromise();
       const fixture = server({
-        ...(deleteError === undefined ? {} : { deleteError }),
         beforeDelete: () =>
-          Effect.runPromise(
+          runPromise(
             Effect.gen(function* () {
               yield* Deferred.succeed(entered, undefined);
               yield* Deferred.await(proceed);
             }),
           ),
       });
-      await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* fixture.connect;
-            const instance = yield* client.getOrCreateInstance("farm");
-            const scope = yield* Effect.acquireRelease(Scope.make(), (value) =>
-              Scope.close(value, Exit.void),
-            );
-            yield* instance.getOrCreateBot("Builder").pipe(Scope.provide(scope));
-            yield* Effect.gen(function* () {
-              const deleting = yield* Effect.forkChild(
-                client.instance(instance.id).delete().pipe(Effect.exit),
-              );
-              yield* Deferred.await(entered);
-              const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
-              yield* Effect.sleep("20 millis");
-              expect(closing.pollUnsafe()).toBeUndefined();
-              expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING]);
-              yield* Deferred.succeed(proceed, undefined);
-              const deleted = yield* Fiber.join(deleting);
-              expect(Exit.isSuccess(deleted)).toBe(deleteError === undefined);
-              yield* Fiber.join(closing);
-            }).pipe(Effect.ensuring(Deferred.succeed(proceed, undefined)));
-          }),
-        ),
-      );
-      expect(fixture.states).toStrictEqual(
-        deleteError === undefined
-          ? [BotDesiredState.RUNNING]
-          : [BotDesiredState.RUNNING, BotDesiredState.STOPPED],
-      );
-      expect(fixture.subscriptions).toBe(0);
-    },
-  );
-
-  it("keeps cleanup ownership when instance deletion is interrupted", async () => {
-    const entered = Deferred.makeUnsafe<undefined>();
-    const proceed = Deferred.makeUnsafe<undefined>();
-    const fixture = server({
-      beforeDelete: () =>
-        Effect.runPromise(
-          Effect.gen(function* () {
-            yield* Deferred.succeed(entered, undefined);
-            yield* Deferred.await(proceed);
-          }),
-        ),
-    });
-    await Effect.runPromise(
-      Effect.scoped(
+      yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           const instance = yield* client.getOrCreateInstance("farm");
@@ -422,27 +445,28 @@ describe("named bot setup", () => {
           yield* Deferred.await(entered);
           yield* Fiber.interrupt(deleting);
         }),
-      ).pipe(Effect.ensuring(Deferred.succeed(proceed, undefined))),
-    );
-    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-    expect(fixture.subscriptions).toBe(0);
-  });
+      ).pipe(Effect.ensuring(Deferred.succeed(proceed, undefined)));
+      expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
 
-  it("recognizes confirmed deletion while a cleanup stop is in flight", async () => {
-    const entered = Deferred.makeUnsafe<undefined>();
-    const proceed = Deferred.makeUnsafe<undefined>();
-    const fixture = server({
-      cleanupError: Code.PermissionDenied,
-      beforeStop: () =>
-        Effect.runPromise(
-          Effect.gen(function* () {
-            yield* Deferred.succeed(entered, undefined);
-            yield* Deferred.await(proceed);
-          }),
-        ),
-    });
-    await Effect.runPromise(
-      Effect.scoped(
+  effectTest("recognizes confirmed deletion while a cleanup stop is in flight", () =>
+    Effect.gen(function* () {
+      const entered = Deferred.makeUnsafe<undefined>();
+      const proceed = Deferred.makeUnsafe<undefined>();
+      const runPromise = yield* FiberSet.makeRuntimePromise();
+      const fixture = server({
+        cleanupError: Code.PermissionDenied,
+        beforeStop: () =>
+          runPromise(
+            Effect.gen(function* () {
+              yield* Deferred.succeed(entered, undefined);
+              yield* Deferred.await(proceed);
+            }),
+          ),
+      });
+      yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           const instance = yield* client.getOrCreateInstance("farm");
@@ -458,16 +482,16 @@ describe("named bot setup", () => {
             yield* Fiber.join(closing);
           }).pipe(Effect.ensuring(Deferred.succeed(proceed, undefined)));
         }),
-      ),
-    );
-    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-    expect(fixture.subscriptions).toBe(0);
-  });
+      );
+      expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
 
-  it("can provision accounts without connecting them", async () => {
-    const fixture = server();
-    await Effect.runPromise(
-      Effect.scoped(
+  effectTest("can provision accounts without connecting them", () =>
+    Effect.gen(function* () {
+      const fixture = server();
+      yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           const instance = yield* client.getOrCreateInstance("farm");
@@ -480,16 +504,16 @@ describe("named bot setup", () => {
           );
           expect(bots[0].id).toBe(bots[1].id);
         }),
-      ),
-    );
-    expect(fixture.states).toStrictEqual([]);
-    expect(fixture.subscriptions).toBe(0);
-  });
+      );
+      expect(fixture.states).toStrictEqual([]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
 
-  it("times out missing initial state and releases the started bot", async () => {
-    const fixture = server({ snapshot: false });
-    const error = await Effect.runPromise(
-      Effect.scoped(
+  effectTest("times out missing initial state and releases the started bot", () =>
+    Effect.gen(function* () {
+      const fixture = server({ snapshot: false });
+      const error = yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           return yield* client.createBot({
@@ -498,18 +522,18 @@ describe("named bot setup", () => {
             readyTimeoutMs: 20,
           });
         }),
-      ).pipe(Effect.flip),
-    );
-    expect(error._tag).toBe("SoulFireTimeoutError");
-    expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-    expect(fixture.subscriptions).toBe(0);
-  });
+      ).pipe(Effect.flip);
+      expect(error._tag).toBe("SoulFireTimeoutError");
+      expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
 
-  it("authenticates new Microsoft accounts once and reuses the saved account", async () => {
-    const fixture = server();
-    let codes = 0;
-    await Effect.runPromise(
-      Effect.scoped(
+  effectTest("authenticates new Microsoft accounts once and reuses the saved account", () =>
+    Effect.gen(function* () {
+      const fixture = server();
+      let codes = 0;
+      yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
           const instance = yield* client.getOrCreateInstance("farm");
@@ -524,10 +548,10 @@ describe("named bot setup", () => {
           yield* instance.getOrCreateBot("main-account", options);
           yield* instance.getOrCreateBot("main-account", options);
         }),
-      ),
-    );
-    expect(codes).toBe(1);
-    expect(fixture.logins).toBe(1);
-    expect(fixture.botRequests[1]?.account?.lastKnownName).toBe("Player");
-  });
+      );
+      expect(codes).toBe(1);
+      expect(fixture.logins).toBe(1);
+      expect(fixture.botRequests[1]?.account?.lastKnownName).toBe("Player");
+    }),
+  );
 });

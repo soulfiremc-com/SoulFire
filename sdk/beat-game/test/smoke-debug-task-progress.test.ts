@@ -5,7 +5,7 @@ import {
   CollectBlocksTaskProgressDetail_Phase,
   CollectBlocksTaskProgressDetailSchema,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import { decodeSmokeTaskProgress } from "../smoke/debug-task-progress.js";
 

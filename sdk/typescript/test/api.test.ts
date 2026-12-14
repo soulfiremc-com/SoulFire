@@ -4,7 +4,8 @@ import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import { Effect, Stream } from "effect";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
+import { effectTest } from "./effect-test.js";
 
 import { examplePlugin } from "../src/example-plugin.js";
 import {
@@ -49,575 +50,542 @@ import { emptyBotSessionState, reduceBotSessionState } from "../src/session.js";
 import { objectContaining } from "./matchers.js";
 
 describe("SoulFire", () => {
-  it("creates a scoped bot through the public connection hierarchy", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const soulfire = yield* SoulFire.unauthenticated({
-            baseUrl: "https://soulfire.example.com/",
-            token: "token",
-          });
-          const bot = soulfire.instance("instance-id").bot("bot-id");
-          expect(bot.instanceId).toBe("instance-id");
-          expect(bot.id).toBe("bot-id");
-          expect(soulfire.localServer).toBeUndefined();
-          yield* soulfire.close();
-        }),
-      ),
-    ));
+  effectTest("creates a scoped bot through the public connection hierarchy", () =>
+    Effect.gen(function* () {
+      const soulfire = yield* SoulFire.unauthenticated({
+        baseUrl: "https://soulfire.example.com/",
+        token: "token",
+      });
+      const bot = soulfire.instance("instance-id").bot("bot-id");
+      expect(bot.instanceId).toBe("instance-id");
+      expect(bot.id).toBe("bot-id");
+      expect(soulfire.localServer).toBeUndefined();
+      yield* soulfire.close();
+    }),
+  );
 
-  it("negotiates capabilities before returning a ready Promise client", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          let request: SdkHandshakeRequest | undefined;
-          const transport = createRouterTransport(({ service }) => {
-            service(SdkService, {
-              handshake(value) {
-                request = value;
-                return handshakeResponse();
-              },
+  effectTest("negotiates capabilities before returning a ready Promise client", () =>
+    Effect.gen(function* () {
+      let request: SdkHandshakeRequest | undefined;
+      const transport = createRouterTransport(({ service }) => {
+        service(SdkService, {
+          handshake(value) {
+            request = value;
+            return handshakeResponse();
+          },
+        });
+        registerExamplePlugin(service);
+      });
+      const soulfire = yield* SoulFire.connect({
+        baseUrl: "https://soulfire.example.com",
+        requiredCapabilities: ["plugin.rpc.v1"],
+        requiredPlugins: [{ pluginId: "example", versionRange: "^1.0.0" }],
+        transport,
+      });
+      expect(request).toMatchObject({
+        sdkName: "@soulfiremc/sdk",
+        minimumApiVersion: { major: 1, minor: 0, patch: 0 },
+        maximumApiVersion: { major: 1, minor: 0, patch: 0 },
+        requiredCapabilities: ["plugin.rpc.v1"],
+        requiredPlugins: [
+          {
+            pluginId: "example",
+            versionRange: "^1.0.0",
+          },
+        ],
+      });
+      expect(soulfire.server.id).toBe("server-id");
+      expect(soulfire.capabilities.supports("plugin.rpc.v1")).toBe(true);
+      expect(soulfire.plugins.requireDescriptor("example").apiMajorVersion).toBe(1);
+      const example = yield* soulfire.plugins.require(examplePlugin);
+      expect((yield* example.echo("instance-id", "hello")).message).toBe("hello");
+      yield* soulfire.close();
+    }),
+  );
+
+  effectTest("preserves structured RPC diagnostics in the Effect error channel", () =>
+    Effect.gen(function* () {
+      const transport = createRouterTransport(({ service }) => {
+        service(BotLiveService, {
+          sendChat() {
+            throw new ConnectError(
+              "temporarily unavailable",
+              Code.Unavailable,
+              new Headers({ "x-request-id": "request-42" }),
+            );
+          },
+        });
+      });
+      const soulfire = yield* SoulFire.unauthenticated({
+        baseUrl: "https://soulfire.example.com",
+        transport,
+      });
+      const error = yield* Effect.flip(
+        soulfire.instance("instance-id").bot("bot-id").sendChat("hello"),
+      );
+      expect(error).toMatchObject({
+        _tag: "SoulFireRpcError",
+        operation: "SoulFireBot.sendChat",
+        code: Code.Unavailable,
+        requestId: "request-42",
+        retryable: true,
+      });
+      expect(error.message).toBe("[unavailable] temporarily unavailable");
+      yield* soulfire.close();
+    }),
+  );
+
+  effectTest("preserves task failure messages in the Effect error channel", () =>
+    Effect.gen(function* () {
+      const transport = createRouterTransport(({ service }) => {
+        service(BotTaskService, {
+          startBotTask(request) {
+            return create(BotTaskSchema, {
+              taskId: "task-id",
+              instanceId: request.instanceId,
+              botId: request.botId,
+              status: BotTaskStatus.RUNNING,
+              revision: 1n,
             });
-            registerExamplePlugin(service);
-          });
+          },
+          async *watchBotTask() {
+            yield create(BotTaskEventSchema, {
+              task: create(BotTaskSchema, {
+                taskId: "task-id",
+                instanceId: "instance-id",
+                botId: "bot-id",
+                status: BotTaskStatus.FAILED,
+                revision: 2n,
+                failure: create(BotTaskFailureSchema, {
+                  code: "INVALID_ARGUMENT",
+                  message: "radius must not exceed 128.0",
+                  retryable: false,
+                }),
+              }),
+            });
+          },
+        });
+      });
+      const soulfire = yield* SoulFire.unauthenticated({
+        baseUrl: "https://soulfire.example.com",
+        transport,
+      });
+      const task = yield* soulfire
+        .instance("instance-id")
+        .bot("bot-id")
+        .tasks.start(GoToTaskSchema, {}, GoToTaskResultSchema);
+      const error = yield* Effect.flip(task.result());
+      expect(error).toMatchObject({
+        _tag: "SoulFireTaskFailed",
+        message: "radius must not exceed 128.0",
+        task: {
+          taskId: "task-id",
+          status: BotTaskStatus.FAILED,
+          failure: {
+            code: "INVALID_ARGUMENT",
+            message: "radius must not exceed 128.0",
+          },
+        },
+      });
+      yield* soulfire.close();
+    }),
+  );
+
+  effectTest("exposes scoped Effect connection ergonomics", () =>
+    Effect.gen(function* () {
+      const transport = createRouterTransport(({ service }) => {
+        service(SdkService, {
+          handshake() {
+            return handshakeResponse();
+          },
+        });
+        registerExamplePlugin(service);
+        service(BotLiveService, {
+          sendChat() {
+            return {
+              result: {
+                actionId: "00000000-0000-0000-0000-000000000002",
+                status: BotActionStatus.COMPLETED,
+              },
+            };
+          },
+        });
+        service(BotTaskService, {
+          startBotTask(request) {
+            return create(BotTaskSchema, {
+              taskId: "task-id",
+              instanceId: request.instanceId,
+              botId: request.botId,
+              status: BotTaskStatus.RUNNING,
+              revision: 1n,
+            });
+          },
+          async *watchBotTask() {
+            yield create(BotTaskEventSchema, {
+              task: create(BotTaskSchema, {
+                taskId: "task-id",
+                instanceId: "instance-id",
+                botId: "bot-id",
+                status: BotTaskStatus.COMPLETED,
+                revision: 2n,
+                result: anyPack(GoToTaskResultSchema, create(GoToTaskResultSchema)),
+              }),
+            });
+          },
+        });
+        service(PathfinderService, {
+          planPath() {
+            return {
+              plan: {
+                status: PathPlanStatus.COMPLETE,
+                start: {
+                  x: 0,
+                  y: 64,
+                  z: 0,
+                  dimension: "minecraft:overworld",
+                },
+                steps: [],
+                blocksToBreak: [],
+                blocksToPlace: [],
+                maximumTicks: 0n,
+                partialReason: undefined,
+              },
+            };
+          },
+        });
+      });
+      const result = yield* Effect.scoped(
+        Effect.gen(function* () {
           const soulfire = yield* SoulFire.connect({
             baseUrl: "https://soulfire.example.com",
-            requiredCapabilities: ["plugin.rpc.v1"],
-            requiredPlugins: [{ pluginId: "example", versionRange: "^1.0.0" }],
             transport,
           });
-          expect(request).toMatchObject({
-            sdkName: "@soulfiremc/sdk",
-            minimumApiVersion: { major: 1, minor: 0, patch: 0 },
-            maximumApiVersion: { major: 1, minor: 0, patch: 0 },
-            requiredCapabilities: ["plugin.rpc.v1"],
-            requiredPlugins: [
-              {
-                pluginId: "example",
-                versionRange: "^1.0.0",
-              },
-            ],
-          });
-          expect(soulfire.server.id).toBe("server-id");
-          expect(soulfire.capabilities.supports("plugin.rpc.v1")).toBe(true);
-          expect(soulfire.plugins.requireDescriptor("example").apiMajorVersion).toBe(1);
+          const action = yield* soulfire.instance("instance-id").bot("bot-id").sendChat("hello");
           const example = yield* soulfire.plugins.require(examplePlugin);
-          expect((yield* example.echo("instance-id", "hello")).message).toBe("hello");
-          yield* soulfire.close();
-        }),
-      ),
-    ));
-
-  it("preserves structured RPC diagnostics in the Effect error channel", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const transport = createRouterTransport(({ service }) => {
-            service(BotLiveService, {
-              sendChat() {
-                throw new ConnectError(
-                  "temporarily unavailable",
-                  Code.Unavailable,
-                  new Headers({ "x-request-id": "request-42" }),
-                );
-              },
-            });
-          });
-          const soulfire = yield* SoulFire.unauthenticated({
-            baseUrl: "https://soulfire.example.com",
-            transport,
-          });
-          const error = yield* Effect.flip(
-            soulfire.instance("instance-id").bot("bot-id").sendChat("hello"),
-          );
-          expect(error).toMatchObject({
-            _tag: "SoulFireRpcError",
-            operation: "SoulFireBot.sendChat",
-            code: Code.Unavailable,
-            requestId: "request-42",
-            retryable: true,
-          });
-          expect(error.message).toBe("[unavailable] temporarily unavailable");
-          yield* soulfire.close();
-        }),
-      ),
-    ));
-
-  it("preserves task failure messages in the Effect error channel", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const transport = createRouterTransport(({ service }) => {
-            service(BotTaskService, {
-              startBotTask(request) {
-                return create(BotTaskSchema, {
-                  taskId: "task-id",
-                  instanceId: request.instanceId,
-                  botId: request.botId,
-                  status: BotTaskStatus.RUNNING,
-                  revision: 1n,
-                });
-              },
-              async *watchBotTask() {
-                yield create(BotTaskEventSchema, {
-                  task: create(BotTaskSchema, {
-                    taskId: "task-id",
-                    instanceId: "instance-id",
-                    botId: "bot-id",
-                    status: BotTaskStatus.FAILED,
-                    revision: 2n,
-                    failure: create(BotTaskFailureSchema, {
-                      code: "INVALID_ARGUMENT",
-                      message: "radius must not exceed 128.0",
-                      retryable: false,
-                    }),
-                  }),
-                });
-              },
-            });
-          });
-          const soulfire = yield* SoulFire.unauthenticated({
-            baseUrl: "https://soulfire.example.com",
-            transport,
-          });
+          const echoed = yield* example.echo("instance-id", "effect");
           const task = yield* soulfire
             .instance("instance-id")
             .bot("bot-id")
             .tasks.start(GoToTaskSchema, {}, GoToTaskResultSchema);
-          const error = yield* Effect.flip(task.result());
-          expect(error).toMatchObject({
-            _tag: "SoulFireTaskFailed",
-            message: "radius must not exceed 128.0",
-            task: {
-              taskId: "task-id",
-              status: BotTaskStatus.FAILED,
-              failure: {
-                code: "INVALID_ARGUMENT",
-                message: "radius must not exceed 128.0",
-              },
+          const taskResult = yield* task.result();
+          const plan = yield* soulfire
+            .instance("instance-id")
+            .bot("bot-id")
+            .pathfinder.plan(goals.block({ x: 4, y: 64, z: -2 }));
+          const ticks = yield* Stream.runCollect(example.watchTicks("instance-id", 3));
+          return {
+            actionId: action.actionId,
+            echoed: echoed.message,
+            ticks: [...ticks].map((tick) => tick.sequence),
+            taskResultType: taskResult.$typeName,
+            pathStatus: plan.status,
+            serverId: soulfire.server.id,
+            hasPluginRpc: soulfire.capabilities.supports("plugin.rpc.v1"),
+          };
+        }),
+      );
+      expect(result).toStrictEqual({
+        actionId: "00000000-0000-0000-0000-000000000002",
+        echoed: "effect",
+        serverId: "server-id",
+        hasPluginRpc: true,
+        ticks: [1, 2, 3],
+        taskResultType: "soulfire.v1.GoToTaskResult",
+        pathStatus: PathPlanStatus.COMPLETE,
+      });
+    }),
+  );
+
+  effectTest("invokes unknown plugin unary and streaming methods reflectively", () =>
+    Effect.gen(function* () {
+      const transport = createRouterTransport(({ service }) => {
+        registerExamplePlugin(service);
+      });
+      const plugin = new ReflectivePlugin(
+        create(PluginApiDescriptorSchema, {
+          pluginId: "example",
+          pluginVersion: "1.0.0",
+          services: [
+            {
+              name: "ExamplePluginService",
+              fullName: "soulfire.plugin.example.v1.ExamplePluginService",
             },
-          });
-          yield* soulfire.close();
+          ],
         }),
-      ),
-    ));
+        createRegistry(file_soulfire_plugin_example_v1_example),
+        transport,
+      );
+      const response = yield* plugin.call(
+        "soulfire.plugin.example.v1.ExamplePluginService",
+        "Echo",
+        { instanceId: "instance-id", message: "reflective" },
+      );
+      const collected = yield* Stream.runCollect(
+        Stream.map(
+          plugin.stream("soulfire.plugin.example.v1.ExamplePluginService", "WatchTicks", {
+            instanceId: "instance-id",
+            count: 3,
+          }),
+          (tick) => tick.json,
+        ),
+      );
+      const ticks = [...collected];
+      expect(response).toMatchObject({
+        typeName: "soulfire.plugin.example.v1.EchoResponse",
+        json: { message: "reflective" },
+      });
+      expect(ticks).toStrictEqual([{ sequence: 1 }, { sequence: 2 }, { sequence: 3 }]);
+    }),
+  );
 
-  it("exposes scoped Effect connection ergonomics", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const transport = createRouterTransport(({ service }) => {
-            service(SdkService, {
-              handshake() {
-                return handshakeResponse();
-              },
-            });
-            registerExamplePlugin(service);
-            service(BotLiveService, {
-              sendChat() {
-                return {
-                  result: {
-                    actionId: "00000000-0000-0000-0000-000000000002",
-                    status: BotActionStatus.COMPLETED,
-                  },
-                };
-              },
-            });
-            service(BotTaskService, {
-              startBotTask(request) {
-                return create(BotTaskSchema, {
-                  taskId: "task-id",
-                  instanceId: request.instanceId,
-                  botId: request.botId,
-                  status: BotTaskStatus.RUNNING,
-                  revision: 1n,
-                });
-              },
-              async *watchBotTask() {
-                yield create(BotTaskEventSchema, {
-                  task: create(BotTaskSchema, {
-                    taskId: "task-id",
-                    instanceId: "instance-id",
-                    botId: "bot-id",
-                    status: BotTaskStatus.COMPLETED,
-                    revision: 2n,
-                    result: anyPack(GoToTaskResultSchema, create(GoToTaskResultSchema)),
-                  }),
-                });
-              },
-            });
-            service(PathfinderService, {
-              planPath() {
-                return {
-                  plan: {
-                    status: PathPlanStatus.COMPLETE,
-                    start: {
-                      x: 0,
-                      y: 64,
-                      z: 0,
-                      dimension: "minecraft:overworld",
-                    },
-                    steps: [],
-                    blocksToBreak: [],
-                    blocksToPlace: [],
-                    maximumTicks: 0n,
-                    partialReason: undefined,
-                  },
-                };
-              },
-            });
-          });
-          const result = yield* Effect.scoped(
-            Effect.gen(function* () {
-              const soulfire = yield* SoulFire.connect({
-                baseUrl: "https://soulfire.example.com",
-                transport,
-              });
-              const action = yield* soulfire
-                .instance("instance-id")
-                .bot("bot-id")
-                .sendChat("hello");
-              const example = yield* soulfire.plugins.require(examplePlugin);
-              const echoed = yield* example.echo("instance-id", "effect");
-              const task = yield* soulfire
-                .instance("instance-id")
-                .bot("bot-id")
-                .tasks.start(GoToTaskSchema, {}, GoToTaskResultSchema);
-              const taskResult = yield* task.result();
-              const plan = yield* soulfire
-                .instance("instance-id")
-                .bot("bot-id")
-                .pathfinder.plan(goals.block({ x: 4, y: 64, z: -2 }));
-              const ticks = yield* Stream.runCollect(example.watchTicks("instance-id", 3));
-              return {
-                actionId: action.actionId,
-                echoed: echoed.message,
-                ticks: [...ticks].map((tick) => tick.sequence),
-                taskResultType: taskResult.$typeName,
-                pathStatus: plan.status,
-                serverId: soulfire.server.id,
-                hasPluginRpc: soulfire.capabilities.supports("plugin.rpc.v1"),
-              };
+  effectTest("adapts an Effect Platform HTTP client to ConnectRPC fetch", () =>
+    Effect.gen(function* () {
+      const requests: string[] = [];
+      const httpClient = HttpClient.make((request, url) => {
+        requests.push(`${request.method} ${url.pathname}`);
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response("ok", {
+              headers: { "X-Test": "effect-platform" },
+              status: 201,
             }),
-          );
-          expect(result).toStrictEqual({
-            actionId: "00000000-0000-0000-0000-000000000002",
-            echoed: "effect",
-            serverId: "server-id",
-            hasPluginRpc: true,
-            ticks: [1, 2, 3],
-            taskResultType: "soulfire.v1.GoToTaskResult",
-            pathStatus: PathPlanStatus.COMPLETE,
-          });
+          ),
+        );
+      });
+      const fetch = makeEffectHttpClientFetch(httpClient);
+      const response = yield* Effect.promise(() =>
+        fetch("https://soulfire.example.com/soulfire.v1.SdkService/Handshake", {
+          body: new Uint8Array([1, 2, 3]),
+          method: "POST",
         }),
-      ),
-    ));
+      );
+      expect(requests).toStrictEqual(["POST /soulfire.v1.SdkService/Handshake"]);
+      expect(response.status).toBe(201);
+      expect(response.headers.get("X-Test")).toBe("effect-platform");
+      const body1 = yield* Effect.promise(() => response.text());
+      expect(body1).toBe("ok");
+    }),
+  );
 
-  it("invokes unknown plugin unary and streaming methods reflectively", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const transport = createRouterTransport(({ service }) => {
-            registerExamplePlugin(service);
-          });
-          const plugin = new ReflectivePlugin(
-            create(PluginApiDescriptorSchema, {
-              pluginId: "example",
-              pluginVersion: "1.0.0",
-              services: [
-                {
-                  name: "ExamplePluginService",
-                  fullName: "soulfire.plugin.example.v1.ExamplePluginService",
-                },
-              ],
-            }),
-            createRegistry(file_soulfire_plugin_example_v1_example),
-            transport,
-          );
-          const response = yield* plugin.call(
-            "soulfire.plugin.example.v1.ExamplePluginService",
-            "Echo",
-            { instanceId: "instance-id", message: "reflective" },
-          );
-          const collected = yield* Stream.runCollect(
-            Stream.map(
-              plugin.stream("soulfire.plugin.example.v1.ExamplePluginService", "WatchTicks", {
-                instanceId: "instance-id",
-                count: 3,
-              }),
-              (tick) => tick.json,
-            ),
-          );
-          const ticks = [...collected];
-          expect(response).toMatchObject({
-            typeName: "soulfire.plugin.example.v1.EchoResponse",
-            json: { message: "reflective" },
-          });
-          expect(ticks).toStrictEqual([{ sequence: 1 }, { sequence: 2 }, { sequence: 3 }]);
-        }),
-      ),
-    ));
-
-  it("adapts an Effect Platform HTTP client to ConnectRPC fetch", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const requests: string[] = [];
-          const httpClient = HttpClient.make((request, url) => {
-            requests.push(`${request.method} ${url.pathname}`);
-            return Effect.succeed(
-              HttpClientResponse.fromWeb(
-                request,
-                new Response("ok", {
-                  headers: { "X-Test": "effect-platform" },
-                  status: 201,
+  effectTest("maintains synchronized session state from snapshots and deltas", () =>
+    Effect.gen(function* () {
+      let releaseDelta: (() => void) | undefined;
+      const deltaGate = new Promise<void>((resolve) => {
+        releaseDelta = resolve;
+      });
+      const transport = createRouterTransport(({ service }) => {
+        service(SdkService, {
+          handshake() {
+            return handshakeResponse();
+          },
+        });
+        service(BotLiveService, {
+          async *watchBotEvents() {
+            yield create(BotEventSchema, {
+              envelope: {
+                botId: "bot-id",
+                sequence: 1n,
+                snapshotRevision: 1n,
+                streamEpoch: "00000000-0000-0000-0000-000000000001",
+              },
+              event: {
+                case: "snapshot",
+                value: create(BotLiveStateSchema, {
+                  health: 20,
+                  maxHealth: 20,
+                  x: 1,
+                  y: 64,
+                  z: 2,
                 }),
-              ),
-            );
-          });
-          const fetch = makeEffectHttpClientFetch(httpClient);
-          const response = yield* Effect.promise(() =>
-            fetch("https://soulfire.example.com/soulfire.v1.SdkService/Handshake", {
-              body: new Uint8Array([1, 2, 3]),
-              method: "POST",
-            }),
-          );
-          expect(requests).toStrictEqual(["POST /soulfire.v1.SdkService/Handshake"]);
-          expect(response.status).toBe(201);
-          expect(response.headers.get("X-Test")).toBe("effect-platform");
-          const body1 = yield* Effect.promise(() => response.text());
-          expect(body1).toBe("ok");
-        }),
-      ),
-    ));
-
-  it("maintains synchronized session state from snapshots and deltas", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          let releaseDelta: (() => void) | undefined;
-          const deltaGate = new Promise<void>((resolve) => {
-            releaseDelta = resolve;
-          });
-          const transport = createRouterTransport(({ service }) => {
-            service(SdkService, {
-              handshake() {
-                return handshakeResponse();
               },
             });
-            service(BotLiveService, {
-              async *watchBotEvents() {
-                yield create(BotEventSchema, {
-                  envelope: {
-                    botId: "bot-id",
-                    sequence: 1n,
-                    snapshotRevision: 1n,
-                    streamEpoch: "00000000-0000-0000-0000-000000000001",
-                  },
-                  event: {
-                    case: "snapshot",
-                    value: create(BotLiveStateSchema, {
-                      health: 20,
-                      maxHealth: 20,
-                      x: 1,
-                      y: 64,
-                      z: 2,
-                    }),
-                  },
-                });
-                await deltaGate;
-                yield create(BotEventSchema, {
-                  envelope: {
-                    botId: "bot-id",
-                    sequence: 2n,
-                    snapshotRevision: 1n,
-                    streamEpoch: "00000000-0000-0000-0000-000000000001",
-                  },
-                  event: {
-                    case: "stateDelta",
-                    value: {
-                      health: 14,
-                      x: 3,
-                    },
-                  },
-                });
-                await new Promise(() => {});
+            await deltaGate;
+            yield create(BotEventSchema, {
+              envelope: {
+                botId: "bot-id",
+                sequence: 2n,
+                snapshotRevision: 1n,
+                streamEpoch: "00000000-0000-0000-0000-000000000001",
+              },
+              event: {
+                case: "stateDelta",
+                value: {
+                  health: 14,
+                  x: 3,
+                },
               },
             });
-          });
-          const soulfire = yield* SoulFire.connect({
-            baseUrl: "https://soulfire.example.com",
-            transport,
-          });
-          const session = yield* soulfire.instance("instance-id").bot("bot-id").observe();
-          expect(session.state.player?.health).toBe(20);
-          const delta = session.once("stateDelta");
-          releaseDelta?.();
-          yield* delta;
-          expect(session.state.player).toMatchObject({
-            health: 14,
-            maxHealth: 20,
-            x: 3,
-            y: 64,
-            z: 2,
-          });
-          expect(session.state.sequence).toBe(2n);
-          yield* session.close();
-          yield* soulfire.close();
-        }),
-      ),
-    ));
+            await new Promise(() => {});
+          },
+        });
+      });
+      const soulfire = yield* SoulFire.connect({
+        baseUrl: "https://soulfire.example.com",
+        transport,
+      });
+      const session = yield* soulfire.instance("instance-id").bot("bot-id").observe();
+      expect(session.state.player?.health).toBe(20);
+      const delta = session.once("stateDelta");
+      releaseDelta?.();
+      yield* delta;
+      expect(session.state.player).toMatchObject({
+        health: 14,
+        maxHealth: 20,
+        x: 3,
+        y: 64,
+        z: 2,
+      });
+      expect(session.state.sequence).toBe(2n);
+      yield* session.close();
+      yield* soulfire.close();
+    }),
+  );
 
-  it("keeps bot event watches open past the client's default timeout", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const deadlines: (number | undefined)[] = [];
-          const transport = createRouterTransport(
-            ({ service }) => {
-              service(SdkService, {
-                handshake() {
-                  return handshakeResponse();
-                },
-              });
-              service(BotLiveService, {
-                async *watchBotEvents(_request, context) {
-                  deadlines.push(context.timeoutMs());
-                  await new Promise((resolve) => {
-                    setTimeout(resolve, 100);
-                  });
-                  yield create(BotEventSchema, {
-                    envelope: { botId: "bot-id", sequence: 1n, streamEpoch: "epoch" },
-                    event: { case: "heartbeat", value: {} },
-                  });
-                  await new Promise(() => {});
-                },
-              });
+  effectTest("keeps bot event watches open past the client's default timeout", () =>
+    Effect.gen(function* () {
+      const deadlines: (number | undefined)[] = [];
+      const transport = createRouterTransport(
+        ({ service }) => {
+          service(SdkService, {
+            handshake() {
+              return handshakeResponse();
             },
-            { transport: { defaultTimeoutMs: 20 } },
-          );
-          const soulfire = yield* SoulFire.connect({
-            baseUrl: "https://soulfire.example.com",
-            transport,
           });
-          const bot = soulfire.instance("instance-id").bot("bot-id");
-          const event = yield* bot.events().pipe(Stream.runHead);
-          const session = yield* bot.observe({ filter: {} });
-          expect(event._tag).toBe("Some");
-          expect(session.state.sequence).toBe(1n);
-          expect(deadlines).toStrictEqual([undefined, undefined]);
-          yield* session.close();
-          yield* soulfire.close();
-        }),
-      ),
-    ));
+          service(BotLiveService, {
+            async *watchBotEvents(_request, context) {
+              deadlines.push(context.timeoutMs());
+              await new Promise((resolve) => {
+                setTimeout(resolve, 100);
+              });
+              yield create(BotEventSchema, {
+                envelope: { botId: "bot-id", sequence: 1n, streamEpoch: "epoch" },
+                event: { case: "heartbeat", value: {} },
+              });
+              await new Promise(() => {});
+            },
+          });
+        },
+        { transport: { defaultTimeoutMs: 20 } },
+      );
+      const soulfire = yield* SoulFire.connect({
+        baseUrl: "https://soulfire.example.com",
+        transport,
+      });
+      const bot = soulfire.instance("instance-id").bot("bot-id");
+      const event = yield* bot.events().pipe(Stream.runHead);
+      const session = yield* bot.observe({ filter: {} });
+      expect(event._tag).toBe("Some");
+      expect(session.state.sequence).toBe(1n);
+      expect(deadlines).toStrictEqual([undefined, undefined]);
+      yield* session.close();
+      yield* soulfire.close();
+    }),
+  );
 
-  it("indexes semantic entity and block snapshots from live events", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          let releaseWorldEvents: (() => void) | undefined;
-          const worldEventGate = new Promise<void>((resolve) => {
-            releaseWorldEvents = resolve;
-          });
-          const transport = createRouterTransport(({ service }) => {
-            service(SdkService, {
-              handshake() {
-                return handshakeResponse();
+  effectTest("indexes semantic entity and block snapshots from live events", () =>
+    Effect.gen(function* () {
+      let releaseWorldEvents: (() => void) | undefined;
+      const worldEventGate = new Promise<void>((resolve) => {
+        releaseWorldEvents = resolve;
+      });
+      const transport = createRouterTransport(({ service }) => {
+        service(SdkService, {
+          handshake() {
+            return handshakeResponse();
+          },
+        });
+        service(BotLiveService, {
+          async *watchBotEvents() {
+            yield create(BotEventSchema, {
+              envelope: {
+                botId: "bot-id",
+                sequence: 1n,
+                snapshotRevision: 1n,
+                streamEpoch: "00000000-0000-0000-0000-000000000001",
+              },
+              event: {
+                case: "snapshot",
+                value: create(BotLiveStateSchema, {}),
               },
             });
-            service(BotLiveService, {
-              async *watchBotEvents() {
-                yield create(BotEventSchema, {
-                  envelope: {
-                    botId: "bot-id",
-                    sequence: 1n,
-                    snapshotRevision: 1n,
-                    streamEpoch: "00000000-0000-0000-0000-000000000001",
+            await worldEventGate;
+            yield create(BotEventSchema, {
+              envelope: {
+                botId: "bot-id",
+                sequence: 2n,
+                snapshotRevision: 2n,
+                streamEpoch: "00000000-0000-0000-0000-000000000001",
+              },
+              event: {
+                case: "entityEvent",
+                value: {
+                  kind: EntityEventKind.ENTITY_EVENT_SPAWN,
+                  entity: {
+                    entityId: 42,
+                    entityType: "minecraft:zombie",
+                    position: { x: 2, y: 64, z: 3 },
                   },
-                  event: {
-                    case: "snapshot",
-                    value: create(BotLiveStateSchema, {}),
-                  },
-                });
-                await worldEventGate;
-                yield create(BotEventSchema, {
-                  envelope: {
-                    botId: "bot-id",
-                    sequence: 2n,
-                    snapshotRevision: 2n,
-                    streamEpoch: "00000000-0000-0000-0000-000000000001",
-                  },
-                  event: {
-                    case: "entityEvent",
-                    value: {
-                      kind: EntityEventKind.ENTITY_EVENT_SPAWN,
-                      entity: {
-                        entityId: 42,
-                        entityType: "minecraft:zombie",
-                        position: { x: 2, y: 64, z: 3 },
-                      },
-                      snapshot: {
-                        reference: {
-                          connectionEpoch: "00000000-0000-0000-0000-000000000002",
-                          networkId: 42,
-                        },
-                        entityType: "minecraft:zombie",
-                        health: 20,
-                      },
+                  snapshot: {
+                    reference: {
+                      connectionEpoch: "00000000-0000-0000-0000-000000000002",
+                      networkId: 42,
                     },
+                    entityType: "minecraft:zombie",
+                    health: 20,
                   },
-                });
-                yield create(BotEventSchema, {
-                  envelope: {
-                    botId: "bot-id",
-                    sequence: 3n,
-                    snapshotRevision: 3n,
-                    streamEpoch: "00000000-0000-0000-0000-000000000001",
-                  },
-                  event: {
-                    case: "blockUpdate",
-                    value: {
-                      position: {
-                        dimension: "minecraft:overworld",
-                        x: 1,
-                        y: 64,
-                        z: 2,
-                      },
-                      oldBlockId: "minecraft:stone",
-                      newBlockId: "minecraft:oak_log",
-                      block: {
-                        blockId: "minecraft:oak_log",
-                        properties: { axis: "y" },
-                      },
-                    },
-                  },
-                });
-                await new Promise(() => {});
+                },
               },
             });
-          });
-          const soulfire = yield* SoulFire.connect({
-            baseUrl: "https://soulfire.example.com",
-            transport,
-          });
-          const session = yield* soulfire.instance("instance-id").bot("bot-id").observe();
-          const blockUpdate = session.once("blockUpdate");
-          releaseWorldEvents?.();
-          yield* blockUpdate;
-          expect(session.state.entitySnapshots.get(42)).toMatchObject({
-            entityType: "minecraft:zombie",
-            health: 20,
-          });
-          expect(session.state.blockSnapshots.get("minecraft:overworld:1:64:2")).toMatchObject({
-            blockId: "minecraft:oak_log",
-            properties: { axis: "y" },
-          });
-          yield* session.close();
-          yield* soulfire.close();
-        }),
-      ),
-    ));
+            yield create(BotEventSchema, {
+              envelope: {
+                botId: "bot-id",
+                sequence: 3n,
+                snapshotRevision: 3n,
+                streamEpoch: "00000000-0000-0000-0000-000000000001",
+              },
+              event: {
+                case: "blockUpdate",
+                value: {
+                  position: {
+                    dimension: "minecraft:overworld",
+                    x: 1,
+                    y: 64,
+                    z: 2,
+                  },
+                  oldBlockId: "minecraft:stone",
+                  newBlockId: "minecraft:oak_log",
+                  block: {
+                    blockId: "minecraft:oak_log",
+                    properties: { axis: "y" },
+                  },
+                },
+              },
+            });
+            await new Promise(() => {});
+          },
+        });
+      });
+      const soulfire = yield* SoulFire.connect({
+        baseUrl: "https://soulfire.example.com",
+        transport,
+      });
+      const session = yield* soulfire.instance("instance-id").bot("bot-id").observe();
+      const blockUpdate = session.once("blockUpdate");
+      releaseWorldEvents?.();
+      yield* blockUpdate;
+      expect(session.state.entitySnapshots.get(42)).toMatchObject({
+        entityType: "minecraft:zombie",
+        health: 20,
+      });
+      expect(session.state.blockSnapshots.get("minecraft:overworld:1:64:2")).toMatchObject({
+        blockId: "minecraft:oak_log",
+        properties: { axis: "y" },
+      });
+      yield* session.close();
+      yield* soulfire.close();
+    }),
+  );
 
   it("reduces environment, social, boss-bar, and scoreboard state", () => {
     let state = emptyBotSessionState();
@@ -793,50 +761,44 @@ function registerExamplePlugin(
 }
 
 describe("release resolution", () => {
-  it("uses the latest official SoulFire release by default", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fetch = vi.fn<() => Promise<Response>>(() =>
-            Promise.resolve(
-              Response.json({
-                assets: [],
-                tag_name: "2.9.1",
-              }),
-            ),
-          );
-          const release = yield* Effect.promise(() => resolveRelease(undefined, fetch));
-          expect(release.tag_name).toBe("2.9.1");
-          expect(fetch).toHaveBeenCalledWith(
-            "https://api.github.com/repos/soulfiremc-com/SoulFire/releases/latest",
-            objectContaining({
-              headers: objectContaining({
-                "User-Agent": "@soulfiremc/sdk",
-              }),
-            }),
-          );
+  effectTest("uses the latest official SoulFire release by default", () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<() => Promise<Response>>(() =>
+        Promise.resolve(
+          Response.json({
+            assets: [],
+            tag_name: "2.9.1",
+          }),
+        ),
+      );
+      const release = yield* Effect.promise(() => resolveRelease(undefined, fetch));
+      expect(release.tag_name).toBe("2.9.1");
+      expect(fetch).toHaveBeenCalledWith(
+        "https://api.github.com/repos/soulfiremc-com/SoulFire/releases/latest",
+        objectContaining({
+          headers: objectContaining({
+            "User-Agent": "@soulfiremc/sdk",
+          }),
         }),
-      ),
-    ));
+      );
+    }),
+  );
 
-  it("escapes an explicitly requested release tag", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fetch = vi.fn<() => Promise<Response>>(() =>
-            Promise.resolve(
-              Response.json({
-                assets: [],
-                tag_name: "release/candidate",
-              }),
-            ),
-          );
-          yield* Effect.promise(() => resolveRelease("release/candidate", fetch));
-          expect(fetch).toHaveBeenCalledWith(
-            "https://api.github.com/repos/soulfiremc-com/SoulFire/releases/tags/release%2Fcandidate",
-            expect.anything(),
-          );
-        }),
-      ),
-    ));
+  effectTest("escapes an explicitly requested release tag", () =>
+    Effect.gen(function* () {
+      const fetch = vi.fn<() => Promise<Response>>(() =>
+        Promise.resolve(
+          Response.json({
+            assets: [],
+            tag_name: "release/candidate",
+          }),
+        ),
+      );
+      yield* Effect.promise(() => resolveRelease("release/candidate", fetch));
+      expect(fetch).toHaveBeenCalledWith(
+        "https://api.github.com/repos/soulfiremc-com/SoulFire/releases/tags/release%2Fcandidate",
+        expect.anything(),
+      );
+    }),
+  );
 });

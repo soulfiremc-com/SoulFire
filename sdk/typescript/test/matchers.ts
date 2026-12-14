@@ -1,7 +1,8 @@
-import { expect } from "vitest";
+import { expect } from "bun:test";
 
-// Vitest types its asymmetric matchers as `any` so they fit anywhere. This
-// wrapper returns `unknown` instead, which every assertion accepts, so `any`
-// does not leak into the expected values.
-
-export const objectContaining = (expected: object): unknown => expect.objectContaining(expected);
+// Bun types its asymmetric matchers as `AsymmetricMatcher` or `any`. The typed
+// assertions reject the first inside expected values. This wrapper returns `never`,
+// which fits any expected value without letting `any` leak into it.
+// oxlint-disable typescript/no-unsafe-type-assertion -- A matcher stands in for any expected value.
+export const objectContaining = (expected: object): never =>
+  expect.objectContaining(expected) as never;

@@ -68,7 +68,7 @@
     "check:browser": "node scripts/check-browser-bundle.ts",
     "clean": "node scripts/clean-dist.ts",
     "prepack": "bun run build",
-    "test": "vitest run",
+    "test": "bun test",
     "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
@@ -80,11 +80,11 @@
     "@effect/platform-node": "4.2.1",
     "@types/node": "26.6.11",
     "adm-zip": "0.6.1",
+    "bun-types": "1.4.5",
     "effect": "4.2.1",
     "esbuild": "0.28.2",
     "tar": "8.1.5",
-    "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "typescript": "7.0.2"
   },
   "peerDependencies": {
     "effect": "^4.0.0"

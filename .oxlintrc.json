@@ -410,6 +410,16 @@
       }
     },
     {
+      "files": ["sdk/*/test/**/*.ts"],
+      "rules": {
+        // Each effectTest body is a test entry point. It provides its own test layers, builds
+        // fixture timestamps with Date and asserts on yielded values inline.
+        "effecttsgo/strict-effect-provide": "off",
+        "effecttsgo/global-date-in-effect": "off",
+        "effecttsgo/yield-in-call-argument": "off"
+      }
+    },
+    {
       "files": ["sdk/*/test/**/*.ts", "sdk/typescript/src/bot.generated.ts"],
       "rules": {
         // Keep the style-only rewrite out of SDK test fixtures and generated wrappers.

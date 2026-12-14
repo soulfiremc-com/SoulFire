@@ -1,5 +1,6 @@
 import { Effect, Record as EffectRecord } from "effect";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
+import { effectTest, runEffectTest } from "./effect-test.js";
 
 import {
   abandonActiveDurableSkill,
@@ -49,44 +50,43 @@ describe("durable beat-game skills", () => {
     expect(durableSkillKindForDecision(decision)).toBe(expected);
   });
 
-  it("preserves one portal workspace through interruption and restart", async () => {
-    const initial = checkpoint(BeatGamePhase.ENTER_NETHER);
-    const decision = {
-      type: "build-and-enter-nether",
-      action: "build-and-enter-nether",
-    } as const;
-    const started = startOrResumeDurableSkill(initial, decision, now, () => "portal-skill");
-    const workspace = portalWorkspace();
-    const reserved = advanceDurableSkill(started, "construct-frame", now, {
-      portalWorkspace: workspace,
-      targets: [workspace.origin],
-      protectedBlocks: workspace.protectedBlocks,
-    });
-    const suspended = suspendDurableSkill(reserved, "nearby hostile", "2026-08-28T12:00:01.000Z");
-    const store = new InMemoryBeatGameCheckpointStore();
-    const saved = await Effect.runPromise(store.save(suspended, undefined));
-    const restored = required(
-      await Effect.runPromise(store.load(saved.runId)),
-      "the restored checkpoint",
-    );
+  effectTest("preserves one portal workspace through interruption and restart", () =>
+    Effect.gen(function* () {
+      const initial = checkpoint(BeatGamePhase.ENTER_NETHER);
+      const decision = {
+        type: "build-and-enter-nether",
+        action: "build-and-enter-nether",
+      } as const;
+      const started = startOrResumeDurableSkill(initial, decision, now, () => "portal-skill");
+      const workspace = portalWorkspace();
+      const reserved = advanceDurableSkill(started, "construct-frame", now, {
+        portalWorkspace: workspace,
+        targets: [workspace.origin],
+        protectedBlocks: workspace.protectedBlocks,
+      });
+      const suspended = suspendDurableSkill(reserved, "nearby hostile", "2026-08-28T12:00:01.000Z");
+      const store = new InMemoryBeatGameCheckpointStore();
+      const saved = yield* store.save(suspended, undefined);
+      const restored = required(yield* store.load(saved.runId), "the restored checkpoint");
 
-    expect(restored.activeSkill).toMatchObject({
-      skillId: "portal-skill",
-      status: BeatGameDurableSkillStatus.SUSPENDED,
-      substep: "construct-frame",
-      retries: { "nearby hostile": 1 },
-    });
-    expect(latestResumablePortalWorkspace(restored)).toStrictEqual(workspace);
+      expect(restored.activeSkill).toMatchObject({
+        skillId: "portal-skill",
+        status: BeatGameDurableSkillStatus.SUSPENDED,
+        substep: "construct-frame",
+        retries: { "nearby hostile": 1 },
+      });
+      expect(latestResumablePortalWorkspace(restored)).toStrictEqual(workspace);
 
-    const resumed = startOrResumeDurableSkill(
-      restored,
-      decision,
-      "2026-08-28T12:00:02.000Z",
-      () => "must-not-replace",
-    );
-    expect(resumed.activeSkill?.skillId).toBe("portal-skill");
-    expect(resumed.activeSkill?.status).toBe(BeatGameDurableSkillStatus.ACTIVE);
-  });
+      const resumed = startOrResumeDurableSkill(
+        restored,
+        decision,
+        "2026-08-28T12:00:02.000Z",
+        () => "must-not-replace",
+      );
+      expect(resumed.activeSkill?.skillId).toBe("portal-skill");
+      expect(resumed.activeSkill?.status).toBe(BeatGameDurableSkillStatus.ACTIVE);
+    }),
+  );
 
   it("keeps an abandoned skill's portal site resumable unless the site is abandoned too", () => {
     const decision = {
@@ -213,46 +213,45 @@ describe("durable beat-game skills", () => {
 
   it.each(EffectRecord.values(BeatGameDurableSkillKind))(
     "round-trips %s state through the checkpoint store",
-    async (kind) => {
-      const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD);
-      const activeSkill: BeatGameDurableSkillState = {
-        skillId: `skill-${kind}`,
-        kind,
-        phase: initial.planner.phase,
-        action: `exercise-${kind}`,
-        status: BeatGameDurableSkillStatus.ACTIVE,
-        substep: "observe",
-        targets: [
-          initial.memory.eyeSamples[0]?.origin ?? {
-            x: 0,
-            y: 64,
-            z: 0,
-            dimension: "minecraft:overworld",
-          },
-        ],
-        protectedBlocks: [],
-        protectedItemIds: [],
-        completedWorldChanges: [],
-        requiredResources: {},
-        retries: {},
-        startedAt: now,
-        updatedAt: now,
-      };
-      const store = new InMemoryBeatGameCheckpointStore();
-      const saved = await Effect.runPromise(
-        store.save(
-          {
-            ...initial,
-            activeSkill,
-          },
-          undefined,
-        ),
-      );
+    (kind) =>
+      runEffectTest(() =>
+        Effect.gen(function* () {
+          const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD);
+          const activeSkill: BeatGameDurableSkillState = {
+            skillId: `skill-${kind}`,
+            kind,
+            phase: initial.planner.phase,
+            action: `exercise-${kind}`,
+            status: BeatGameDurableSkillStatus.ACTIVE,
+            substep: "observe",
+            targets: [
+              initial.memory.eyeSamples[0]?.origin ?? {
+                x: 0,
+                y: 64,
+                z: 0,
+                dimension: "minecraft:overworld",
+              },
+            ],
+            protectedBlocks: [],
+            protectedItemIds: [],
+            completedWorldChanges: [],
+            requiredResources: {},
+            retries: {},
+            startedAt: now,
+            updatedAt: now,
+          };
+          const store = new InMemoryBeatGameCheckpointStore();
+          const saved = yield* store.save(
+            {
+              ...initial,
+              activeSkill,
+            },
+            undefined,
+          );
 
-      expect((await Effect.runPromise(store.load(saved.runId)))?.activeSkill).toStrictEqual(
-        activeSkill,
-      );
-    },
+          expect((yield* store.load(saved.runId))?.activeSkill).toStrictEqual(activeSkill);
+        }),
+      ),
   );
 });
 

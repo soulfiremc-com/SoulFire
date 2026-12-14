@@ -2,14 +2,16 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { create } from "@bufbuild/protobuf";
 import { Deferred, Effect, Fiber, Stream } from "effect";
 import { TestClock } from "effect/testing";
-import { describe, expect, it } from "vitest";
+import { describe, expect } from "bun:test";
+import { effectTest } from "./effect-test.js";
 import { rpcError } from "../src/errors.js";
 import { BotEventSchema } from "../src/generated/soulfire/bot_live_pb.js";
 import { BotSession, type BotEventStreamFactory } from "../src/session.js";
 
 describe("observation scopes", () => {
-  it("resumes after a stream failure and releases the reconnected subscription", () =>
-    Effect.runPromise(
+  effectTest(
+    "resumes after a stream failure and releases the reconnected subscription",
+    () =>
       Effect.scoped(
         Effect.gen(function* () {
           const requests: Parameters<BotEventStreamFactory>[0][] = [];
@@ -68,11 +70,13 @@ describe("observation scopes", () => {
           yield* session.close();
           expect(active).toBe(0);
         }),
-      ).pipe(Effect.provide(TestClock.layer())),
-    ));
+      ),
+    { layer: TestClock.layer() },
+  );
 
-  it("resumes after the transport cancels a stream the session still uses", () =>
-    Effect.runPromise(
+  effectTest(
+    "resumes after the transport cancels a stream the session still uses",
+    () =>
       Effect.scoped(
         Effect.gen(function* () {
           let attempts = 0;
@@ -99,58 +103,53 @@ describe("observation scopes", () => {
           expect(attempts).toBe(2);
           expect(session.state.sequence).toBe(2n);
         }),
-      ).pipe(Effect.provide(TestClock.layer())),
-    ));
+      ),
+    { layer: TestClock.layer() },
+  );
 
-  it("closes a subscription interrupted before its first event", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          let active = 0;
-          const started = yield* Deferred.make<undefined>();
-          const open = BotSession.open(() =>
-            Stream.unwrap(
-              Effect.acquireRelease(
-                Effect.sync(() => {
-                  active += 1;
-                }),
-                () =>
-                  Effect.sync(() => {
-                    active -= 1;
-                  }),
-              ).pipe(
-                Effect.tap(() => Deferred.succeed(started, undefined)),
-                Effect.as(Stream.never),
-              ),
-            ),
-          );
-          const fiber = yield* open.pipe(Effect.forkScoped);
-          yield* Deferred.await(started);
-          yield* Fiber.interrupt(fiber);
-          expect(active).toBe(0);
-        }),
-      ),
-    ));
-  it("propagates terminal RPC failures to current and later subscribers", () =>
-    Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const release = yield* Deferred.make<undefined>();
-          const failure = rpcError("watch", new ConnectError("revoked", Code.PermissionDenied));
-          const session = yield* BotSession.open(() =>
-            Stream.concat(
-              Stream.make(create(BotEventSchema, { envelope: { sequence: 1n } })),
-              Stream.fromEffect(Deferred.await(release).pipe(Effect.andThen(Effect.fail(failure)))),
-            ),
-          );
-          const waiter = yield* session.once("stateDelta").pipe(Effect.forkScoped);
-          yield* Effect.yieldNow;
-          yield* Deferred.succeed(release, undefined);
-          const joined = yield* Fiber.join(waiter).pipe(Effect.flip);
-          expect(joined).toBe(failure);
-          const result = yield* session.once("stateDelta").pipe(Effect.flip);
-          expect(result).toBe(failure);
-        }),
-      ),
-    ));
+  effectTest("closes a subscription interrupted before its first event", () =>
+    Effect.gen(function* () {
+      let active = 0;
+      const started = yield* Deferred.make<undefined>();
+      const open = BotSession.open(() =>
+        Stream.unwrap(
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              active += 1;
+            }),
+            () =>
+              Effect.sync(() => {
+                active -= 1;
+              }),
+          ).pipe(
+            Effect.tap(() => Deferred.succeed(started, undefined)),
+            Effect.as(Stream.never),
+          ),
+        ),
+      );
+      const fiber = yield* open.pipe(Effect.forkScoped);
+      yield* Deferred.await(started);
+      yield* Fiber.interrupt(fiber);
+      expect(active).toBe(0);
+    }),
+  );
+  effectTest("propagates terminal RPC failures to current and later subscribers", () =>
+    Effect.gen(function* () {
+      const release = yield* Deferred.make<undefined>();
+      const failure = rpcError("watch", new ConnectError("revoked", Code.PermissionDenied));
+      const session = yield* BotSession.open(() =>
+        Stream.concat(
+          Stream.make(create(BotEventSchema, { envelope: { sequence: 1n } })),
+          Stream.fromEffect(Deferred.await(release).pipe(Effect.andThen(Effect.fail(failure)))),
+        ),
+      );
+      const waiter = yield* session.once("stateDelta").pipe(Effect.forkScoped);
+      yield* Effect.yieldNow;
+      yield* Deferred.succeed(release, undefined);
+      const joined = yield* Fiber.join(waiter).pipe(Effect.flip);
+      expect(joined).toBe(failure);
+      const result = yield* session.once("stateDelta").pipe(Effect.flip);
+      expect(result).toBe(failure);
+    }),
+  );
 });

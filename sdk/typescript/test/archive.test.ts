@@ -1,3 +1,6 @@
+// Bun types `resolves` and `rejects` matchers as synchronous, but they return promises that the
+// tests must await.
+// oxlint-disable typescript/await-thenable, typescript/no-confusing-void-expression -- See above.
 import {
   link,
   mkdir,
@@ -13,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import AdmZip from "adm-zip";
 import * as tar from "tar";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { extractTarGz, extractZip } from "../src/archive.js";
 
 let workspace: string;

@@ -50,7 +50,7 @@
     "smoke:controlled": "SOULFIRE_E2E_CONTROLLED=true bun run smoke:e2e",
     "smoke:qualify": "node --experimental-strip-types smoke/qualify.ts",
     "smoke:qualify:controlled": "SOULFIRE_QUALIFICATION_CONTROLLED=true node --experimental-strip-types smoke/qualify.ts",
-    "test": "vitest run",
+    "test": "bun test --parallel",
     "typecheck": "tsrs --noEmit",
     "typecheck:smoke": "tsrs -p smoke/tsconfig.json --noEmit"
   },
@@ -62,10 +62,10 @@
     "@connectrpc/connect": "2.3.2",
     "@effect/platform-node": "4.2.1",
     "@types/node": "26.6.11",
+    "bun-types": "1.4.5",
     "effect": "4.2.1",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2",
-    "vitest": "5.1.2"
+    "typescript": "7.0.2"
   },
   "peerDependencies": {
     "effect": "^4.0.0"
