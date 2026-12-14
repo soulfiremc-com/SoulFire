@@ -63,6 +63,34 @@ describe("beat-game checkpoint stores", () => {
     await expect(Effect.runPromise(store.load(initial.runId))).resolves.toBeUndefined();
   });
 
+  it("waits for a held lock and releases its own lock after saving", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "soulfire-beat-game-"));
+    temporaryDirectories.push(directory);
+    const store = new JsonFileBeatGameCheckpointStore(directory, { lockTimeoutMs: 100 });
+    const initial = checkpoint(BeatGamePhase.LOCATE_STRONGHOLD);
+    await Effect.runPromise(store.save(initial, undefined));
+    const checkpointFile = (await readdir(directory)).find((file) => file.endsWith(".json"));
+    await expect(readdir(directory)).resolves.toStrictEqual([checkpointFile]);
+
+    await writeFile(join(directory, `${checkpointFile ?? ""}.lock`), "1\n");
+    const blocked = await Effect.runPromise(
+      store.save({ ...initial, revision: 2 }, 1).pipe(Effect.flip),
+    );
+    expect(blocked.message).toBe("Could not save checkpoint run-1");
+    expect(blocked.cause).toBeInstanceOf(Error);
+    expect(String(blocked.cause)).toContain("Timed out waiting for checkpoint lock");
+
+    const staleStore = new JsonFileBeatGameCheckpointStore(directory, { staleLockMs: 1 });
+    await expect(
+      Effect.runPromise(
+        Effect.sleep("10 millis").pipe(
+          Effect.andThen(staleStore.save({ ...initial, revision: 2 }, 1)),
+        ),
+      ),
+    ).resolves.toMatchObject({ revision: 2 });
+    await expect(readdir(directory)).resolves.toStrictEqual([checkpointFile]);
+  });
+
   it("rejects structurally corrupt durable checkpoints", async () => {
     const directory = await mkdtemp(join(tmpdir(), "soulfire-beat-game-"));
     temporaryDirectories.push(directory);

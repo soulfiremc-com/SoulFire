@@ -1,10 +1,9 @@
-import { mkdir, open, readFile, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm, stat, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 
-import { Effect } from "effect";
+import { Clock, Effect, Schema } from "effect";
 
-import { BeatGameCheckpointError } from "./errors.js";
+import type { BeatGameCheckpointError } from "./errors.js";
 import type { BeatGameCheckpoint } from "./model.js";
 import {
   assertValidCheckpoint,
@@ -17,6 +16,20 @@ export interface JsonFileCheckpointStoreOptions {
   readonly lockTimeoutMs?: number;
   readonly staleLockMs?: number;
 }
+
+/// A file operation failed. The public store methods turn it into a
+/// BeatGameCheckpointError and keep the original error as its cause.
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class CheckpointFileError extends Schema.TaggedError<
+  CheckpointFileError,
+  { readonly brand: unique symbol }
+>()("CheckpointFileError", { cause: Schema.Unknown }) {}
+
+const CheckpointJson = Schema.fromJsonString(Schema.Unknown, { space: 2 });
+const decodeCheckpointJson = Schema.decodeUnknownEffect(CheckpointJson);
+const encodeCheckpointJson = Schema.encodeEffect(CheckpointJson);
+
+const LOCK_RETRY_DELAY = "50 millis";
 
 export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore {
   private readonly directory: string;
@@ -32,185 +45,237 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
   public readonly load = (
     runId: string,
   ): Effect.Effect<BeatGameCheckpoint | undefined, BeatGameCheckpointError> =>
-    Effect.tryPromise({
-      try: () => this.#read(runId),
-      catch: (cause) =>
-        makeCheckpointError(
-          undefined,
-          runId,
-          `Could not load checkpoint ${runId}`,
-          undefined,
-          undefined,
-          cause,
+    this.#read(runId).pipe(
+      Effect.catchTag("CheckpointFileError", (error) =>
+        Effect.fail(
+          makeCheckpointError(
+            undefined,
+            runId,
+            `Could not load checkpoint ${runId}`,
+            undefined,
+            undefined,
+            error.cause,
+          ),
         ),
-    });
+      ),
+    );
 
   public readonly save = (
     checkpoint: BeatGameCheckpoint,
     expectedRevision: number | undefined,
   ): Effect.Effect<BeatGameCheckpoint, BeatGameCheckpointError> =>
-    Effect.tryPromise({
-      try: () =>
-        this.#withLock(checkpoint.runId, async () => {
-          assertValidCheckpoint(checkpoint);
-          const current = await this.#read(checkpoint.runId);
-          const validation = validateCheckpointRevision(checkpoint, current, expectedRevision).pipe(
-            Effect.result,
-            Effect.runSync,
-          );
-          if (validation._tag === "Failure") {
-            throw validation.failure;
-          }
-          await mkdir(this.directory, { recursive: true });
-          const path = this.#path(checkpoint.runId);
-          const temporary = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
-          try {
-            const handle = await open(temporary, "wx", 0o600);
-            try {
-              await handle.writeFile(`${JSON.stringify(checkpoint, null, 2)}\n`, "utf8");
-              await handle.sync();
-            } finally {
-              await handle.close();
-            }
-            await rename(temporary, path);
-            await syncDirectory(this.directory);
-          } finally {
-            await rm(temporary, { force: true });
-          }
-          return structuredClone(checkpoint);
-        }),
-      catch: (cause) =>
-        cause instanceof BeatGameCheckpointError
-          ? cause
-          : makeCheckpointError(
-              checkpoint,
-              checkpoint.runId,
-              `Could not save checkpoint ${checkpoint.runId}`,
-              expectedRevision,
-              undefined,
-              cause,
+    this.#withLock(
+      checkpoint.runId,
+      Effect.gen({ self: this }, function* () {
+        yield* Effect.try({
+          try: () => {
+            assertValidCheckpoint(checkpoint);
+          },
+          catch: (cause) => CheckpointFileError.make({ cause }),
+        });
+        const current = yield* this.#read(checkpoint.runId);
+        yield* validateCheckpointRevision(checkpoint, current, expectedRevision);
+        const source = yield* encodeCheckpointJson(checkpoint).pipe(
+          Effect.mapError((cause) => CheckpointFileError.make({ cause })),
+        );
+        yield* fileOperation(() => mkdir(this.directory, { recursive: true }));
+        const path = yield* this.#path(checkpoint.runId);
+        // oxlint-disable-next-line effecttsgo/crypto-random-uuid-in-effect -- SecureRandom is unstable, and this published package avoids unstable Effect APIs.
+        const temporary = `${path}.${process.pid}.${crypto.randomUUID()}.tmp`;
+        yield* Effect.acquireUseRelease(
+          fileOperation(() => open(temporary, "wx", 0o600)),
+          (handle) =>
+            fileOperation(() => handle.writeFile(`${source}\n`, "utf8")).pipe(
+              Effect.andThen(fileOperation(() => handle.sync())),
             ),
-    });
+          closeFile,
+        ).pipe(
+          Effect.andThen(fileOperation(() => rename(temporary, path))),
+          Effect.andThen(syncDirectory(this.directory)),
+          Effect.ensuring(removeFile(temporary)),
+        );
+        return structuredClone(checkpoint);
+      }),
+    ).pipe(
+      Effect.catchTag("CheckpointFileError", (error) =>
+        Effect.fail(
+          makeCheckpointError(
+            checkpoint,
+            checkpoint.runId,
+            `Could not save checkpoint ${checkpoint.runId}`,
+            expectedRevision,
+            undefined,
+            error.cause,
+          ),
+        ),
+      ),
+    );
 
   public readonly remove = (
     runId: string,
     expectedRevision?: number,
   ): Effect.Effect<void, BeatGameCheckpointError> =>
-    Effect.tryPromise({
-      try: () =>
-        this.#withLock(runId, async () => {
-          const current = await this.#read(runId);
-          if (expectedRevision !== undefined && current?.revision !== expectedRevision) {
-            throw makeCheckpointError(
-              current,
-              runId,
-              "Checkpoint revision changed before removal",
-              expectedRevision,
-              current?.revision,
-            );
-          }
-          await rm(this.#path(runId), { force: true });
-        }),
-      catch: (cause) =>
-        cause instanceof BeatGameCheckpointError
-          ? cause
-          : makeCheckpointError(
-              undefined,
-              runId,
-              `Could not remove checkpoint ${runId}`,
-              expectedRevision,
-              undefined,
-              cause,
-            ),
-    });
+    this.#withLock(
+      runId,
+      Effect.gen({ self: this }, function* () {
+        const current = yield* this.#read(runId);
+        if (expectedRevision !== undefined && current?.revision !== expectedRevision) {
+          return yield* makeCheckpointError(
+            current,
+            runId,
+            "Checkpoint revision changed before removal",
+            expectedRevision,
+            current?.revision,
+          );
+        }
+        const path = yield* this.#path(runId);
+        return yield* fileOperation(() => rm(path, { force: true }));
+      }),
+    ).pipe(
+      Effect.catchTag("CheckpointFileError", (error) =>
+        Effect.fail(
+          makeCheckpointError(
+            undefined,
+            runId,
+            `Could not remove checkpoint ${runId}`,
+            expectedRevision,
+            undefined,
+            error.cause,
+          ),
+        ),
+      ),
+    );
 
-  async #read(runId: string): Promise<BeatGameCheckpoint | undefined> {
-    try {
-      const source = await readFile(this.#path(runId), "utf8");
-      return parseCheckpoint(source, runId);
-    } catch (error) {
-      if (isNodeError(error) && error.code === "ENOENT") {
+  #read(runId: string): Effect.Effect<BeatGameCheckpoint | undefined, CheckpointFileError> {
+    return Effect.gen({ self: this }, function* () {
+      const path = yield* this.#path(runId);
+      const source = yield* fileOperation(() => readFile(path, "utf8")).pipe(
+        Effect.catchIf(
+          (error) => errorCode(error) === "ENOENT",
+          () => Effect.undefined,
+        ),
+      );
+      if (source === undefined) {
         return undefined;
       }
-      throw error;
-    }
+      const value = yield* decodeCheckpointJson(source).pipe(
+        Effect.mapError((cause) => CheckpointFileError.make({ cause })),
+      );
+      return yield* Effect.try({
+        try: () => {
+          assertValidCheckpoint(value, runId);
+          return value;
+        },
+        catch: (cause) => CheckpointFileError.make({ cause }),
+      });
+    });
   }
 
-  async #withLock<T>(runId: string, operation: () => Promise<T>): Promise<T> {
-    await mkdir(this.directory, { recursive: true });
-    const lockPath = `${this.#path(runId)}.lock`;
-    const deadline = Date.now() + this.#lockTimeoutMs;
-    for (;;) {
-      try {
-        const handle = await open(lockPath, "wx", 0o600);
-        try {
-          await handle.writeFile(`${process.pid}\n`, "utf8");
-          return await operation();
-        } finally {
-          await handle.close();
-          await rm(lockPath, { force: true });
-        }
-      } catch (error) {
-        if (!isNodeError(error) || error.code !== "EEXIST") {
-          throw error;
-        }
-        if (await isStale(lockPath, this.#staleLockMs)) {
-          await rm(lockPath, { force: true });
-          continue;
-        }
-        if (Date.now() >= deadline) {
-          throw new Error(`Timed out waiting for checkpoint lock ${lockPath}`, { cause: error });
-        }
-        await sleep(50);
-      }
-    }
+  /// Runs the operation while this process holds the run's lock file. The lock
+  /// file is removed when the operation ends, fails, or is interrupted.
+  #withLock<A, E>(
+    runId: string,
+    operation: Effect.Effect<A, E>,
+  ): Effect.Effect<A, E | CheckpointFileError> {
+    return Effect.gen({ self: this }, function* () {
+      yield* fileOperation(() => mkdir(this.directory, { recursive: true }));
+      const lockPath = `${yield* this.#path(runId)}.lock`;
+      const deadline = (yield* Clock.currentTimeMillis) + this.#lockTimeoutMs;
+      return yield* Effect.acquireUseRelease(
+        this.#acquireLock(lockPath, deadline),
+        (handle) =>
+          fileOperation(() => handle.writeFile(`${process.pid}\n`, "utf8")).pipe(
+            Effect.andThen(operation),
+          ),
+        (handle) => closeFile(handle).pipe(Effect.andThen(removeFile(lockPath))),
+      );
+    });
   }
 
-  #path(runId: string): string {
+  #acquireLock(lockPath: string, deadline: number): Effect.Effect<FileHandle, CheckpointFileError> {
+    return fileOperation(() => open(lockPath, "wx", 0o600)).pipe(
+      Effect.catchIf(
+        (error) => errorCode(error) === "EEXIST",
+        (error) =>
+          Effect.gen({ self: this }, function* () {
+            if (yield* isStale(lockPath, this.#staleLockMs)) {
+              yield* fileOperation(() => rm(lockPath, { force: true }));
+              return yield* this.#acquireLock(lockPath, deadline);
+            }
+            if ((yield* Clock.currentTimeMillis) >= deadline) {
+              return yield* CheckpointFileError.make({
+                cause: new Error(`Timed out waiting for checkpoint lock ${lockPath}`, {
+                  cause: error.cause,
+                }),
+              });
+            }
+            yield* Effect.sleep(LOCK_RETRY_DELAY);
+            return yield* this.#acquireLock(lockPath, deadline);
+          }),
+      ),
+    );
+  }
+
+  #path(runId: string): Effect.Effect<string, CheckpointFileError> {
     if (runId.length === 0) {
-      throw new TypeError("runId must not be empty");
+      return Effect.fail(
+        CheckpointFileError.make({ cause: new TypeError("runId must not be empty") }),
+      );
     }
     const encodedRunId = Buffer.from(runId, "utf8").toString("base64url");
-    return join(this.directory, `checkpoint-${encodedRunId}.json`);
+    return Effect.succeed(join(this.directory, `checkpoint-${encodedRunId}.json`));
   }
 }
 
-function parseCheckpoint(source: string, runId: string): BeatGameCheckpoint {
-  const value: unknown = JSON.parse(source);
-  assertValidCheckpoint(value, runId);
-  return value;
+function fileOperation<A>(evaluate: () => Promise<A>): Effect.Effect<A, CheckpointFileError> {
+  return Effect.tryPromise({
+    try: evaluate,
+    catch: (cause) => CheckpointFileError.make({ cause }),
+  });
 }
 
-async function isStale(path: string, staleLockMs: number): Promise<boolean> {
-  try {
-    const info = await stat(path);
-    return Date.now() - info.mtimeMs >= staleLockMs;
-  } catch (error) {
-    if (isNodeError(error) && error.code === "ENOENT") {
-      return false;
-    }
-    throw error;
+/// Cleanup after a write. A failure here does not hide the result of the write.
+function closeFile(handle: FileHandle): Effect.Effect<void> {
+  return fileOperation(() => handle.close()).pipe(Effect.ignore);
+}
+
+function removeFile(path: string): Effect.Effect<void> {
+  return fileOperation(() => rm(path, { force: true })).pipe(Effect.ignore);
+}
+
+function errorCode(error: CheckpointFileError): string | undefined {
+  const { cause } = error;
+  return cause instanceof Error && "code" in cause && typeof cause.code === "string"
+    ? cause.code
+    : undefined;
+}
+
+const isStale = Effect.fn("isStale")(function* (path: string, staleLockMs: number) {
+  const info = yield* fileOperation(() => stat(path)).pipe(
+    Effect.catchIf(
+      (error) => errorCode(error) === "ENOENT",
+      () => Effect.undefined,
+    ),
+  );
+  if (info === undefined) {
+    return false;
   }
-}
+  return (yield* Clock.currentTimeMillis) - info.mtimeMs >= staleLockMs;
+});
 
-function isNodeError(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && "code" in error;
-}
+const IGNORED_DIRECTORY_SYNC_ERRORS = new Set(["EINVAL", "EISDIR", "ENOTSUP", "EPERM"]);
 
-async function syncDirectory(directory: string): Promise<void> {
-  try {
-    const handle = await open(directory, "r");
-    try {
-      await handle.sync();
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    if (isNodeError(error) && ["EINVAL", "EISDIR", "ENOTSUP", "EPERM"].includes(error.code ?? "")) {
-      return;
-    }
-    throw error;
-  }
+function syncDirectory(directory: string): Effect.Effect<void, CheckpointFileError> {
+  return Effect.acquireUseRelease(
+    fileOperation(() => open(directory, "r")),
+    (handle) => fileOperation(() => handle.sync()),
+    closeFile,
+  ).pipe(
+    Effect.catchIf(
+      (error) => IGNORED_DIRECTORY_SYNC_ERRORS.has(errorCode(error) ?? ""),
+      () => Effect.void,
+    ),
+  );
 }
 
 function positiveInteger(value: number, name: string): number {

@@ -1,11 +1,16 @@
-import { mkdir } from "node:fs/promises";
-import process from "node:process";
-
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { beatGame, beatGameTeam } from "@soulfiremc/beat-game";
 import { JsonFileBeatGameCheckpointStore } from "@soulfiremc/beat-game/node";
 import { SoulFire } from "@soulfiremc/sdk/node";
-import { Effect, Fiber, Schema, Stream } from "effect";
-import { readEnvironment } from "./environment.ts";
+import { Effect, Fiber, FileSystem, Schema, Stream } from "effect";
+import {
+  booleanSetting,
+  optionalPositiveIntegerSetting,
+  requiredSetting,
+  SmokeSettingError,
+  textSetting,
+} from "./environment.ts";
 
 const jsonLine = Schema.encodeEffect(
   Schema.fromJsonString(Schema.Unknown, {
@@ -13,23 +18,38 @@ const jsonLine = Schema.encodeEffect(
   }),
 );
 
-const configuration = {
-  baseUrl: requiredEnvironment("SOULFIRE_SMOKE_BASE_URL"),
-  token: requiredEnvironment("SOULFIRE_SMOKE_TOKEN"),
-  instanceId: requiredEnvironment("SOULFIRE_SMOKE_INSTANCE_ID"),
-  botIds: commaSeparatedEnvironment("SOULFIRE_SMOKE_BOT_IDS"),
-  runId: environment("SOULFIRE_SMOKE_RUN_ID", "beat-game-live-smoke"),
-  teamId: environment("SOULFIRE_SMOKE_TEAM_ID", "beat-game-live-smoke-team"),
-  checkpointDirectory: environment("SOULFIRE_SMOKE_CHECKPOINT_DIR", "./beat-game-checkpoints"),
-  startBots: booleanEnvironment("SOULFIRE_SMOKE_START_BOTS", true),
-  crashAfterCheckpoints: optionalPositiveIntegerEnvironment(
-    "SOULFIRE_SMOKE_CRASH_AFTER_CHECKPOINTS",
-  ),
-};
+const commaSeparatedSetting = Effect.fn("commaSeparatedSetting")(function* (name: string) {
+  const values = (yield* requiredSetting(name))
+    .split(",")
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+  if (values.length === 0 || new Set(values).size !== values.length) {
+    return yield* SmokeSettingError.make({
+      message: `${name} must contain unique comma-separated bot IDs`,
+    });
+  }
+  return values;
+});
 
-await mkdir(configuration.checkpointDirectory, { recursive: true });
+const readConfiguration = Effect.all(
+  {
+    baseUrl: requiredSetting("SOULFIRE_SMOKE_BASE_URL"),
+    token: requiredSetting("SOULFIRE_SMOKE_TOKEN"),
+    instanceId: requiredSetting("SOULFIRE_SMOKE_INSTANCE_ID"),
+    botIds: commaSeparatedSetting("SOULFIRE_SMOKE_BOT_IDS"),
+    runId: textSetting("SOULFIRE_SMOKE_RUN_ID", "beat-game-live-smoke"),
+    teamId: textSetting("SOULFIRE_SMOKE_TEAM_ID", "beat-game-live-smoke-team"),
+    checkpointDirectory: textSetting("SOULFIRE_SMOKE_CHECKPOINT_DIR", "./beat-game-checkpoints"),
+    startBots: booleanSetting("SOULFIRE_SMOKE_START_BOTS", true),
+    crashAfterCheckpoints: optionalPositiveIntegerSetting("SOULFIRE_SMOKE_CRASH_AFTER_CHECKPOINTS"),
+  },
+  { concurrency: 1 },
+);
 
-await Effect.gen(function* () {
+const program = Effect.gen(function* () {
+  const configuration = yield* readConfiguration;
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.makeDirectory(configuration.checkpointDirectory, { recursive: true });
   const soulfire = yield* SoulFire.connect({
     baseUrl: configuration.baseUrl,
     token: configuration.token,
@@ -102,54 +122,6 @@ await Effect.gen(function* () {
     result,
   });
   process.stdout.write(`${completed}\n`);
-}).pipe(Effect.scoped, Effect.runPromise);
+}).pipe(Effect.scoped);
 
-function requiredEnvironment(name: string): string {
-  const value = readEnvironment(name)?.trim();
-  if (value === undefined || value.length === 0) {
-    throw new Error(`${name} is required`);
-  }
-  return value;
-}
-
-function commaSeparatedEnvironment(name: string): string[] {
-  const values = requiredEnvironment(name)
-    .split(",")
-    .map((value) => value.trim())
-    .filter((value) => value.length > 0);
-  if (values.length === 0 || new Set(values).size !== values.length) {
-    throw new Error(`${name} must contain unique comma-separated bot IDs`);
-  }
-  return values;
-}
-
-function environment(name: string, fallback: string): string {
-  const value = readEnvironment(name)?.trim();
-  return value === undefined || value.length === 0 ? fallback : value;
-}
-
-function booleanEnvironment(name: string, fallback: boolean): boolean {
-  const value = readEnvironment(name)?.trim().toLowerCase();
-  if (value === undefined || value.length === 0) {
-    return fallback;
-  }
-  if (value === "true") {
-    return true;
-  }
-  if (value === "false") {
-    return false;
-  }
-  throw new Error(`${name} must be true or false`);
-}
-
-function optionalPositiveIntegerEnvironment(name: string): number | undefined {
-  const value = readEnvironment(name)?.trim();
-  if (value === undefined || value.length === 0) {
-    return undefined;
-  }
-  const number = Number(value);
-  if (!Number.isSafeInteger(number) || number < 1) {
-    throw new Error(`${name} must be a positive integer`);
-  }
-  return number;
-}
+NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)));

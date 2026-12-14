@@ -1,8 +1,9 @@
-import { Effect } from "effect";
+import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
+import { SecureRandom } from "effect/crypto";
 import { describe, expect, it } from "vitest";
 
 import {
-  SmokeDebugRequestError,
+  smokeDebugRequestError,
   SmokeDebugTimeline,
   startSmokeDebugServer,
 } from "../smoke/debug-server.js";
@@ -40,7 +41,7 @@ describe("smoke debug server", () => {
             result: { revision: "42" },
           });
         }),
-      ),
+      ).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
     );
   });
 
@@ -59,7 +60,7 @@ describe("smoke debug server", () => {
                 execute: (input) =>
                   typeof input === "object" && input !== null && "radius" in input
                     ? Effect.succeed(input)
-                    : Effect.fail(new SmokeDebugRequestError("radius is required")),
+                    : Effect.fail(smokeDebugRequestError("radius is required")),
               },
             ],
           });
@@ -97,7 +98,7 @@ describe("smoke debug server", () => {
             error: { message: "radius is required" },
           });
         }),
-      ),
+      ).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
     );
   });
 
@@ -143,7 +144,56 @@ describe("smoke debug server", () => {
             error: { name: "SmokeDebugRequestError", message: "Request body must be valid JSON" },
           });
         }),
-      ),
+      ).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
+    );
+  });
+
+  it("generates a URL-safe token when none is configured", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const server = yield* startSmokeDebugServer({ port: 0, operations: [] });
+          expect(server.token).toMatch(/^[\w-]{43}$/u);
+          const response = yield* Effect.promise(() =>
+            fetch(server.url, { headers: { authorization: `Bearer ${server.token}` } }),
+          );
+          expect(response.status).toBe(200);
+        }),
+      ).pipe(Effect.provide(SecureRandom.layerWebCrypto)),
+    );
+  });
+
+  it("interrupts running requests when its scope closes", async () => {
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<undefined>();
+        const interrupted = yield* Deferred.make<undefined>();
+        const scope = yield* Scope.make();
+        const server = yield* startSmokeDebugServer({
+          port: 0,
+          token,
+          operations: [
+            {
+              method: "GET",
+              path: "/wait",
+              description: "Wait forever",
+              execute: () =>
+                Deferred.succeed(started, undefined).pipe(
+                  Effect.andThen(Effect.never),
+                  Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+                ),
+            },
+          ],
+        }).pipe(Scope.provide(scope));
+        const request = yield* Effect.promise(() =>
+          fetch(`${server.url}/wait`, { headers: authorization() }),
+        ).pipe(Effect.forkChild);
+        yield* Deferred.await(started);
+        yield* Scope.close(scope, Exit.void);
+        yield* Deferred.await(interrupted);
+        const response = yield* Fiber.await(request);
+        expect(Exit.isFailure(response)).toBe(true);
+      }).pipe(Effect.timeout("5 seconds"), Effect.provide(SecureRandom.layerWebCrypto)),
     );
   });
 

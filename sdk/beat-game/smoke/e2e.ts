@@ -36,19 +36,20 @@ import { goals, type SoulFireBot, type SoulFireOperationError } from "@soulfirem
 import { SoulFire } from "@soulfiremc/sdk/node";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { createHash, randomUUID } from "node:crypto";
-import path from "node:path";
 import {
   Cause,
   Clock,
+  Context,
   DateTime,
   Duration,
   Effect,
   Exit,
   Fiber,
+  FiberSet,
   FileSystem,
+  Layer,
   Number as EffectNumber,
-  type Path,
+  Path,
   type PlatformError,
   Queue,
   Record as EffectRecord,
@@ -59,12 +60,22 @@ import {
   Stream,
   Struct,
 } from "effect";
+import { Digest, SecureRandom } from "effect/crypto";
+import { Hex } from "effect/encoding";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { minecraftContainerLifecycleArguments, readEnvironment } from "./environment.ts";
+import {
+  booleanSetting,
+  minecraftContainerLifecycleArguments,
+  optionalSetting,
+  positiveIntegerSetting,
+  SmokeSettingError,
+  textSetting,
+} from "./environment.ts";
 import { pruneArtifactRuns } from "./artifact-retention.ts";
 import { BoundedLog } from "./bounded-log.ts";
 import {
   SmokeDebugRequestError,
+  smokeDebugRequestError,
   type SmokeDebugOperation,
   SmokeDebugTimeline,
   startSmokeDebugServer,
@@ -89,96 +100,134 @@ class SmokeFailure extends Schema.TaggedError<SmokeFailure, { readonly brand: un
   },
 ) {}
 
-type SmokeServices = ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path;
-
-const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
-const runId = environment("SOULFIRE_E2E_RUN_ID", `beat-game-e2e-${randomUUID()}`);
-const artifactRootDirectory = path.join(repositoryRoot, "temp", "beat-game-e2e");
-const configuredArtifactDirectory = optionalEnvironment("SOULFIRE_E2E_ARTIFACT_DIR");
-const artifactDirectory = path.resolve(
-  configuredArtifactDirectory ?? path.join(artifactRootDirectory, runId),
-);
-const minecraftDataRootDirectory = path.resolve(
-  environment(
+const loadSmokeSettings = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const random = yield* SecureRandom.SecureRandom;
+  const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
+  const runId = yield* textSetting(
+    "SOULFIRE_E2E_RUN_ID",
+    `beat-game-e2e-${yield* random.uuidV4()}`,
+  );
+  const artifactRootDirectory = path.join(repositoryRoot, "temp", "beat-game-e2e");
+  const configuredArtifactDirectory = yield* optionalSetting("SOULFIRE_E2E_ARTIFACT_DIR");
+  const artifactDirectory = path.resolve(
+    configuredArtifactDirectory ?? path.join(artifactRootDirectory, runId),
+  );
+  const minecraftDataRoot = yield* textSetting(
     "SOULFIRE_E2E_MINECRAFT_DATA_ROOT",
     path.join(repositoryRoot, "temp", "beat-game-minecraft"),
-  ),
-);
-const soulfireDownloadCacheDirectory = path.resolve(
-  environment(
+  );
+  const soulfireDownloadCache = yield* textSetting(
     "SOULFIRE_E2E_SOULFIRE_DOWNLOAD_CACHE",
     path.join(repositoryRoot, "temp", "beat-game-e2e-cache", "mc-downloads"),
-  ),
-);
-const soulfireRuntimeDirectory = path.resolve(
-  environment(
+  );
+  const soulfireRuntime = yield* textSetting(
     "SOULFIRE_E2E_SOULFIRE_RUNTIME",
     path.join(repositoryRoot, "temp", "beat-game-e2e-cache", "soulfire-runtime"),
-  ),
-);
-const soulfireProcessFile = path.join(soulfireRuntimeDirectory, "process.json");
-const botName = environment("SOULFIRE_E2E_BOT_NAME", "SFSmokeBot");
-const smokeMode = booleanEnvironment("SOULFIRE_E2E_CONTROLLED", false) ? "controlled" : "survival";
-const debugBlockBreak = booleanEnvironment("SOULFIRE_E2E_DEBUG_BLOCK_BREAK", false);
-const debugWorldNeighborhood = booleanEnvironment("SOULFIRE_E2E_DEBUG_WORLD_NEIGHBORHOOD", false);
-const debugApiEvalEnabled = booleanEnvironment("SOULFIRE_E2E_DEBUG_EVAL", false);
-const debugApiEnabled = debugApiEvalEnabled || booleanEnvironment("SOULFIRE_E2E_DEBUG_API", false);
-const debugApiPort = positiveIntegerEnvironment("SOULFIRE_E2E_DEBUG_PORT", 25_566);
-const debugApiTimelineEntries = positiveIntegerEnvironment(
-  "SOULFIRE_E2E_DEBUG_TIMELINE_ENTRIES",
-  4000,
-);
-const debugBlockQueryResultLimit = 32;
-const verboseOutput = booleanEnvironment("SOULFIRE_E2E_VERBOSE", false);
-const longTravelGate = booleanEnvironment("SOULFIRE_E2E_LONG_TRAVEL", smokeMode === "controlled");
-const riskProfile = environment("SOULFIRE_E2E_RISK_PROFILE", "SAFE");
-if (riskProfile !== "SAFE" && riskProfile !== "FAST") {
-  throw new Error(`SOULFIRE_E2E_RISK_PROFILE must be SAFE or FAST, got ${riskProfile}`);
+  );
+  const minecraftDataRootDirectory = path.resolve(minecraftDataRoot);
+  const soulfireDownloadCacheDirectory = path.resolve(soulfireDownloadCache);
+  const soulfireRuntimeDirectory = path.resolve(soulfireRuntime);
+  const smokeMode: "controlled" | "survival" = (yield* booleanSetting(
+    "SOULFIRE_E2E_CONTROLLED",
+    false,
+  ))
+    ? "controlled"
+    : "survival";
+  const debugApiEvalEnabled = yield* booleanSetting("SOULFIRE_E2E_DEBUG_EVAL", false);
+  const debugApiTimelineEntries = yield* positiveIntegerSetting(
+    "SOULFIRE_E2E_DEBUG_TIMELINE_ENTRIES",
+    4000,
+  );
+  const riskProfile = yield* textSetting("SOULFIRE_E2E_RISK_PROFILE", "SAFE");
+  if (riskProfile !== "SAFE" && riskProfile !== "FAST") {
+    return yield* SmokeSettingError.make({
+      message: `SOULFIRE_E2E_RISK_PROFILE must be SAFE or FAST, got ${riskProfile}`,
+    });
+  }
+  const artifactLogMaximumBytes = yield* positiveIntegerSetting(
+    "SOULFIRE_E2E_ARTIFACT_LOG_MAX_BYTES",
+    32 * 1024 * 1024,
+  );
+  const artifactLogFiles = yield* positiveIntegerSetting("SOULFIRE_E2E_ARTIFACT_LOG_FILES", 3);
+  const boundedLog = (filename: string) =>
+    new BoundedLog(path.join(artifactDirectory, filename), {
+      maximumBytes: artifactLogMaximumBytes,
+      files: artifactLogFiles,
+    });
+  const attachedMinecraftContainer = yield* optionalSetting("SOULFIRE_E2E_MINECRAFT_CONTAINER");
+  return {
+    repositoryRoot,
+    runId,
+    artifactRootDirectory,
+    configuredArtifactDirectory,
+    artifactDirectory,
+    minecraftDataRootDirectory,
+    soulfireDownloadCacheDirectory,
+    soulfireRuntimeDirectory,
+    soulfireProcessFile: path.join(soulfireRuntimeDirectory, "process.json"),
+    botName: yield* textSetting("SOULFIRE_E2E_BOT_NAME", "SFSmokeBot"),
+    debugBlockBreak: yield* booleanSetting("SOULFIRE_E2E_DEBUG_BLOCK_BREAK", false),
+    debugWorldNeighborhood: yield* booleanSetting("SOULFIRE_E2E_DEBUG_WORLD_NEIGHBORHOOD", false),
+    debugApiEvalEnabled,
+    debugApiEnabled:
+      debugApiEvalEnabled || (yield* booleanSetting("SOULFIRE_E2E_DEBUG_API", false)),
+    debugApiPort: yield* positiveIntegerSetting("SOULFIRE_E2E_DEBUG_PORT", 25_566),
+    debugApiTimelineEntries,
+    verboseOutput: yield* booleanSetting("SOULFIRE_E2E_VERBOSE", false),
+    longTravelGate: yield* booleanSetting("SOULFIRE_E2E_LONG_TRAVEL", smokeMode === "controlled"),
+    riskProfile,
+    baseBeatGameStrategy: riskProfile === "FAST" ? fastBeatGameStrategy : defaultBeatGameStrategy,
+    // A second probe can run beside the first on its own port.
+    minecraftPort: yield* positiveIntegerSetting("SOULFIRE_E2E_MINECRAFT_PORT", 25_565),
+    javaPath: yield* textSetting("SOULFIRE_E2E_JAVA_PATH", "/usr/bin/java"),
+    timeoutMs: yield* positiveIntegerSetting(
+      "SOULFIRE_E2E_TIMEOUT_MS",
+      smokeMode === "controlled" ? 45 * 60 * 1000 : 8 * 60 * 60 * 1000,
+    ),
+    artifactLogMaximumBytes,
+    artifactLogFiles,
+    artifactRuns: yield* positiveIntegerSetting("SOULFIRE_E2E_ARTIFACT_RUNS", 4),
+    debugTimeline: new SmokeDebugTimeline(debugApiTimelineEntries),
+    eventLog: boundedLog("events.ndjson"),
+    soulfireLog: boundedLog("soulfire.log"),
+    minecraftLog: boundedLog("minecraft.log"),
+    fixtureConfiguration: {
+      mode: smokeMode,
+      image: yield* textSetting("SOULFIRE_E2E_IMAGE", "itzg/minecraft-server:2026.3.2-java25"),
+      minecraftVersion: yield* textSetting("SOULFIRE_E2E_MINECRAFT_VERSION", "1.21.11"),
+      seed:
+        smokeMode === "controlled"
+          ? yield* textSetting("SOULFIRE_E2E_SEED", "SoulFire SDK controlled e2e")
+          : yield* optionalSetting("SOULFIRE_E2E_SEED"),
+      attachedMinecraftContainer,
+      keepContainer: yield* booleanSetting("SOULFIRE_E2E_KEEP_CONTAINER", false),
+      // Survival runs keep the inventory through deaths, so a run can prove the
+      // bot finishes the game before gear loss is part of the test.
+      keepInventory: yield* booleanSetting("SOULFIRE_E2E_KEEP_INVENTORY", false),
+    },
+  } as const;
+});
+
+/// Settings and artifact files of one smoke run, read from the environment once at startup.
+class SmokeSettings extends Context.Service<
+  SmokeSettings,
+  Effect.Success<typeof loadSmokeSettings>
+>()("@soulfiremc/beat-game/smoke/e2e/SmokeSettings") {
+  public static readonly layer = Layer.effect(SmokeSettings, loadSmokeSettings);
 }
-const baseBeatGameStrategy =
-  riskProfile === "FAST" ? fastBeatGameStrategy : defaultBeatGameStrategy;
-// A second probe can run beside the first on its own port.
-const minecraftPort = positiveIntegerEnvironment("SOULFIRE_E2E_MINECRAFT_PORT", 25_565);
-const attachedMinecraftContainer = optionalEnvironment("SOULFIRE_E2E_MINECRAFT_CONTAINER");
-const timeoutMs = positiveIntegerEnvironment(
-  "SOULFIRE_E2E_TIMEOUT_MS",
-  smokeMode === "controlled" ? 45 * 60 * 1000 : 8 * 60 * 60 * 1000,
-);
-const artifactLogMaximumBytes = positiveIntegerEnvironment(
-  "SOULFIRE_E2E_ARTIFACT_LOG_MAX_BYTES",
-  32 * 1024 * 1024,
-);
-const artifactLogFiles = positiveIntegerEnvironment("SOULFIRE_E2E_ARTIFACT_LOG_FILES", 3);
-const artifactRuns = positiveIntegerEnvironment("SOULFIRE_E2E_ARTIFACT_RUNS", 4);
-const debugTimeline = new SmokeDebugTimeline(debugApiTimelineEntries);
+
+type SmokeServices =
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Digest.Digest
+  | FileSystem.FileSystem
+  | Path.Path
+  | SecureRandom.SecureRandom
+  | SmokeSettings;
+
+const debugBlockQueryResultLimit = 32;
 const debugTimelineOmittedKinds = new Set(["inventory-observed"]);
 let activeDebugActionContext: SmokeDebugActionContext | undefined;
-const eventLog = new BoundedLog(path.join(artifactDirectory, "events.ndjson"), {
-  maximumBytes: artifactLogMaximumBytes,
-  files: artifactLogFiles,
-});
-const soulfireLog = new BoundedLog(path.join(artifactDirectory, "soulfire.log"), {
-  maximumBytes: artifactLogMaximumBytes,
-  files: artifactLogFiles,
-});
-const minecraftLog = new BoundedLog(path.join(artifactDirectory, "minecraft.log"), {
-  maximumBytes: artifactLogMaximumBytes,
-  files: artifactLogFiles,
-});
-const fixtureConfiguration = {
-  mode: smokeMode,
-  image: environment("SOULFIRE_E2E_IMAGE", "itzg/minecraft-server:2026.3.2-java25"),
-  minecraftVersion: environment("SOULFIRE_E2E_MINECRAFT_VERSION", "1.21.11"),
-  seed:
-    smokeMode === "controlled"
-      ? environment("SOULFIRE_E2E_SEED", "SoulFire SDK controlled e2e")
-      : optionalEnvironment("SOULFIRE_E2E_SEED"),
-  attachedMinecraftContainer,
-  keepContainer: booleanEnvironment("SOULFIRE_E2E_KEEP_CONTAINER", false),
-  // Survival runs keep the inventory through deaths, so a run can prove the
-  // bot finishes the game before gear loss is part of the test.
-  keepInventory: booleanEnvironment("SOULFIRE_E2E_KEEP_INVENTORY", false),
-} as const;
 
 interface CommandResult {
   readonly stdout: string;
@@ -228,6 +277,36 @@ interface SmokePathOutcome {
 const program = Effect.scoped(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const random = yield* SecureRandom.SecureRandom;
+    const {
+      runId,
+      artifactRootDirectory,
+      configuredArtifactDirectory,
+      artifactDirectory,
+      soulfireRuntimeDirectory,
+      soulfireProcessFile,
+      botName,
+      debugBlockBreak,
+      debugWorldNeighborhood,
+      debugApiEvalEnabled,
+      debugApiEnabled,
+      debugApiPort,
+      debugApiTimelineEntries,
+      verboseOutput,
+      longTravelGate,
+      riskProfile,
+      baseBeatGameStrategy,
+      timeoutMs,
+      artifactLogMaximumBytes,
+      artifactLogFiles,
+      artifactRuns,
+      debugTimeline,
+      eventLog,
+      soulfireLog,
+      minecraftLog,
+      fixtureConfiguration,
+    } = yield* SmokeSettings;
     if (configuredArtifactDirectory === undefined) {
       const removedArtifactDirectories = yield* pruneArtifactRuns({
         rootDirectory: artifactRootDirectory,
@@ -326,7 +405,7 @@ const program = Effect.scoped(
       yield* fs
         .writeFileString(
           soulfireProcessFile,
-          `${json(
+          `${yield* json(
             {
               pid: localServer.pid,
               jarPath: localServer.jarPath,
@@ -372,7 +451,7 @@ const program = Effect.scoped(
         },
       }),
     });
-    const profileId = offlineUuid(botName);
+    const profileId = yield* offlineUuid(botName);
     yield* instance.addAccounts([
       create(MinecraftAccountProtoSchema, {
         type: MinecraftAccountProto_AccountTypeProto.OFFLINE,
@@ -495,7 +574,7 @@ const program = Effect.scoped(
       Stream.runForEach((event) => {
         const task = event.task;
         const progress = decodeSmokeTaskProgress(task?.progress);
-        const fingerprint = json(
+        return json(
           task === undefined
             ? {}
             : {
@@ -506,28 +585,31 @@ const program = Effect.scoped(
                 progress,
                 failure: task.failure,
               },
+        ).pipe(
+          Effect.flatMap((fingerprint) => {
+            if (fingerprint === lastTaskProgressFingerprint) {
+              return Effect.void;
+            }
+            lastTaskProgressFingerprint = fingerprint;
+            return record("task-progress-observed", {
+              sequence: event.sequence,
+              ...(task === undefined
+                ? {}
+                : {
+                    task: {
+                      taskId: task.taskId,
+                      taskType: task.taskType,
+                      status: task.status,
+                      summary: task.summary,
+                      progress,
+                      failure: task.failure,
+                      revision: task.revision,
+                      updatedAt: task.updatedAt,
+                    },
+                  }),
+            });
+          }),
         );
-        if (fingerprint === lastTaskProgressFingerprint) {
-          return Effect.void;
-        }
-        lastTaskProgressFingerprint = fingerprint;
-        return record("task-progress-observed", {
-          sequence: event.sequence,
-          ...(task === undefined
-            ? {}
-            : {
-                task: {
-                  taskId: task.taskId,
-                  taskType: task.taskType,
-                  status: task.status,
-                  summary: task.summary,
-                  progress,
-                  failure: task.failure,
-                  revision: task.revision,
-                  updatedAt: task.updatedAt,
-                },
-              }),
-        });
       }),
       Effect.forkScoped,
     );
@@ -590,7 +672,7 @@ const program = Effect.scoped(
     }
     if (fixture.mode === "survival" && fixture.freshWorld && initialItems.length > 0) {
       return yield* SmokeFailure.make({
-        message: `Authoritative smoke bot joined with a non-empty inventory: ${json(initialItems)}`,
+        message: `Authoritative smoke bot joined with a non-empty inventory: ${yield* json(initialItems)}`,
       });
     }
 
@@ -693,7 +775,7 @@ const program = Effect.scoped(
       const missingFloor = corridorSample.find(({ blockId }) => blockId !== "minecraft:stone");
       if (missingFloor !== undefined) {
         return yield* SmokeFailure.make({
-          message: `Controlled corridor floor is not observable at ${json(missingFloor)}`,
+          message: `Controlled corridor floor is not observable at ${yield* json(missingFloor)}`,
         });
       }
       const corridorAirSample = yield* Effect.forEach(
@@ -726,7 +808,7 @@ const program = Effect.scoped(
       const obstructedAir = corridorAirSample.find(({ blockId }) => blockId !== "minecraft:air");
       if (obstructedAir !== undefined) {
         return yield* SmokeFailure.make({
-          message: `Controlled corridor is not dry at ${json(obstructedAir)}`,
+          message: `Controlled corridor is not dry at ${yield* json(obstructedAir)}`,
         });
       }
     }
@@ -755,97 +837,100 @@ const program = Effect.scoped(
     ) =>
       Clock.clockWith((clock) => {
         pathAttempts += 1;
-        const pathId = randomUUID();
         const startedAt = DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe()));
-        const owner = currentDebugActionContext();
+        const owner = currentDebugActionContext(debugTimeline);
         let trace: SmokeActivePathTrace | undefined;
-        return Effect.gen(function* () {
-          const currentFiberId = yield* Effect.fiberId;
-          const fiberId = String(currentFiberId);
-          const observation = yield* baseDriver.observe;
-          trace = {
-            pathId,
-            startedAt,
-            fiberId,
-            owner,
-            origin: observation.player.position,
-            goal,
-            policy,
-          };
-          activePathTrace = trace;
-          yield* recordDriverEvent(`${kind}-started`, {
-            pathId,
-            startedAt,
-            fiberId,
-            owner,
-            origin: trace.origin,
-            ...details,
-            policy,
-          }).pipe(Effect.orDie);
-          yield* execute();
-          const player = yield* bot.world.player().pipe(Effect.orDie);
-          const completedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-          lastPathOutcome = {
-            pathId,
-            status: "completed",
-            startedAt,
-            completedAt,
-            goal: trace.goal,
-            origin: trace.origin,
-            ...(player.position === undefined ? {} : { playerPosition: player.position }),
-          };
-          pathCompletions += 1;
-          yield* recordDriverEvent(`${kind}-completed`, {
-            pathId,
-            startedAt,
-            completedAt,
-            durationMs: elapsedMilliseconds(startedAt, completedAt),
-            fiberId,
-            owner,
-            ...details,
-            playerPosition: player.position,
-            playerVelocity: player.velocity,
-          }).pipe(Effect.orDie);
-        }).pipe(
-          Effect.onExit((exit) => {
-            if (Exit.isSuccess(exit)) {
-              return Effect.void;
-            }
-            const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
-            const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
-            if (status === "interrupted") {
-              pathInterruptions += 1;
-            } else {
-              pathFailures += 1;
-            }
-            const failure = debugExitFailure(exit);
-            if (trace !== undefined) {
+        return random.uuidV4().pipe(
+          Effect.flatMap((pathId) =>
+            Effect.gen(function* () {
+              const currentFiberId = yield* Effect.fiberId;
+              const fiberId = String(currentFiberId);
+              const observation = yield* baseDriver.observe;
+              trace = {
+                pathId,
+                startedAt,
+                fiberId,
+                owner,
+                origin: observation.player.position,
+                goal,
+                policy,
+              };
+              activePathTrace = trace;
+              yield* recordDriverEvent(`${kind}-started`, {
+                pathId,
+                startedAt,
+                fiberId,
+                owner,
+                origin: trace.origin,
+                ...details,
+                policy,
+              }).pipe(Effect.orDie);
+              yield* execute();
+              const player = yield* bot.world.player().pipe(Effect.orDie);
+              const completedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
               lastPathOutcome = {
                 pathId,
-                status,
+                status: "completed",
                 startedAt,
                 completedAt,
                 goal: trace.goal,
                 origin: trace.origin,
-                cause: failure.cause,
+                ...(player.position === undefined ? {} : { playerPosition: player.position }),
               };
-            }
-            return recordDriverEvent(`${kind}-${status}`, {
-              pathId,
-              startedAt,
-              completedAt,
-              durationMs: elapsedMilliseconds(startedAt, completedAt),
-              owner,
-              ...details,
-              ...failure,
-            }).pipe(Effect.orDie);
-          }),
-          Effect.ensuring(
-            Effect.sync(() => {
-              if (activePathTrace?.pathId === pathId) {
-                activePathTrace = undefined;
-              }
-            }),
+              pathCompletions += 1;
+              yield* recordDriverEvent(`${kind}-completed`, {
+                pathId,
+                startedAt,
+                completedAt,
+                durationMs: elapsedMilliseconds(startedAt, completedAt),
+                fiberId,
+                owner,
+                ...details,
+                playerPosition: player.position,
+                playerVelocity: player.velocity,
+              }).pipe(Effect.orDie);
+            }).pipe(
+              Effect.onExit((exit) => {
+                if (Exit.isSuccess(exit)) {
+                  return Effect.void;
+                }
+                const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
+                const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
+                if (status === "interrupted") {
+                  pathInterruptions += 1;
+                } else {
+                  pathFailures += 1;
+                }
+                const failure = debugExitFailure(exit);
+                if (trace !== undefined) {
+                  lastPathOutcome = {
+                    pathId,
+                    status,
+                    startedAt,
+                    completedAt,
+                    goal: trace.goal,
+                    origin: trace.origin,
+                    cause: failure.cause,
+                  };
+                }
+                return recordDriverEvent(`${kind}-${status}`, {
+                  pathId,
+                  startedAt,
+                  completedAt,
+                  durationMs: elapsedMilliseconds(startedAt, completedAt),
+                  owner,
+                  ...details,
+                  ...failure,
+                }).pipe(Effect.orDie);
+              }),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  if (activePathTrace?.pathId === pathId) {
+                    activePathTrace = undefined;
+                  }
+                }),
+              ),
+            ),
           ),
         );
       });
@@ -915,7 +1000,7 @@ const program = Effect.scoped(
           Effect.tap((blocks) =>
             shouldTraceBlockQuery(query)
               ? recordDriverEvent("block-query", {
-                  owner: currentDebugActionContext(),
+                  owner: currentDebugActionContext(debugTimeline),
                   query,
                   resultCount: blocks.length,
                   resultsTruncated: blocks.length > debugBlockQueryResultLimit,
@@ -926,35 +1011,39 @@ const program = Effect.scoped(
         ),
       queryEntities: (query: Parameters<typeof baseDriver.queryEntities>[0]) =>
         baseDriver.queryEntities(query).pipe(
-          Effect.tap((entities) => {
-            const selectorKey = json(query.selector);
-            const fingerprint = [...entities]
-              .toSorted((left, right) => left.networkId - right.networkId)
-              .map((entity) =>
-                [
-                  entity.connectionEpoch,
-                  entity.networkId,
-                  entity.entityType,
-                  Math.floor(entity.position.x / 4),
-                  Math.floor(entity.position.y / 4),
-                  Math.floor(entity.position.z / 4),
-                  entity.alive,
-                ].join(":"),
-              )
-              .join("|");
-            if (observedEntityFingerprints.get(selectorKey) === fingerprint) {
-              return Effect.void;
-            }
-            observedEntityFingerprints.set(selectorKey, fingerprint);
-            return recordDriverEvent("entity-query", { query, entities }).pipe(Effect.orDie);
-          }),
+          Effect.tap((entities) =>
+            json(query.selector).pipe(
+              Effect.orDie,
+              Effect.flatMap((selectorKey) => {
+                const fingerprint = [...entities]
+                  .toSorted((left, right) => left.networkId - right.networkId)
+                  .map((entity) =>
+                    [
+                      entity.connectionEpoch,
+                      entity.networkId,
+                      entity.entityType,
+                      Math.floor(entity.position.x / 4),
+                      Math.floor(entity.position.y / 4),
+                      Math.floor(entity.position.z / 4),
+                      entity.alive,
+                    ].join(":"),
+                  )
+                  .join("|");
+                if (observedEntityFingerprints.get(selectorKey) === fingerprint) {
+                  return Effect.void;
+                }
+                observedEntityFingerprints.set(selectorKey, fingerprint);
+                return recordDriverEvent("entity-query", { query, entities }).pipe(Effect.orDie);
+              }),
+            ),
+          ),
         ),
       raycast: (query: Parameters<typeof baseDriver.raycast>[0]) =>
         Effect.gen(function* () {
           const observation = yield* baseDriver.observe;
           const result = yield* baseDriver.raycast(query);
           yield* recordDriverEvent("raycast-query", {
-            owner: currentDebugActionContext(),
+            owner: currentDebugActionContext(debugTimeline),
             origin: {
               ...observation.player.position,
               y: observation.player.position.y + 1.62,
@@ -996,9 +1085,9 @@ const program = Effect.scoped(
         execution: Parameters<typeof baseDriver.runTask>[2],
       ) =>
         Effect.suspend(() => {
-          const operationId = randomUUID();
-          const owner = currentDebugActionContext();
+          const owner = currentDebugActionContext(debugTimeline);
           return Effect.gen(function* () {
+            const operationId = yield* random.uuidV4();
             const startedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
             const currentFiberId1 = yield* Effect.fiberId;
             const fiberId = String(currentFiberId1);
@@ -1041,9 +1130,9 @@ const program = Effect.scoped(
         }),
       act: (action: Parameters<typeof baseDriver.act>[0]) =>
         Effect.suspend(() => {
-          const operationId = randomUUID();
-          const owner = currentDebugActionContext();
+          const owner = currentDebugActionContext(debugTimeline);
           return Effect.gen(function* () {
+            const operationId = yield* random.uuidV4();
             const startedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
             const currentFiberId2 = yield* Effect.fiberId;
             const fiberId = String(currentFiberId2);
@@ -1188,6 +1277,7 @@ const program = Effect.scoped(
             "Capture spatial state, entity motion, decisions, tasks, and pathfinding activity around one pinned origin",
           execute: (input) =>
             captureSmokeDiagnostics({
+              debugTimeline,
               activePath: activePathTrace,
               bot,
               driver,
@@ -1267,7 +1357,7 @@ const program = Effect.scoped(
                 analysis: buildSmokeStuckDiagnostics({
                   capturedAt,
                   currentAction: planner.currentAction,
-                  currentActionStartedAt: currentDebugActionContext()?.startedAt,
+                  currentActionStartedAt: currentDebugActionContext(debugTimeline)?.startedAt,
                   activePath,
                   activity,
                 }),
@@ -1289,7 +1379,7 @@ const program = Effect.scoped(
                   active: activePath,
                   lastOutcome: lastPathOutcome,
                 },
-                recentActivity: querySignificantDebugActivity(40),
+                recentActivity: querySignificantDebugActivity(debugTimeline, 40),
               };
             }),
         },
@@ -1372,7 +1462,7 @@ const program = Effect.scoped(
                     strategy: beatGameStrategy,
                     nextIfReplanned,
                   }),
-                  activity: queryCurrentDecisionActivity(planner.currentAction, 30),
+                  activity: queryCurrentDecisionActivity(debugTimeline, planner.currentAction, 30),
                 },
                 player: observation.player,
                 inventory: observation.inventory,
@@ -1387,10 +1477,10 @@ const program = Effect.scoped(
                           observation.player.position,
                           result,
                         ),
-                  taskRoute: latestSmokeTaskRoute(),
+                  taskRoute: latestSmokeTaskRoute(debugTimeline),
                   lastOutcome: lastPathOutcome,
                 },
-                pathActivity: queryDebugTimeline({
+                pathActivity: queryDebugTimeline(debugTimeline, {
                   kind: [
                     "pathfind-started",
                     "pathfind-completed",
@@ -1409,7 +1499,7 @@ const program = Effect.scoped(
                     limit: 12,
                   })
                   .map((entry) => compactDecisionActivityEntry(entry)),
-                taskActivity: queryDebugTimeline({
+                taskActivity: queryDebugTimeline(debugTimeline, {
                   kind: [
                     "task-started",
                     "task-progress-observed",
@@ -1444,7 +1534,7 @@ const program = Effect.scoped(
                     strategy: beatGameStrategy,
                   }),
                 }),
-                activity: queryCurrentDecisionActivity(planner.currentAction, 250),
+                activity: queryCurrentDecisionActivity(debugTimeline, planner.currentAction, 250),
                 environment: summarizeSmokeEnvironment(debugSession?.state.environment),
               };
             }),
@@ -1470,7 +1560,7 @@ const program = Effect.scoped(
           method: "GET",
           path: "/events",
           description: "Return recent decisions, tasks, primitives, queries, and path activity",
-          execute: (input) => debugRequest(() => queryDebugTimeline(input)),
+          execute: (input) => debugRequest(() => queryDebugTimeline(debugTimeline, input)),
         },
         {
           method: "POST",
@@ -1548,7 +1638,7 @@ const program = Effect.scoped(
               bot,
               includePlan: false,
               lastPathOutcome,
-              taskRoute: latestSmokeTaskRoute(),
+              taskRoute: latestSmokeTaskRoute(debugTimeline),
             }),
         },
         {
@@ -1567,13 +1657,15 @@ const program = Effect.scoped(
                   bot,
                   includePlan,
                   lastPathOutcome,
-                  taskRoute: latestSmokeTaskRoute(),
+                  taskRoute: latestSmokeTaskRoute(debugTimeline),
                 }),
               ),
             ),
         },
       ];
       if (debugApiEvalEnabled) {
+        // Effects that debug code starts run with the smoke services and stop with the run.
+        const runEffect = yield* FiberSet.makeRuntimePromise<SmokeServices>();
         debugOperations.push({
           method: "POST",
           path: "/eval",
@@ -1589,8 +1681,9 @@ const program = Effect.scoped(
               driver,
               Effect,
               run,
+              runEffect,
               runId,
-            }),
+            }).pipe(Effect.provide(smokeServices)),
         });
       }
       const debugServer = yield* startSmokeDebugServer({
@@ -1667,15 +1760,21 @@ const program = Effect.scoped(
     });
     return undefined;
   }).pipe(
-    Effect.timeout(Duration.millis(timeoutMs + 5 * 60_000)),
+    (run) =>
+      SmokeSettings.use(({ timeoutMs }) =>
+        Effect.timeout(run, Duration.millis(timeoutMs + 5 * 60_000)),
+      ),
     Effect.tapCause((cause) =>
       record("smoke-failed", { cause: String(cause) }).pipe(Effect.ignore),
     ),
   ),
 );
 
-const startMinecraftFixture = Effect.suspend(() => {
-  const managedContainerName = `soulfire-beat-game-${randomUUID().slice(0, 12)}`;
+const startMinecraftFixture = Effect.gen(function* () {
+  const { minecraftDataRootDirectory, minecraftPort, fixtureConfiguration } = yield* SmokeSettings;
+  const path = yield* Path.Path;
+  const containerId = yield* SecureRandom.SecureRandom.use((random) => random.uuidV4());
+  const managedContainerName = `soulfire-beat-game-${containerId.slice(0, 12)}`;
   const managedDataDirectory = path.join(minecraftDataRootDirectory, managedContainerName);
   const start = Effect.gen(function* () {
     if (fixtureConfiguration.attachedMinecraftContainer !== undefined) {
@@ -1822,7 +1921,7 @@ const startMinecraftFixture = Effect.suspend(() => {
     yield* rcon(containerName, "time set day");
     yield* rcon(containerName, "weather clear");
     const locate = yield* rcon(containerName, "locate structure minecraft:stronghold");
-    const stronghold = parseStronghold(locate.stdout);
+    const stronghold = yield* parseStronghold(locate.stdout);
     const spawnCoordinates = { x: stronghold.x + 32, z: stronghold.z };
     yield* rcon(
       containerName,
@@ -1836,7 +1935,7 @@ const startMinecraftFixture = Effect.suspend(() => {
         spawnCoordinates.z
       } positioned over motion_blocking_no_leaves run setworldspawn ~ ~ ~`,
     );
-    const naturalSpawn = parseWorldSpawn(worldSpawn.stdout);
+    const naturalSpawn = yield* parseWorldSpawn(worldSpawn.stdout);
     const spawn = { ...naturalSpawn, y: 49 };
     const testCorridor = {
       minimumX: stronghold.x - 255,
@@ -1952,7 +2051,7 @@ const startMinecraftFixture = Effect.suspend(() => {
     return fixture;
   });
 
-  return start.pipe(
+  return yield* start.pipe(
     Effect.onError(() =>
       fixtureConfiguration.attachedMinecraftContainer !== undefined ||
       fixtureConfiguration.keepContainer
@@ -1978,6 +2077,7 @@ function stopMinecraftFixture(
 ): Effect.Effect<void, never, SmokeServices> {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const { minecraftLog, fixtureConfiguration } = yield* SmokeSettings;
     const logs = yield* docker(["logs", "--tail", "20000", fixture.containerName]).pipe(
       Effect.result,
     );
@@ -2001,6 +2101,8 @@ const resetReusableSoulFireRuntime = Effect.fn("resetReusableSoulFireRuntime")(f
   dedicatedJar: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { soulfireProcessFile } = yield* SmokeSettings;
   const serverDirectory = path.join(soulfireDirectory, "server");
   yield* fs.makeDirectory(serverDirectory, { recursive: true });
   yield* stopReusableSoulFireProcesses(serverDirectory, dedicatedJar);
@@ -2080,6 +2182,7 @@ const SoulFireProcessRecord = Schema.fromJsonString(
 
 const readSoulFireProcessRecord = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const { soulfireProcessFile } = yield* SmokeSettings;
   const source = yield* fs.readFileString(soulfireProcessFile).pipe(
     Effect.catchIf(
       (error) => error.reason._tag === "NotFound",
@@ -2208,6 +2311,8 @@ const prepareSoulFireDownloadCache = Effect.fn("prepareSoulFireDownloadCache")(f
   soulfireDirectory: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { soulfireDownloadCacheDirectory } = yield* SmokeSettings;
   const serverDirectory = path.join(soulfireDirectory, "server");
   const sessionDownloadDirectory = path.join(serverDirectory, "mc-downloads");
   yield* Effect.all(
@@ -2369,6 +2474,8 @@ function controlEndEncounter(
 
 const findDedicatedJar = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const { repositoryRoot } = yield* SmokeSettings;
   const directory = path.join(repositoryRoot, "dedicated-launcher", "build", "libs");
   const candidates = (yield* fs.readDirectory(directory)).filter(
     (name) =>
@@ -2388,10 +2495,11 @@ const findDedicatedJar = Effect.gen(function* () {
   return path.join(directory, candidate);
 }).pipe(labelFailure("find dedicated SoulFire JAR"));
 
-const findJava = FileSystem.FileSystem.pipe(
-  Effect.flatMap((fs) => fs.realPath(environment("SOULFIRE_E2E_JAVA_PATH", "/usr/bin/java"))),
-  labelFailure("find Java"),
-);
+const findJava = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const { javaPath } = yield* SmokeSettings;
+  return yield* fs.realPath(javaPath);
+}).pipe(labelFailure("find Java"));
 
 function docker(args: readonly string[]): Effect.Effect<CommandResult, Error, SmokeServices> {
   return runCommand("docker", args);
@@ -2427,7 +2535,7 @@ function publishedMinecraftPort(
   containerName: string,
 ): Effect.Effect<number, Error, SmokeServices> {
   return docker(["port", containerName, "25565/tcp"]).pipe(
-    Effect.map((result) => parsePublishedPort(result.stdout)),
+    Effect.flatMap((result) => parsePublishedPort(result.stdout)),
   );
 }
 
@@ -2517,13 +2625,13 @@ function debugRequest<A>(evaluate: () => A): Effect.Effect<A, SmokeDebugRequestE
   return Effect.try({
     try: evaluate,
     catch: (cause) =>
-      cause instanceof SmokeDebugRequestError
+      Schema.is(SmokeDebugRequestError)(cause)
         ? cause
-        : new SmokeDebugRequestError(cause instanceof Error ? cause.message : String(cause)),
+        : smokeDebugRequestError(cause instanceof Error ? cause.message : String(cause)),
   });
 }
 
-function queryDebugTimeline(input: unknown): readonly unknown[] {
+function queryDebugTimeline(debugTimeline: SmokeDebugTimeline, input: unknown): readonly unknown[] {
   const request = debugRecord(input, "event query");
   const kinds = optionalDebugString(request, "kind")
     ?.split(",")
@@ -2531,7 +2639,7 @@ function queryDebugTimeline(input: unknown): readonly unknown[] {
     .filter((kind) => kind.length > 0);
   return debugTimeline.query({
     ...(kinds === undefined || kinds.length === 0 ? {} : { kinds }),
-    limit: optionalDebugInteger(request, "limit", 1, debugApiTimelineEntries) ?? 250,
+    limit: optionalDebugInteger(request, "limit", 1, debugTimeline.maximumEntries) ?? 250,
   });
 }
 
@@ -2539,6 +2647,7 @@ function captureSmokeDiagnostics(
   options: Readonly<{
     activePath: SmokeActivePathTrace | undefined;
     bot: SoulFireBot;
+    debugTimeline: SmokeDebugTimeline;
     driver: BeatGameDriver;
     environment: () => unknown;
     input: unknown;
@@ -2550,6 +2659,7 @@ function captureSmokeDiagnostics(
   unknown,
   BeatGameDriverError | BeatGameError | SmokeDebugRequestError | SoulFireOperationError
 > {
+  const { debugTimeline } = options;
   return Effect.gen(function* () {
     const request = yield* debugRequest(() =>
       debugRecord(options.input, "diagnostic snapshot request"),
@@ -2621,10 +2731,10 @@ function captureSmokeDiagnostics(
           strategy: options.strategy,
           nextIfReplanned,
         }),
-        latestActionEvent: latestDebugTimelineEntry(["beat-game-event"], (entry) =>
+        latestActionEvent: latestDebugTimelineEntry(debugTimeline, ["beat-game-event"], (entry) =>
           isBeatGameActionEvent(entry),
         ),
-        activity: queryCurrentDecisionActivity(planner.currentAction, 100),
+        activity: queryCurrentDecisionActivity(debugTimeline, planner.currentAction, 100),
       },
       spatial: buildSmokeSpatialDiagnostics({
         origin,
@@ -2646,22 +2756,28 @@ function captureSmokeDiagnostics(
             : buildSmokeActivePathDiagnostics(options.activePath, finalPosition, completedAt),
         lastOutcome: options.lastPathOutcome,
       },
-      decisions: querySignificantDebugActivity(historyLimit),
+      decisions: querySignificantDebugActivity(debugTimeline, historyLimit),
       currentIntent: {
-        taskStarted: latestDebugTimelineEntry("task-started"),
-        taskProgress: latestDebugTimelineEntry("task-progress-observed"),
-        taskFailure: latestDebugTimelineEntry(["task-failed", "task-interrupted"]),
-        pathStarted: latestDebugTimelineEntry(["pathfind-started", "pathfind-xz-started"]),
-        pathFailure: latestDebugTimelineEntry([
+        taskStarted: latestDebugTimelineEntry(debugTimeline, "task-started"),
+        taskProgress: latestDebugTimelineEntry(debugTimeline, "task-progress-observed"),
+        taskFailure: latestDebugTimelineEntry(debugTimeline, ["task-failed", "task-interrupted"]),
+        pathStarted: latestDebugTimelineEntry(debugTimeline, [
+          "pathfind-started",
+          "pathfind-xz-started",
+        ]),
+        pathFailure: latestDebugTimelineEntry(debugTimeline, [
           "pathfind-failed",
           "pathfind-interrupted",
           "pathfind-xz-failed",
           "pathfind-xz-interrupted",
         ]),
-        primitiveStarted: latestDebugTimelineEntry("primitive-started"),
-        primitiveFailure: latestDebugTimelineEntry(["primitive-failed", "primitive-interrupted"]),
+        primitiveStarted: latestDebugTimelineEntry(debugTimeline, "primitive-started"),
+        primitiveFailure: latestDebugTimelineEntry(debugTimeline, [
+          "primitive-failed",
+          "primitive-interrupted",
+        ]),
       },
-      paths: queryDebugTimeline({
+      paths: queryDebugTimeline(debugTimeline, {
         kind: [
           "pathfind-started",
           "pathfind-completed",
@@ -2674,7 +2790,7 @@ function captureSmokeDiagnostics(
         ].join(","),
         limit: historyLimit,
       }),
-      tasks: queryDebugTimeline({
+      tasks: queryDebugTimeline(debugTimeline, {
         kind: [
           "task-started",
           "task-progress-observed",
@@ -2689,13 +2805,14 @@ function captureSmokeDiagnostics(
 }
 
 function latestDebugTimelineEntry(
+  debugTimeline: SmokeDebugTimeline,
   kinds: string | readonly string[],
   predicate: (entry: unknown) => boolean = () => true,
 ): unknown {
   return debugTimeline
     .query({
       kinds: typeof kinds === "string" ? [kinds] : kinds,
-      limit: debugApiTimelineEntries,
+      limit: debugTimeline.maximumEntries,
     })
     .findLast((entry) => predicate(entry));
 }
@@ -2714,7 +2831,10 @@ function isBeatGameActionEvent(entry: unknown): boolean {
   );
 }
 
-function querySignificantDebugActivity(limit: number): readonly unknown[] {
+function querySignificantDebugActivity(
+  debugTimeline: SmokeDebugTimeline,
+  limit: number,
+): readonly unknown[] {
   return debugTimeline
     .query({
       kinds: [
@@ -2726,7 +2846,7 @@ function querySignificantDebugActivity(limit: number): readonly unknown[] {
         "task-failed",
         "task-interrupted",
       ],
-      limit: debugApiTimelineEntries,
+      limit: debugTimeline.maximumEntries,
     })
     .filter((entry) => {
       if (!isDebugRecord(entry) || entry["kind"] !== "beat-game-event") {
@@ -2742,7 +2862,11 @@ function querySignificantDebugActivity(limit: number): readonly unknown[] {
     .slice(-limit);
 }
 
-function queryCurrentDecisionActivity(currentAction: string | undefined, limit: number) {
+function queryCurrentDecisionActivity(
+  debugTimeline: SmokeDebugTimeline,
+  currentAction: string | undefined,
+  limit: number,
+) {
   const activity = debugTimeline.query({
     kinds: [
       "beat-game-event",
@@ -2767,7 +2891,7 @@ function queryCurrentDecisionActivity(currentAction: string | undefined, limit: 
       "task-failed",
       "task-interrupted",
     ],
-    limit: debugApiTimelineEntries,
+    limit: debugTimeline.maximumEntries,
   });
   if (currentAction === undefined) {
     return {
@@ -2789,7 +2913,7 @@ function queryCurrentDecisionActivity(currentAction: string | undefined, limit: 
     );
   });
   const correlatedSince = debugObservedAt(started);
-  const activeContext = currentDebugActionContext();
+  const activeContext = currentDebugActionContext(debugTimeline);
   const effectiveCorrelatedSince =
     correlatedSince ??
     (activeContext?.action === currentAction ? activeContext.startedAt : undefined);
@@ -2968,7 +3092,7 @@ function inspectDebugWorldVolume(
       (yield* bot.world.player().pipe(
         Effect.flatMap((player) =>
           player.position === undefined
-            ? Effect.fail(new SmokeDebugRequestError("The bot player has no current position", 409))
+            ? Effect.fail(smokeDebugRequestError("The bot player has no current position", 409))
             : Effect.succeed({
                 x: Math.floor(player.position.x),
                 y: Math.floor(player.position.y),
@@ -2981,10 +3105,8 @@ function inspectDebugWorldVolume(
     const height = parsed.verticalRadius * 2 + 1;
     const volume = width * width * height;
     if (volume > 32_768) {
-      return yield* Effect.fail(
-        new SmokeDebugRequestError(
-          `Requested block volume ${volume} exceeds the 32768 block limit`,
-        ),
+      return yield* smokeDebugRequestError(
+        `Requested block volume ${volume} exceeds the 32768 block limit`,
       );
     }
     const positions: Readonly<{
@@ -3165,9 +3287,7 @@ function captureSmokeActivePath(
   return Effect.gen(function* () {
     const player = yield* options.bot.world.player();
     if (player.position === undefined) {
-      return yield* Effect.fail(
-        new SmokeDebugRequestError("The bot player has no current position", 409),
-      );
+      return yield* smokeDebugRequestError("The bot player has no current position", 409);
     }
     const observedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const diagnostics = buildSmokeActivePathDiagnostics(trace, player.position, observedAt);
@@ -3208,7 +3328,7 @@ function captureSmokeActivePath(
   });
 }
 
-function latestSmokeTaskRoute() {
+function latestSmokeTaskRoute(debugTimeline: SmokeDebugTimeline) {
   const capturedAt = DateTime.formatIso(DateTime.nowUnsafe());
   const activity = debugTimeline.query({
     kinds: [
@@ -3218,7 +3338,7 @@ function latestSmokeTaskRoute() {
       "task-failed",
       "task-interrupted",
     ],
-    limit: debugApiTimelineEntries,
+    limit: debugTimeline.maximumEntries,
   });
   const latest = activity.at(-1);
   if (!isDebugRecord(latest) || latest["kind"] !== "task-progress-observed") {
@@ -3247,44 +3367,53 @@ function pathfinderOptions(policy: BeatGamePathPolicy) {
   };
 }
 
+/// Runs explicitly enabled debug JavaScript. The source is the body of an async
+/// function that receives `context`. When it returns an Effect, the Effect runs
+/// with the smoke services before the result is sent.
 function evaluateDebugSource(
   input: unknown,
   context: Readonly<Record<string, unknown>>,
-): Effect.Effect<unknown, SmokeDebugRequestError | Error> {
+): Effect.Effect<unknown, SmokeDebugRequestError | SmokeFailure, SmokeServices> {
+  const failure = (cause: unknown) =>
+    SmokeFailure.make({
+      message: cause instanceof Error ? cause.message : String(cause),
+      cause,
+    });
   return debugRequest(() => {
     const request = debugRecord(input, "eval request");
     return debugString(request, "source");
   }).pipe(
     Effect.flatMap((source) =>
-      Effect.tryPromise({
-        try: async () => {
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- AsyncFunction has no global binding or type; its prototype constructor builds async evaluators
-          const AsyncFunction = async function () {}.constructor as new (
-            ...parameters: string[]
-          ) => (context: Readonly<Record<string, unknown>>) => Promise<unknown>;
-          const evaluator = new AsyncFunction(
+      Effect.try({
+        try: () =>
+          new AsyncFunction(
             "context",
             `"use strict";\n${source}\n//# sourceURL=soulfire-smoke-debug-eval.js`,
-          );
-          const result = await evaluator(
-            Object.freeze({
-              ...context,
-              runEffect: Effect.runPromise,
-            }),
-          );
-          return Effect.isEffect(result)
-            ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion, effecttsgo/unsafe-effect-type-assertion, effecttsgo/any-unknown-in-error-context -- debug eval returns arbitrary user code, so its error type is unknown; an Effect that needs services fails when it runs
-              Effect.runPromise(result as Effect.Effect<unknown, unknown>)
-            : result;
-        },
-        catch: (cause) =>
-          SmokeFailure.make({
-            message: cause instanceof Error ? cause.message : String(cause),
-            cause,
-          }),
+          ),
+        catch: failure,
       }),
     ),
+    Effect.flatMap((evaluate) =>
+      Effect.tryPromise({ try: () => evaluate(Object.freeze({ ...context })), catch: failure }),
+    ),
+    Effect.flatMap((result) => runDebugResult(result, failure)),
   );
+}
+
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- AsyncFunction has no global binding or type; its prototype constructor builds async evaluators
+const AsyncFunction = async function () {}.constructor as new (
+  ...parameters: string[]
+) => (context: Readonly<Record<string, unknown>>) => Promise<unknown>;
+
+function runDebugResult(
+  result: unknown,
+  failure: (cause: unknown) => SmokeFailure,
+): Effect.Effect<unknown, SmokeFailure, SmokeServices> {
+  if (!Effect.isEffect(result)) {
+    return Effect.succeed(result);
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, effecttsgo/unsafe-effect-type-assertion, effecttsgo/any-unknown-in-error-context -- debug eval returns arbitrary user code, so its error type is unknown; it may only use the smoke services
+  return (result as Effect.Effect<unknown, unknown, SmokeServices>).pipe(Effect.mapError(failure));
 }
 
 function debugBlockSelector(input: unknown): BeatGameBlockSelector {
@@ -3349,7 +3478,7 @@ function debugPosition(input: unknown, name: string, integer = false): BeatGameP
   const coordinate = (key: "x" | "y" | "z") => {
     const value = debugNumber(position, key);
     if (integer && !Number.isSafeInteger(value)) {
-      throw new SmokeDebugRequestError(`${name}.${key} must be an integer`);
+      throw smokeDebugRequestError(`${name}.${key} must be an integer`);
     }
     return value;
   };
@@ -3363,7 +3492,7 @@ function debugPosition(input: unknown, name: string, integer = false): BeatGameP
 
 function debugRecord(input: unknown, name: string): Readonly<Record<string, unknown>> {
   if (!isDebugRecord(input)) {
-    throw new SmokeDebugRequestError(`${name} must be an object`);
+    throw smokeDebugRequestError(`${name} must be an object`);
   }
   return input;
 }
@@ -3371,7 +3500,7 @@ function debugRecord(input: unknown, name: string): Readonly<Record<string, unkn
 function debugString(input: Readonly<Record<string, unknown>>, key: string): string {
   const value = input[key];
   if (typeof value !== "string" || value.length === 0) {
-    throw new SmokeDebugRequestError(`${key} must be a non-empty string`);
+    throw smokeDebugRequestError(`${key} must be a non-empty string`);
   }
   return value;
 }
@@ -3391,7 +3520,7 @@ function debugNumber(
 ): number {
   const value = input[key];
   if (typeof value !== "number" || !Number.isFinite(value) || value < minimum || value > maximum) {
-    throw new SmokeDebugRequestError(
+    throw smokeDebugRequestError(
       `${key} must be a finite number between ${minimum} and ${maximum}`,
     );
   }
@@ -3421,7 +3550,7 @@ function debugInteger(
     parsed < minimum ||
     parsed > maximum
   ) {
-    throw new SmokeDebugRequestError(`${key} must be an integer between ${minimum} and ${maximum}`);
+    throw smokeDebugRequestError(`${key} must be an integer between ${minimum} and ${maximum}`);
   }
   return parsed;
 }
@@ -3438,7 +3567,7 @@ function optionalDebugInteger(
 function debugBoolean(input: Readonly<Record<string, unknown>>, key: string): boolean {
   const value = input[key];
   if (typeof value !== "boolean") {
-    throw new SmokeDebugRequestError(`${key} must be a boolean`);
+    throw smokeDebugRequestError(`${key} must be a boolean`);
   }
   return value;
 }
@@ -3457,7 +3586,7 @@ function debugStringArray(input: unknown, name: string): readonly string[] {
       return values;
     }
   }
-  throw new SmokeDebugRequestError(`${name} must be an array of non-empty strings`);
+  throw smokeDebugRequestError(`${name} must be an array of non-empty strings`);
 }
 
 function debugNumberArray(input: unknown, name: string): readonly number[] {
@@ -3469,7 +3598,7 @@ function debugNumberArray(input: unknown, name: string): readonly number[] {
       return values;
     }
   }
-  throw new SmokeDebugRequestError(`${name} must be an array of finite numbers`);
+  throw smokeDebugRequestError(`${name} must be an array of finite numbers`);
 }
 
 // Generated enums are `as const` objects, so a number needs a check before it
@@ -3483,14 +3612,14 @@ function debugEntityCategories(input: unknown, name: string): EntityCategory[] {
     if (isUnknownEnum(EntityCategorySchema, value)) {
       return value;
     }
-    throw new SmokeDebugRequestError(`${name} contains an invalid entity category`);
+    throw smokeDebugRequestError(`${name} contains an invalid entity category`);
   });
 }
 
 function debugStringRecord(input: unknown, name: string): Readonly<Record<string, string>> {
   const entries = debugRecord(input, name);
   if (!hasStringValues(entries)) {
-    throw new SmokeDebugRequestError(`${name} values must all be strings`);
+    throw smokeDebugRequestError(`${name} values must all be strings`);
   }
   return entries;
 }
@@ -3506,12 +3635,13 @@ function record(
   value: Readonly<Record<string, unknown>>,
 ): Effect.Effect<void, Error, SmokeServices> {
   return Effect.gen(function* () {
+    const { debugTimeline, eventLog, verboseOutput } = yield* SmokeSettings;
     const observedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const entry = { observedAt, kind, ...value };
     if (!debugTimelineOmittedKinds.has(kind)) {
       debugTimeline.append(entry);
     }
-    const line = json(entry);
+    const line = yield* json(entry);
     if (verboseOutput) {
       process.stdout.write(`${line}\n`);
     }
@@ -3528,14 +3658,16 @@ interface SmokeDebugActionContext {
   readonly startedAt?: string;
 }
 
-function currentDebugActionContext(): SmokeDebugActionContext | undefined {
+function currentDebugActionContext(
+  debugTimeline: SmokeDebugTimeline,
+): SmokeDebugActionContext | undefined {
   if (activeDebugActionContext !== undefined) {
     return activeDebugActionContext;
   }
   const latest = debugTimeline
     .query({
       kinds: ["beat-game-event"],
-      limit: debugApiTimelineEntries,
+      limit: debugTimeline.maximumEntries,
     })
     .findLast((entry) => {
       if (!isDebugRecord(entry) || entry["kind"] !== "beat-game-event") {
@@ -3609,26 +3741,25 @@ function elapsedMilliseconds(startedAt: string, completedAt: string): number {
   return Math.max(0, Date.parse(completedAt) - Date.parse(startedAt));
 }
 
-function writeJson(
-  filename: string,
-  value: unknown,
-): Effect.Effect<void, Error, FileSystem.FileSystem> {
-  return FileSystem.FileSystem.pipe(
-    Effect.flatMap((fs) =>
-      fs.writeFileString(path.join(artifactDirectory, filename), `${json(value, 2)}\n`),
-    ),
-    labelFailure(`write ${filename}`),
-  );
+function writeJson(filename: string, value: unknown): Effect.Effect<void, Error, SmokeServices> {
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { artifactDirectory } = yield* SmokeSettings;
+    yield* fs.writeFileString(path.join(artifactDirectory, filename), `${yield* json(value, 2)}\n`);
+  }).pipe(labelFailure(`write ${filename}`));
 }
 
 function writePrivateJson(
   filename: string,
   value: unknown,
-): Effect.Effect<void, Error, FileSystem.FileSystem> {
-  const target = path.join(artifactDirectory, filename);
+): Effect.Effect<void, Error, SmokeServices> {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    yield* fs.writeFileString(target, `${json(value, 2)}\n`, { mode: 0o600 });
+    const path = yield* Path.Path;
+    const { artifactDirectory } = yield* SmokeSettings;
+    const target = path.join(artifactDirectory, filename);
+    yield* fs.writeFileString(target, `${yield* json(value, 2)}\n`, { mode: 0o600 });
     yield* fs.chmod(target, 0o600);
   }).pipe(labelFailure(`write private ${filename}`));
 }
@@ -3642,41 +3773,55 @@ function labelFailure(
   );
 }
 
-function parsePublishedPort(output: string): number {
+const parsePublishedPort = Effect.fn("parsePublishedPort")(function* (output: string) {
   const match = /:(\d+)$/u.exec(output.trim());
   const value = Number(match?.[1]);
   if (!Number.isSafeInteger(value) || value < 1 || value > 65_535) {
-    throw new Error(`Could not parse Minecraft port from ${quote(output)}`);
+    return yield* SmokeFailure.make({
+      message: `Could not parse Minecraft port from ${yield* quote(output)}`,
+    });
   }
   return value;
-}
+});
 
-function parseStronghold(output: string): Readonly<{ x: number; z: number }> {
+const parseStronghold = Effect.fn("parseStronghold")(function* (output: string) {
   const match = /\[\s*(-?\d+)\s*,\s*(?:~|-?\d+)\s*,\s*(-?\d+)\s*\]/u.exec(output);
   if (match === null) {
-    throw new Error(`Could not parse stronghold coordinates from ${quote(output)}`);
+    return yield* SmokeFailure.make({
+      message: `Could not parse stronghold coordinates from ${yield* quote(output)}`,
+    });
   }
   return { x: Number(match[1]), z: Number(match[2]) };
-}
+});
 
-function parseWorldSpawn(output: string): Readonly<{ x: number; y: number; z: number }> {
+const parseWorldSpawn = Effect.fn("parseWorldSpawn")(function* (output: string) {
   const match = /Set the world spawn point to\s+(-?\d+),\s*(-?\d+),\s*(-?\d+)/iu.exec(output);
   if (match === null) {
-    throw new Error(`Could not parse world spawn coordinates from ${quote(output)}`);
+    return yield* SmokeFailure.make({
+      message: `Could not parse world spawn coordinates from ${yield* quote(output)}`,
+    });
   }
   return {
     x: Number(match[1]),
     y: Number(match[2]),
     z: Number(match[3]),
   };
-}
+});
 
-function offlineUuid(username: string): string {
-  const bytes = createHash("md5").update(`OfflinePlayer:${username}`, "utf8").digest();
+const offlinePlayerPrefix = new TextEncoder().encode("OfflinePlayer:");
+
+/// The UUID a vanilla server in offline mode gives a player name: an MD5
+/// name-based (version 3) UUID of `OfflinePlayer:<name>`.
+const offlineUuid = Effect.fn("offlineUuid")(function* (username: string) {
+  const name = new TextEncoder().encode(username);
+  const input = new Uint8Array(offlinePlayerPrefix.byteLength + name.byteLength);
+  input.set(offlinePlayerPrefix);
+  input.set(name, offlinePlayerPrefix.byteLength);
+  const bytes = yield* Digest.Digest.use((digest) => digest.digest(Digest.md5, input));
   // An MD5 digest always has 16 bytes, so indexes 6 and 8 exist.
-  bytes.writeUInt8((bytes.readUInt8(6) & 0x0f) | 0x30, 6);
-  bytes.writeUInt8((bytes.readUInt8(8) & 0x3f) | 0x80, 8);
-  const hex = bytes.toString("hex");
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x30;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+  const hex = Hex.encode(bytes);
   return [
     hex.slice(0, 8),
     hex.slice(8, 12),
@@ -3684,20 +3829,10 @@ function offlineUuid(username: string): string {
     hex.slice(16, 20),
     hex.slice(20),
   ].join("-");
-}
+});
 
 function isEnd(dimension: string): boolean {
   return dimension === "minecraft:the_end" || dimension.endsWith(":the_end");
-}
-
-function environment(name: string, fallback: string): string {
-  const value = readEnvironment(name)?.trim();
-  return value === undefined || value.length === 0 ? fallback : value;
-}
-
-function optionalEnvironment(name: string): string | undefined {
-  const value = readEnvironment(name)?.trim();
-  return value === undefined || value.length === 0 ? undefined : value;
 }
 
 function minMaxValue(min: number, max: number) {
@@ -3718,44 +3853,20 @@ function minMaxValue(min: number, max: number) {
   });
 }
 
-function booleanEnvironment(name: string, fallback: boolean): boolean {
-  const value = readEnvironment(name)?.trim().toLowerCase();
-  if (value === undefined || value.length === 0) {
-    return fallback;
-  }
-  if (value === "true") {
-    return true;
-  }
-  if (value === "false") {
-    return false;
-  }
-  throw new Error(`${name} must be true or false`);
-}
+const quote = Schema.encodeEffect(Schema.fromJsonString(Schema.String));
 
-function positiveIntegerEnvironment(name: string, fallback: number): number {
-  const value = readEnvironment(name)?.trim();
-  const parsed = value === undefined || value.length === 0 ? fallback : Number(value);
-  if (!Number.isSafeInteger(parsed) || parsed < 1) {
-    throw new Error(`${name} must be a positive integer`);
-  }
-  return parsed;
-}
-
-const quote = Schema.encodeSync(Schema.fromJsonString(Schema.String));
-
-function json(value: unknown, indentation?: number): string {
+function json(value: unknown, indentation?: number): Effect.Effect<string, Schema.SchemaError> {
   const schema = Schema.fromJsonString(Schema.Unknown, {
     replacer: (_: string, nested: unknown) =>
       typeof nested === "bigint" ? nested.toString() : nested,
     space: indentation,
   });
-  return Schema.encodeSync(schema)(value);
+  return Schema.encodeEffect(schema)(value);
 }
 
-NodeRuntime.runMain(
-  program.pipe(
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- runMain is the entry point.
-    Effect.provide(NodeServices.layer),
+const main = Effect.gen(function* () {
+  const { artifactDirectory } = yield* SmokeSettings;
+  return yield* program.pipe(
     Effect.tap(() =>
       Effect.sync(() => {
         process.stdout.write(`Beat-game E2E smoke passed. Artifacts: ${artifactDirectory}\n`);
@@ -3767,6 +3878,18 @@ NodeRuntime.runMain(
           `Beat-game E2E smoke failed. Artifacts: ${artifactDirectory}\n${String(cause)}\n`,
         );
       }),
+    ),
+  );
+});
+
+NodeRuntime.runMain(
+  main.pipe(
+    Effect.provide(
+      SmokeSettings.layer.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(NodeServices.layer, SecureRandom.layerWebCrypto, Digest.layerWebCrypto),
+        ),
+      ),
     ),
   ),
 );

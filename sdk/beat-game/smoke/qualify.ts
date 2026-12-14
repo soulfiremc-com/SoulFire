@@ -13,7 +13,12 @@ import {
   Schema,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { readEnvironment } from "./environment.ts";
+import {
+  booleanSetting,
+  optionalSetting,
+  positiveIntegerSetting,
+  textSetting,
+} from "./environment.ts";
 
 const encodePrettyJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 
@@ -23,18 +28,24 @@ class QualificationCommandFailed extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("QualificationCommandFailed", { message: Schema.String }) {}
 
-const runCount = positiveIntegerEnvironment("SOULFIRE_QUALIFICATION_RUNS", 5);
-const seed = environment("SOULFIRE_QUALIFICATION_SEED", "SoulFire beat-game qualification v1");
-const controlled = booleanEnvironment("SOULFIRE_QUALIFICATION_CONTROLLED", false);
-const continueAfterFailure = booleanEnvironment(
-  "SOULFIRE_QUALIFICATION_CONTINUE_ON_FAILURE",
-  false,
-);
-const skipBuild = booleanEnvironment("SOULFIRE_QUALIFICATION_SKIP_BUILD", false);
-const qualificationId = environment(
-  "SOULFIRE_QUALIFICATION_ID",
-  `${DateTime.formatIso(DateTime.nowUnsafe()).replaceAll(/[:.]/gu, "-")}-${SecureRandom.uuidV4Unsafe()}`,
-);
+const readSettings = Effect.gen(function* () {
+  const now = yield* DateTime.now;
+  const startedAt = DateTime.formatIso(now).replaceAll(/[:.]/gu, "-");
+  const uuid = yield* SecureRandom.SecureRandom.use((random) => random.uuidV4());
+  return yield* Effect.all(
+    {
+      runCount: positiveIntegerSetting("SOULFIRE_QUALIFICATION_RUNS", 5),
+      seed: textSetting("SOULFIRE_QUALIFICATION_SEED", "SoulFire beat-game qualification v1"),
+      controlled: booleanSetting("SOULFIRE_QUALIFICATION_CONTROLLED", false),
+      continueAfterFailure: booleanSetting("SOULFIRE_QUALIFICATION_CONTINUE_ON_FAILURE", false),
+      skipBuild: booleanSetting("SOULFIRE_QUALIFICATION_SKIP_BUILD", false),
+      qualificationId: textSetting("SOULFIRE_QUALIFICATION_ID", `${startedAt}-${uuid}`),
+      artifactDirectory: optionalSetting("SOULFIRE_QUALIFICATION_ARTIFACT_DIR"),
+    },
+    { concurrency: 1 },
+  );
+});
+type QualificationSettings = Effect.Success<typeof readSettings>;
 
 const QualificationMetrics = Schema.Struct({
   runId: Schema.String,
@@ -66,15 +77,15 @@ interface QualificationRunResult {
 }
 
 const program = Effect.gen(function* () {
+  const settings = yield* readSettings;
+  const { runCount, seed, controlled, continueAfterFailure, skipBuild, qualificationId } = settings;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
   const packageDirectory = path.resolve(import.meta.dirname, "..");
   const artifactRoot = path.resolve(
-    environment(
-      "SOULFIRE_QUALIFICATION_ARTIFACT_DIR",
+    settings.artifactDirectory ??
       path.join(repositoryRoot, "temp", "beat-game-qualification", qualificationId),
-    ),
   );
   yield* fs.makeDirectory(artifactRoot, { recursive: true });
   if (!skipBuild) {
@@ -113,13 +124,13 @@ const program = Effect.gen(function* () {
     );
     const result = yield* readRunResult(index, runId, artifactDirectory, exitCode);
     results.push(result);
-    yield* writeReport(artifactRoot, results);
+    yield* writeReport(settings, artifactRoot, results);
     if (exitCode !== 0 && !continueAfterFailure) {
       break;
     }
   }
 
-  const report = yield* writeReport(artifactRoot, results);
+  const report = yield* writeReport(settings, artifactRoot, results);
   const encodedReport = yield* encodePrettyJson(report);
   yield* Console.log(encodedReport);
   if (!report.qualified) {
@@ -129,7 +140,9 @@ const program = Effect.gen(function* () {
   }
 });
 
-NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)));
+NodeRuntime.runMain(
+  program.pipe(Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto])),
+);
 
 const readRunResult = Effect.fn("readRunResult")(function* (
   index: number,
@@ -161,6 +174,7 @@ const readRunResult = Effect.fn("readRunResult")(function* (
 });
 
 const writeReport = Effect.fn("writeReport")(function* (
+  { qualificationId, controlled, seed, runCount }: QualificationSettings,
   artifactRoot: string,
   runResults: readonly QualificationRunResult[],
 ) {
@@ -254,34 +268,3 @@ const runCommand = Effect.fn("runCommand")(function* (
     message: `${command} ${args.join(" ")} exited with ${exitCode}${status._tag === "Signaled" ? ` after ${status.signal}` : ""}`,
   });
 });
-
-function environment(name: string, fallback: string): string {
-  const value = readEnvironment(name)?.trim();
-  return value === undefined || value.length === 0 ? fallback : value;
-}
-
-function booleanEnvironment(name: string, fallback: boolean): boolean {
-  const value = readEnvironment(name)?.trim().toLowerCase();
-  if (value === undefined || value.length === 0) {
-    return fallback;
-  }
-  if (value === "true") {
-    return true;
-  }
-  if (value === "false") {
-    return false;
-  }
-  throw new Error(`${name} must be true or false`);
-}
-
-function positiveIntegerEnvironment(name: string, fallback: number): number {
-  const source = readEnvironment(name)?.trim();
-  if (source === undefined || source.length === 0) {
-    return fallback;
-  }
-  const value = Number(source);
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw new Error(`${name} must be a positive integer`);
-  }
-  return value;
-}

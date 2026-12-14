@@ -6,6 +6,7 @@
 // fields, optional fields, and oneof members nullable.
 
 import { ScalarType, type DescEnum, type DescField, type DescMessage } from "@bufbuild/protobuf";
+import { Effect } from "effect";
 
 import { groupByTarget, groupScope, scopeSources, type RpcMethod, type Target } from "./methods.ts";
 import {
@@ -197,9 +198,9 @@ function wireName(name: string): string {
   return WIRE_RESERVED.has(name) ? `${name}_` : name;
 }
 
-function ktString(value: string): string {
-  return encodeJsonString(value).replaceAll("$", String.raw`\$`);
-}
+const ktString = Effect.fn("ktString")(function* (value: string) {
+  return (yield* encodeJsonString(value)).replaceAll("$", String.raw`\$`);
+});
 
 /// The Kotlin package that Wire uses for a file, from its java_package option.
 function wirePackage(desc: DescMessage | DescEnum): string {
@@ -323,12 +324,12 @@ function ktNumber(value: number | bigint, scalar: ScalarType | undefined): strin
   return text;
 }
 
-function ktValue(
+const ktValue = Effect.fn("ktValue")(function* (
   value: Value,
   field: DescField | undefined,
   scalar: ScalarType | undefined,
   imports: KtImports,
-): string {
+) {
   if (value.case === "stringValue" && field?.fieldKind === "enum") {
     if (!field.enum.values.some((candidate) => candidate.name === value.value)) {
       throw new Error(`${field.name}: unknown enum value ${value.value}`);
@@ -336,23 +337,27 @@ function ktValue(
     return `${ktClass(field.enum, imports)}.${value.value}`;
   }
   if (value.case === "stringValue") {
-    return ktString(value.value);
+    return yield* ktString(value.value);
   }
   if (value.case === "boolValue") {
     return String(value.value);
   }
   return ktNumber(value.value, scalar);
-}
+});
 
-function paramValue(param: Param, value: Value, imports: KtImports): string {
+function paramValue(param: Param, value: Value, imports: KtImports) {
   return ktValue(value, param.field, numericScalar(param), imports);
 }
 
-function ktParamSignature(param: Param, value: Value | undefined, imports: KtImports): string {
+const ktParamSignature = Effect.fn("ktParamSignature")(function* (
+  param: Param,
+  value: Value | undefined,
+  imports: KtImports,
+) {
   const name = identifier(param.tsName);
   const type = ktType(param, imports);
   if (value !== undefined) {
-    return `${name}: ${type} = ${paramValue(param, value, imports)}`;
+    return `${name}: ${type} = ${yield* paramValue(param, value, imports)}`;
   }
   if (hasEmptyListDefault(param)) {
     return `${name}: ${type} = emptyList()`;
@@ -361,7 +366,7 @@ function ktParamSignature(param: Param, value: Value | undefined, imports: KtImp
     return `${name}: ${type}? = null`;
   }
   return `${name}: ${type}`;
-}
+});
 
 function ktDoc(lines: readonly string[], indent: string): string[] {
   const content = lines.map((line) => line.replaceAll("*/", "*&#47;"));
@@ -411,7 +416,7 @@ function ktBound(bound: { value: string; number: number | undefined }, param: Pa
     : ktNumber(bound.number, numericScalar(param));
 }
 
-function ktChecks(task: ParamScope, param: Param): string[] {
+const ktChecks = Effect.fn("ktChecks")(function* (task: ParamScope, param: Param) {
   if (isOmittable(param)) {
     return [];
   }
@@ -428,10 +433,10 @@ function ktChecks(task: ParamScope, param: Param): string[] {
     return [];
   }
   const message = `${param.tsName} must be ${requirementText(param, bounds).join(" and ")}`;
-  return [`  require(${passes.join(" && ")}) { ${ktString(message)} }`];
-}
+  return [`  require(${passes.join(" && ")}) { ${yield* ktString(message)} }`];
+});
 
-function ktLengthCheck(param: Param): string[] {
+const ktLengthCheck = Effect.fn("ktLengthCheck")(function* (param: Param) {
   const requirement = lengthRequirement(param);
   const { field } = param;
   if (requirement === undefined || field === undefined) {
@@ -443,10 +448,11 @@ function ktLengthCheck(param: Param): string[] {
     ...(param.minLength === undefined ? [] : [`${length} >= ${tsNumber(param.minLength)}`]),
     ...(param.maxLength === undefined ? [] : [`${length} <= ${tsNumber(param.maxLength)}`]),
   ];
-  return [`  require(${passes.join(" && ")}) { ${ktString(`${param.tsName} ${requirement}`)} }`];
-}
+  const message = yield* ktString(`${param.tsName} ${requirement}`);
+  return [`  require(${passes.join(" && ")}) { ${message} }`];
+});
 
-function ktTaskInput(task: Task, imports: KtImports): string[] {
+const ktTaskInput = Effect.fn("ktTaskInput")(function* (task: Task, imports: KtImports) {
   const inputClass = ktClass(task.message, imports);
   const parameters = task.params.map((param) => {
     const type = ktType(param, imports);
@@ -467,42 +473,73 @@ function ktTaskInput(task: Task, imports: KtImports): string[] {
     return [`${wireName(field.name)} = ${value}`];
   });
   for (const { field, value } of task.fixed) {
-    fields.push(`${wireName(field.name)} = ${ktValue(value, field, undefined, imports)}`);
+    fields.push(`${wireName(field.name)} = ${yield* ktValue(value, field, undefined, imports)}`);
   }
   const validator =
     task.validator === ""
       ? []
       : [`  ${imports.add(`${PACKAGE}.${camelCase(task.validator)}`)}(taskInput)`];
+  const checks = yield* Effect.forEach(task.params, (param) => ktChecks(task, param), {
+    concurrency: 1,
+  });
+  const lengthChecks = yield* Effect.forEach(task.params, (param) => ktLengthCheck(param), {
+    concurrency: 1,
+  });
   return [
     ...layout(`private fun ${taskInputName(task)}(`, parameters, `): ${inputClass} {`),
-    ...task.params.flatMap((param) => ktChecks(task, param)),
+    ...checks.flat(),
     ...layout(`  val taskInput = ${inputClass}(`, fields, ")"),
-    ...task.params.flatMap((param) => ktLengthCheck(param)),
+    ...lengthChecks.flat(),
     ...validator,
     "  return taskInput",
     "}",
     "",
   ];
-}
+});
 
-function ktTaskDefaultDoc(param: Param, kind: MethodKind, imports: KtImports): string {
+const ktTaskDefaultDoc = Effect.fn("ktTaskDefaultDoc")(function* (
+  param: Param,
+  kind: MethodKind,
+  imports: KtImports,
+) {
   const value = defaultOf(param, kind);
-  return value === undefined
-    ? ""
-    : `Defaults to ${docValue(value, paramValue(param, value, imports))}.`;
-}
+  if (value === undefined) {
+    return "";
+  }
+  const rendered = yield* paramValue(param, value, imports);
+  return `Defaults to ${docValue(value, rendered)}.`;
+});
 
-function ktTaskMethod(task: Task, kind: MethodKind, imports: KtImports): string[] {
+const ktTaskMethod = Effect.fn("ktTaskMethod")(function* (
+  task: Task,
+  kind: MethodKind,
+  imports: KtImports,
+) {
   const resultClass = ktClass(task.result, imports);
   const ordered = [
     ...task.params.filter((param) => param.tsPositional),
     ...task.params.filter((param) => !param.tsPositional),
   ];
   const parameters = [
-    ...ordered.map((param) => ktParamSignature(param, defaultOf(param, kind), imports)),
+    ...(yield* Effect.forEach(
+      ordered,
+      (param) => ktParamSignature(param, defaultOf(param, kind), imports),
+      { concurrency: 1 },
+    )),
     "options: TaskStartOptions = TaskStartOptions()",
   ];
   const input = `${taskInputName(task)}(${task.params.map((param) => identifier(param.tsName)).join(", ")})`;
+  const parameterDocs = yield* Effect.forEach(
+    ordered,
+    (param) =>
+      ktTaskDefaultDoc(param, kind, imports).pipe(
+        Effect.map(
+          (defaultDoc) =>
+            `@param ${param.tsName} ${joinDoc(param.doc, defaultDoc, boundsDoc(boundsOf(task, param, "ts"), "ts"))}`,
+        ),
+      ),
+    { concurrency: 1 },
+  );
   const docs = ktDoc(
     [
       task.doc,
@@ -511,10 +548,7 @@ function ktTaskMethod(task: Task, kind: MethodKind, imports: KtImports): string[
         ? "Returns a handle once the server accepts the task."
         : "Streams the task's events. Cancelling the collector cancels the task, unless `options.disconnectPolicy` says otherwise.",
       "",
-      ...ordered.map(
-        (param) =>
-          `@param ${param.tsName} ${joinDoc(param.doc, ktTaskDefaultDoc(param, kind, imports), boundsDoc(boundsOf(task, param, "ts"), "ts"))}`,
-      ),
+      ...parameterDocs,
       "@param options Task settings and scheduling.",
     ],
     "  ",
@@ -534,19 +568,24 @@ function ktTaskMethod(task: Task, kind: MethodKind, imports: KtImports): string[
     ...layout("    run(", [input, "options"], ")"),
     "",
   ];
-}
+});
 
-export function emitKotlinTasks(tasks: readonly Task[]): string {
+const emitKotlinTasks = Effect.fn("emitKotlinTasks")(function* (tasks: readonly Task[]) {
   const imports = new KtImports();
   imports.add("kotlinx.coroutines.flow.Flow");
   imports.add("com.squareup.wire.Message");
   imports.add("com.squareup.wire.ProtoAdapter");
   imports.add("com.soulfiremc.grpc.generated.BotTaskEvent");
-  const methods = tasks.flatMap((task) => [
-    ...ktTaskMethod(task, "start", imports),
-    ...ktTaskMethod(task, "run", imports),
-  ]);
-  const inputs = tasks.flatMap((task) => ktTaskInput(task, imports));
+  const methods: string[] = [];
+  for (const task of tasks) {
+    methods.push(
+      ...(yield* ktTaskMethod(task, "start", imports)),
+      ...(yield* ktTaskMethod(task, "run", imports)),
+    );
+  }
+  const inputs = (yield* Effect.forEach(tasks, (task) => ktTaskInput(task, imports), {
+    concurrency: 1,
+  })).flat();
   return [
     ...fileHeader(imports),
     ...ktDoc(
@@ -594,7 +633,7 @@ export function emitKotlinTasks(tasks: readonly Task[]): string {
     "",
     ...inputs,
   ].join("\n");
-}
+});
 
 // RPC methods
 
@@ -628,8 +667,8 @@ function ktReturnType(method: RpcMethod, imports: KtImports): string {
 /// The arguments of a check. A check on a field gets the field. A check on the
 /// whole response gets its success and error fields, since Kotlin has no
 /// structural types to read them from any response.
-function ktCheckArguments(method: RpcMethod): string[] {
-  const message = method.checkMessage === "" ? [] : [ktString(method.checkMessage)];
+const ktCheckArguments = Effect.fn("ktCheckArguments")(function* (method: RpcMethod) {
+  const message = method.checkMessage === "" ? [] : [yield* ktString(method.checkMessage)];
   if (method.checkField !== undefined) {
     return [`rpcResponse.${wireName(method.checkField.name)}`, ...message];
   }
@@ -644,9 +683,9 @@ function ktCheckArguments(method: RpcMethod): string[] {
     error === undefined ? "null" : `rpcResponse.${wireName(error.name)}`,
     ...message,
   ];
-}
+});
 
-function ktRequest(method: RpcMethod, imports: KtImports): string[] {
+const ktRequest = Effect.fn("ktRequest")(function* (method: RpcMethod, imports: KtImports) {
   const requestClass = ktClass(method.message, imports);
   const fields: string[] = [];
   for (const param of ktParams(method)) {
@@ -657,7 +696,7 @@ function ktRequest(method: RpcMethod, imports: KtImports): string[] {
   for (const [field, values] of groupScope(method)) {
     const [single] = values;
     if (values.length === 1 && single !== undefined && single.nested === undefined) {
-      fields.push(`${wireName(field.name)} = scopeValue(${ktString(single.source)})`);
+      fields.push(`${wireName(field.name)} = scopeValue(${yield* ktString(single.source)})`);
       continue;
     }
     if (field.fieldKind !== "message") {
@@ -667,16 +706,20 @@ function ktRequest(method: RpcMethod, imports: KtImports): string[] {
     const base = method.tsRequestObject
       ? `(request.${wireName(field.name)} ?: ${nestedClass}())`
       : nestedClass;
-    const nested = values.map(
+    const nested = yield* Effect.forEach(
+      values,
       ({ nested: nestedField, source }) =>
-        `${wireName(nestedField?.name ?? "")} = scopeValue(${ktString(source)})`,
+        ktString(source).pipe(
+          Effect.map((quoted) => `${wireName(nestedField?.name ?? "")} = scopeValue(${quoted})`),
+        ),
+      { concurrency: 1 },
     );
     fields.push(
       `${wireName(field.name)} = ${base}${method.tsRequestObject ? ".copy" : ""}(${nested.join(", ")})`,
     );
   }
   for (const { field, value } of method.fixed) {
-    fields.push(`${wireName(field.name)} = ${ktValue(value, field, undefined, imports)}`);
+    fields.push(`${wireName(field.name)} = ${yield* ktValue(value, field, undefined, imports)}`);
   }
   if (method.tsRequestObject) {
     return fields.length === 0
@@ -684,12 +727,14 @@ function ktRequest(method: RpcMethod, imports: KtImports): string[] {
       : layout("    val rpcRequest = request.copy(", fields, ")");
   }
   return layout(`    val rpcRequest = ${requestClass}(`, fields, ")");
-}
+});
 
-function ktRpcMethod(method: RpcMethod, imports: KtImports): string[] {
+const ktRpcMethod = Effect.fn("ktRpcMethod")(function* (method: RpcMethod, imports: KtImports) {
   const operation = `${method.target.operation}.${method.tsName}`;
-  const parameters = ktParams(method).map((param) =>
-    ktParamSignature(param, param.startDefault, imports),
+  const parameters = yield* Effect.forEach(
+    ktParams(method),
+    (param) => ktParamSignature(param, param.startDefault, imports),
+    { concurrency: 1 },
   );
   if (method.tsRequestObject) {
     const requestClass = ktClass(method.message, imports);
@@ -712,8 +757,8 @@ function ktRpcMethod(method: RpcMethod, imports: KtImports): string[] {
   const path = `${method.service.typeName}/${method.method.name}`;
   const outputClass = ktClass(method.method.output, imports);
   const callArguments = [
-    ktString(operation),
-    ktString(path),
+    yield* ktString(operation),
+    yield* ktString(path),
     "rpcRequest",
     `${outputClass}.ADAPTER`,
     ...(method.control ? ["controlHeaders()"] : []),
@@ -721,10 +766,11 @@ function ktRpcMethod(method: RpcMethod, imports: KtImports): string[] {
   const name = identifier(method.tsName);
   if (method.streaming) {
     const flow = imports.add("kotlinx.coroutines.flow.Flow");
+    const request = yield* ktRequest(method, imports);
     return [
       ...docs,
       ...layout(`  public fun ${name}(`, parameters, `): ${flow}<${outputClass}> {`),
-      ...ktRequest(method, imports),
+      ...request,
       ...layout("    return rpc.stream(", callArguments, ")"),
       "  }",
       "",
@@ -751,7 +797,8 @@ function ktRpcMethod(method: RpcMethod, imports: KtImports): string[] {
   } else {
     const check = imports.add(`${PACKAGE}.${camelCase(method.check)}`);
     body.push(...assign("val rpcResponse = "));
-    const checkCall = `${check}(${ktCheckArguments(method).join(", ")})`;
+    const checkArguments = yield* ktCheckArguments(method);
+    const checkCall = `${check}(${checkArguments.join(", ")})`;
     if (method.returnsCheck) {
       body.push(`    return ${checkCall}`);
     } else {
@@ -763,6 +810,7 @@ function ktRpcMethod(method: RpcMethod, imports: KtImports): string[] {
       }
     }
   }
+  const request = yield* ktRequest(method, imports);
   return [
     ...docs,
     ...layout(
@@ -770,16 +818,21 @@ function ktRpcMethod(method: RpcMethod, imports: KtImports): string[] {
       parameters,
       returnType === "Unit" ? ") {" : `): ${returnType} {`,
     ),
-    ...ktRequest(method, imports),
+    ...request,
     ...body,
     "  }",
     "",
   ];
-}
+});
 
-function emitKotlinTarget(target: Target, methods: readonly RpcMethod[]): string {
+const emitKotlinTarget = Effect.fn("emitKotlinTarget")(function* (
+  target: Target,
+  methods: readonly RpcMethod[],
+) {
   const imports = new KtImports();
-  const body = methods.flatMap((method) => ktRpcMethod(method, imports));
+  const body = (yield* Effect.forEach(methods, (method) => ktRpcMethod(method, imports), {
+    concurrency: 1,
+  })).flat();
   const members = ["  internal abstract val rpc: SoulFireRpc"];
   if (scopeSources(methods).length > 0) {
     members.push("", "  internal abstract fun scopeValue(source: String): String");
@@ -797,17 +850,20 @@ function emitKotlinTarget(target: Target, methods: readonly RpcMethod[]): string
     "}",
     "",
   ].join("\n");
-}
+});
 
-export function emitKotlin(
+export const emitKotlin = Effect.fn("emitKotlin")(function* (
   tasks: readonly Task[],
   methods: readonly RpcMethod[],
-): { name: string; content: string }[] {
-  return [
-    { name: KT_TASKS_FILE, content: emitKotlinTasks(tasks) },
-    ...[...groupByTarget(methods)].map(([target, targetMethods]) => ({
-      name: ktTargetFile(target),
-      content: emitKotlinTarget(target, targetMethods),
-    })),
-  ];
-}
+) {
+  const tasksFile = { name: KT_TASKS_FILE, content: yield* emitKotlinTasks(tasks) };
+  const targetFiles = yield* Effect.forEach(
+    groupByTarget(methods),
+    ([target, targetMethods]) =>
+      emitKotlinTarget(target, targetMethods).pipe(
+        Effect.map((content) => ({ name: ktTargetFile(target), content })),
+      ),
+    { concurrency: 1 },
+  );
+  return [tasksFile, ...targetFiles];
+});

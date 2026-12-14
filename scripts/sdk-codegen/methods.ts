@@ -9,7 +9,7 @@ import {
   type DescService,
   type FileRegistry,
 } from "@bufbuild/protobuf";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import {
   camelCase,
@@ -165,7 +165,7 @@ const MethodOptions = Schema.Struct({
   pySkip: Schema.Boolean,
 });
 
-const decodeMethodOptions = Schema.decodeUnknownSync(Schema.Array(MethodOptions));
+const decodeMethodOptions = Schema.decodeUnknownEffect(Schema.Array(MethodOptions));
 
 export interface RpcMethod extends ParamScope {
   target: Target;
@@ -218,20 +218,27 @@ function optionalField(message: DescMessage, name: string): DescField | undefine
   return name === "" ? undefined : requireField(message, name);
 }
 
-export function collectMethods(files: FileRegistry, fileNames: readonly string[]): RpcMethod[] {
+export const collectMethods = Effect.fn("collectMethods")(function* (
+  files: FileRegistry,
+  fileNames: readonly string[],
+) {
   const methodExtension = requireExtension(files, "soulfire.v1.sdk_method");
   const behaviorExtension = requireExtension(files, "google.api.field_behavior");
   const collected: RpcMethod[] = [];
   for (const fileName of fileNames) {
     for (const service of files.getFile(fileName)?.services ?? []) {
       for (const method of service.methods) {
-        for (const options of decodeMethodOptions(getOption(method, methodExtension))) {
+        for (const options of yield* decodeMethodOptions(getOption(method, methodExtension))) {
           const target = TARGETS[options.target];
           if (target === undefined) {
             throw new Error(`${method.name}: unknown target ${options.target}`);
           }
           const request = method.input;
-          const paramOptions = options.params.map((value) => decodeParamOptions(value));
+          const paramOptions = yield* Effect.forEach(
+            options.params,
+            (value) => decodeParamOptions(value),
+            { concurrency: 1 },
+          );
           const scope = options.scope.map(({ field, source }) => {
             const [name = "", nestedName] = field.split(".");
             const top = requireField(request, name);
@@ -262,8 +269,8 @@ export function collectMethods(files: FileRegistry, fileNames: readonly string[]
             if (!tsExposed && !pyExposed) {
               continue;
             }
-            const behaviors = decodeFieldBehaviors(getOption(field, behaviorExtension));
-            const base = fieldOptions ?? emptyParamOptions();
+            const behaviors = yield* decodeFieldBehaviors(getOption(field, behaviorExtension));
+            const base = fieldOptions ?? emptyParamOptions;
             const required = behaviors.includes(FIELD_BEHAVIOR_REQUIRED) || base.required;
             const zero = required ? undefined : zeroValue(field);
             const param = toParam(
@@ -312,7 +319,7 @@ export function collectMethods(files: FileRegistry, fileNames: readonly string[]
     }
   }
   return collected;
-}
+});
 
 // The default of a scalar or enum field that the caller may leave out.
 function zeroValue(field: DescField): Value | undefined {
@@ -340,27 +347,25 @@ function zeroValue(field: DescField): Value | undefined {
     : { case: "intValue", value: 0n };
 }
 
-function emptyParamOptions(): ParamOptions {
-  return decodeParamOptions({
-    name: "",
-    tsName: "",
-    pyName: "",
-    tsPositional: false,
-    pyPositional: false,
-    minExclusive: false,
-    maxExclusive: false,
-    minParam: "",
-    maxParam: "",
-    optional: false,
-    required: false,
-    doc: "",
-    adapter: "",
-    adapterArgs: [],
-    tsType: "",
-    pyType: "",
-    ktType: "",
-  });
-}
+const emptyParamOptions: ParamOptions = {
+  name: "",
+  tsName: "",
+  pyName: "",
+  tsPositional: false,
+  pyPositional: false,
+  minExclusive: false,
+  maxExclusive: false,
+  minParam: "",
+  maxParam: "",
+  optional: false,
+  required: false,
+  doc: "",
+  adapter: "",
+  adapterArgs: [],
+  tsType: "",
+  pyType: "",
+  ktType: "",
+};
 
 /// Converts an RPC name such as GenerateWebDAVToken to generate_web_dav_token,
 /// the way connect-python names client methods.
@@ -456,7 +461,10 @@ function tsRequestType(method: RpcMethod, imports: TsImports): string {
   return `Omit<${tsMessageType(method.message, imports)}, ${omitted.map((name) => `"${name}"`).join(" | ")}>`;
 }
 
-function tsRequestLiteral(method: RpcMethod, imports: TsImports): string {
+const tsRequestLiteral = Effect.fn("tsRequestLiteral")(function* (
+  method: RpcMethod,
+  imports: TsImports,
+) {
   const entries: string[] = [];
   if (method.tsRequestObject) {
     entries.push("...request");
@@ -477,14 +485,24 @@ function tsRequestLiteral(method: RpcMethod, imports: TsImports): string {
   }
   for (const [field, values] of groupScope(method)) {
     const [single] = values;
-    entries.push(
-      values.length === 1 && single !== undefined && single.nested === undefined
-        ? `${field.localName}: this.scopeValue(${encodeJsonString(single.source)})`
-        : `${field.localName}: { ${values.map(({ nested, source }) => `${nested?.localName ?? ""}: this.scopeValue(${encodeJsonString(source)})`).join(", ")} }`,
-    );
+    if (values.length === 1 && single !== undefined && single.nested === undefined) {
+      entries.push(
+        `${field.localName}: this.scopeValue(${yield* encodeJsonString(single.source)})`,
+      );
+    } else {
+      const nestedValues = yield* Effect.forEach(
+        values,
+        ({ nested, source }) =>
+          encodeJsonString(source).pipe(
+            Effect.map((quoted) => `${nested?.localName ?? ""}: this.scopeValue(${quoted})`),
+          ),
+        { concurrency: 1 },
+      );
+      entries.push(`${field.localName}: { ${nestedValues.join(", ")} }`);
+    }
   }
   for (const { field, value } of method.fixed) {
-    entries.push(`${field.localName}: ${tsValue(value, field, imports)}`);
+    entries.push(`${field.localName}: ${yield* tsValue(value, field, imports)}`);
   }
   const [only] = entries;
   if (entries.length === 1 && only === "...request") {
@@ -494,12 +512,13 @@ function tsRequestLiteral(method: RpcMethod, imports: TsImports): string {
     return only.slice(3);
   }
   return `{ ${entries.join(", ")} }`;
-}
+});
 
 const TS_INFERRED_TYPES: ReadonlySet<string> = new Set(["number", "string", "boolean", "bigint"]);
 
-function tsMethod(method: RpcMethod, imports: TsImports): string[] {
+const tsMethod = Effect.fn("tsMethod")(function* (method: RpcMethod, imports: TsImports) {
   const operation = `${method.target.operation}.${method.tsName}`;
+  const quotedOperation = yield* encodeJsonString(operation);
   const signature: string[] = [];
   for (const param of tsParams(method)) {
     if (!param.tsPositional && method.tsRequestObject) {
@@ -512,7 +531,7 @@ function tsMethod(method: RpcMethod, imports: TsImports): string[] {
     }
     const type = tsType(param, imports);
     if (param.startDefault !== undefined) {
-      const value = tsValue(param.startDefault, param.field, imports);
+      const value = yield* tsValue(param.startDefault, param.field, imports);
       signature.push(
         TS_INFERRED_TYPES.has(type)
           ? `${param.tsName} = ${value}`
@@ -534,7 +553,8 @@ function tsMethod(method: RpcMethod, imports: TsImports): string[] {
   signature.push("options?: CallOptions");
 
   const callOptions = method.control ? "this.controlCallOptions(options)" : "options";
-  const call = `this.${tsClientAccessor(method.service)}().${method.method.localName}(${tsRequestLiteral(method, imports)}, withSignal(${callOptions}, signal))`;
+  const requestLiteral = yield* tsRequestLiteral(method, imports);
+  const call = `this.${tsClientAccessor(method.service)}().${method.method.localName}(${requestLiteral}, withSignal(${callOptions}, signal))`;
   imports.value("./transport.js", "withSignal");
   const docs = tsDoc(
     [
@@ -554,14 +574,14 @@ function tsMethod(method: RpcMethod, imports: TsImports): string[] {
     return [
       ...docs,
       `  public ${method.tsName}(${signature.join(", ")}): Stream.Stream<${output}, SoulFireOperationError> {`,
-      `    return Stream.unwrap(Effect.sync(() => rpcStream(${encodeJsonString(operation)}, (signal) => ${call})));`,
+      `    return Stream.unwrap(Effect.sync(() => rpcStream(${quotedOperation}, (signal) => ${call})));`,
       "  }",
       "",
     ];
   }
 
   imports.value("./transport.js", "rpc");
-  const rpcCall = `rpc(${encodeJsonString(operation)}, (signal) => ${call})`;
+  const rpcCall = `rpc(${quotedOperation}, (signal) => ${call})`;
   let body = rpcCall;
   if (method.check !== "") {
     const check = imports.value(method.target.tsAdapters, camelCase(method.check));
@@ -571,8 +591,10 @@ function tsMethod(method: RpcMethod, imports: TsImports): string[] {
         ? "rpcResponse"
         : `rpcResponse.${method.checkField.localName}`;
     const checkArguments =
-      method.checkMessage === "" ? checked : `${checked}, ${encodeJsonString(method.checkMessage)}`;
-    const catchCause = `catch: (cause) => operationError(${encodeJsonString(operation)}, cause)`;
+      method.checkMessage === ""
+        ? checked
+        : `${checked}, ${yield* encodeJsonString(method.checkMessage)}`;
+    const catchCause = `catch: (cause) => operationError(${quotedOperation}, cause)`;
     if (method.returnsCheck) {
       body = `Effect.flatMap(${rpcCall}, (rpcResponse) => Effect.try({ try: () => ${check}(${checkArguments}), ${catchCause} }))`;
     } else {
@@ -599,12 +621,17 @@ function tsMethod(method: RpcMethod, imports: TsImports): string[] {
     "  }",
     "",
   ];
-}
+});
 
-function emitTypeScript(target: Target, methods: readonly RpcMethod[]): string {
+const emitTypeScript = Effect.fn("emitTypeScript")(function* (
+  target: Target,
+  methods: readonly RpcMethod[],
+) {
   const imports = new TsImports(target.tsAdapters);
   imports.type("./errors.js", "SoulFireOperationError");
-  const body = methods.flatMap((method) => tsMethod(method, imports));
+  const body = (yield* Effect.forEach(methods, (method) => tsMethod(method, imports), {
+    concurrency: 1,
+  })).flat();
   const services = servicesOf(methods);
   imports.type("@connectrpc/connect", "Client");
   const abstracts = services.map((service) => {
@@ -613,8 +640,11 @@ function emitTypeScript(target: Target, methods: readonly RpcMethod[]): string {
   });
   const sources = scopeSources(methods);
   if (sources.length > 0) {
+    const quotedSources = yield* Effect.forEach(sources, (source) => encodeJsonString(source), {
+      concurrency: 1,
+    });
     abstracts.push(
-      `  protected abstract scopeValue(source: ${sources.map((source) => encodeJsonString(source)).join(" | ")}): string;`,
+      `  protected abstract scopeValue(source: ${quotedSources.join(" | ")}): string;`,
     );
   }
   if (methods.some((method) => method.control)) {
@@ -641,7 +671,7 @@ function emitTypeScript(target: Target, methods: readonly RpcMethod[]): string {
     "}",
     "",
   ].join("\n");
-}
+});
 
 // Python
 
@@ -722,7 +752,10 @@ const PY_KEYWORDS: ReadonlySet<string> = new Set([
   "await",
 ]);
 
-function pyBuildMessage(method: RpcMethod, imports: PyImports): string[] {
+const pyBuildMessage = Effect.fn("pyBuildMessage")(function* (
+  method: RpcMethod,
+  imports: PyImports,
+) {
   const requestType = pyDescType(method.message, imports);
   const lines: string[] = [];
   const assignments: { field: DescField; value: string }[] = [];
@@ -740,7 +773,9 @@ function pyBuildMessage(method: RpcMethod, imports: PyImports): string[] {
           : `            rpc_request.${field.name} = ${param.pyName}`,
       );
     } else if (PY_KEYWORDS.has(field.name)) {
-      after.push(`        setattr(rpc_request, ${encodeJsonString(field.name)}, ${param.pyName})`);
+      after.push(
+        `        setattr(rpc_request, ${yield* encodeJsonString(field.name)}, ${param.pyName})`,
+      );
     } else {
       assignments.push({ field, value: param.pyName });
     }
@@ -748,12 +783,19 @@ function pyBuildMessage(method: RpcMethod, imports: PyImports): string[] {
   for (const [field, values] of groupScope(method)) {
     const [single] = values;
     if (values.length === 1 && single !== undefined && single.nested === undefined) {
-      assignments.push({ field, value: `self._scope_value(${encodeJsonString(single.source)})` });
+      assignments.push({
+        field,
+        value: `self._scope_value(${yield* encodeJsonString(single.source)})`,
+      });
     } else if (field.fieldKind === "message") {
       const type = pyDescType(field.message, imports);
-      const fields = values.map(
+      const fields = yield* Effect.forEach(
+        values,
         ({ nested, source }) =>
-          `${nested?.name ?? ""}=self._scope_value(${encodeJsonString(source)})`,
+          encodeJsonString(source).pipe(
+            Effect.map((quoted) => `${nested?.name ?? ""}=self._scope_value(${quoted})`),
+          ),
+        { concurrency: 1 },
       );
       assignments.push({
         field,
@@ -762,7 +804,7 @@ function pyBuildMessage(method: RpcMethod, imports: PyImports): string[] {
     }
   }
   for (const { field, value } of method.fixed) {
-    assignments.push({ field, value: pyValue(value, field, imports) });
+    assignments.push({ field, value: yield* pyValue(value, field, imports) });
   }
   if (method.pyRequestObject) {
     if (assignments.length === 0 && after.length === 0) {
@@ -803,7 +845,7 @@ function pyBuildMessage(method: RpcMethod, imports: PyImports): string[] {
     "        )",
     ...after,
   ];
-}
+});
 
 // Lays out a `validate` call the way ruff format does.
 function pyValidate(expression: string, returns: boolean): string[] {
@@ -828,15 +870,15 @@ function pyValidate(expression: string, returns: boolean): string[] {
   ];
 }
 
-function pyMethod(method: RpcMethod, imports: PyImports): string[] {
-  const operation = `${method.target.operation}.${method.pyName}`;
+const pyMethod = Effect.fn("pyMethod")(function* (method: RpcMethod, imports: PyImports) {
+  const operation = yield* encodeJsonString(`${method.target.operation}.${method.pyName}`);
   const positional: string[] = [];
   const keywords: string[] = [];
   for (const param of pyParams(method)) {
     if (method.pyRequestObject && !param.pyPositional) {
       continue;
     }
-    const signature = pyParamSignature(param, param.startDefault, imports);
+    const signature = yield* pyParamSignature(param, param.startDefault, imports);
     (param.pyPositional ? positional : keywords).push(signature);
   }
   if (method.pyRequestObject) {
@@ -892,7 +934,7 @@ function pyMethod(method: RpcMethod, imports: PyImports): string[] {
           '        """',
         ];
   const header = [`    def ${method.pyName}(`, ...signature.map((part) => `        ${part},`)];
-  const build = pyBuildMessage(method, imports);
+  const build = yield* pyBuildMessage(method, imports);
 
   if (method.streaming) {
     imports.add(".transport", "rpc_stream");
@@ -903,7 +945,7 @@ function pyMethod(method: RpcMethod, imports: PyImports): string[] {
       ...docs,
       ...build,
       "        return rpc_stream(",
-      `            ${encodeJsonString(operation)},`,
+      `            ${operation},`,
       `            ${call[0] ?? ""}`,
       ...call.slice(1),
       "        )",
@@ -916,7 +958,7 @@ function pyMethod(method: RpcMethod, imports: PyImports): string[] {
   imports.add("effect_py", "fn");
   const rpcLines = [
     `        rpc_response = yield from rpc(`,
-    `            ${encodeJsonString(operation)},`,
+    `            ${operation},`,
     `            ${call[0] ?? ""}`,
     ...call.slice(1),
     "        )",
@@ -928,7 +970,9 @@ function pyMethod(method: RpcMethod, imports: PyImports): string[] {
     const checked =
       method.checkField === undefined ? "rpc_response" : `rpc_response.${method.checkField.name}`;
     const checkArguments =
-      method.checkMessage === "" ? checked : `${checked}, ${encodeJsonString(method.checkMessage)}`;
+      method.checkMessage === ""
+        ? checked
+        : `${checked}, ${yield* encodeJsonString(method.checkMessage)}`;
     result.push(...pyValidate(`${check}(${checkArguments})`, method.returnsCheck));
   }
   if (!method.returnsVoid && !method.returnsCheck) {
@@ -942,7 +986,7 @@ function pyMethod(method: RpcMethod, imports: PyImports): string[] {
     rpcLines[0] = "        yield from rpc(";
   }
   return [
-    `    @fn(${encodeJsonString(operation)})`,
+    `    @fn(${operation})`,
     ...header,
     `    ) -> EffectGen[${pyReturnType(method, imports)}, SoulFireOperationError]:`,
     ...docs,
@@ -951,12 +995,17 @@ function pyMethod(method: RpcMethod, imports: PyImports): string[] {
     ...result,
     "",
   ];
-}
+});
 
-function emitPython(target: Target, methods: readonly RpcMethod[]): string {
+const emitPython = Effect.fn("emitPython")(function* (
+  target: Target,
+  methods: readonly RpcMethod[],
+) {
   const imports = new PyImports(target.pyAdapters);
   imports.add(".errors", "SoulFireOperationError");
-  const body = methods.flatMap((method) => pyMethod(method, imports));
+  const body = (yield* Effect.forEach(methods, (method) => pyMethod(method, imports), {
+    concurrency: 1,
+  })).flat();
   const abstracts: string[] = [];
   for (const service of servicesOf(methods)) {
     const client = imports.add(
@@ -998,18 +1047,25 @@ function emitPython(target: Target, methods: readonly RpcMethod[]): string {
     ...body.slice(0, -1),
     "",
   ].join("\n");
-}
+});
 
-export function emitMethodFiles(
+export const emitMethodFiles = Effect.fn("emitMethodFiles")(function* (
   methods: readonly RpcMethod[],
   language: "typescript" | "python",
-): { name: string; content: string }[] {
+) {
   const included = methods.filter((method) =>
     language === "typescript" ? !method.tsSkip : !method.pySkip,
   );
-  return [...groupByTarget(included)].map(([target, targetMethods]) =>
-    language === "typescript"
-      ? { name: target.tsFile, content: emitTypeScript(target, targetMethods) }
-      : { name: target.pyFile, content: emitPython(target, targetMethods) },
+  return yield* Effect.forEach(
+    groupByTarget(included),
+    ([target, targetMethods]) =>
+      language === "typescript"
+        ? emitTypeScript(target, targetMethods).pipe(
+            Effect.map((content) => ({ name: target.tsFile, content })),
+          )
+        : emitPython(target, targetMethods).pipe(
+            Effect.map((content) => ({ name: target.pyFile, content })),
+          ),
+    { concurrency: 1 },
   );
-}
+});

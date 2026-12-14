@@ -1,4 +1,4 @@
-import { Effect, Record as EffectRecord } from "effect";
+import { DateTime, Effect, Record as EffectRecord } from "effect";
 
 import { BeatGameCoordinationError } from "./errors.js";
 import {
@@ -116,9 +116,8 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
   public readonly register = (
     registration: BeatGameMemberRegistration,
   ): Effect.Effect<BeatGameTeamMember, BeatGameCoordinationError> =>
-    coordinationEffect("register", () => {
+    coordinationEffect("register", (now) => {
       const team = this.#team(registration.teamId);
-      const now = new Date().toISOString();
       const existing = team.members.get(registration.botId);
       team.members.set(registration.botId, {
         instanceId: registration.instanceId,
@@ -128,7 +127,7 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
           : { requestedRole: registration.requestedRole }),
         phase: existing?.phase ?? BeatGamePhase.PREPARE_OVERWORLD,
         status: existing?.status ?? BeatGameRunStatus.CREATED,
-        updatedAt: now,
+        updatedAt: DateTime.formatIso(now),
       });
       team.revision += 1;
       return this.#memberSnapshot(team, registration.botId);
@@ -161,7 +160,7 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
     phase: BeatGamePhase,
     status: BeatGameRunStatus,
   ): Effect.Effect<BeatGameTeamMember, BeatGameCoordinationError> =>
-    coordinationEffect("updateMember", () => {
+    coordinationEffect("updateMember", (now) => {
       const team = this.#requiredTeam(teamId);
       const member = team.members.get(botId);
       if (member === undefined) {
@@ -169,7 +168,7 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
       }
       member.phase = phase;
       member.status = status;
-      member.updatedAt = new Date().toISOString();
+      member.updatedAt = DateTime.formatIso(now);
       team.revision += 1;
       return this.#memberSnapshot(team, botId);
     });
@@ -177,21 +176,23 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
   public readonly claim = (
     request: BeatGameClaimRequest,
   ): Effect.Effect<BeatGameClaim | undefined, BeatGameCoordinationError> =>
-    coordinationEffect("claim", () => {
+    coordinationEffect("claim", (now) => {
       const team = this.#requiredTeam(request.teamId);
-      this.#purgeExpiredClaims(team);
+      this.#purgeExpiredClaims(team, now);
       const existing = team.claims.get(request.key);
       if (existing !== undefined && existing.botId !== request.botId) {
         return undefined;
       }
-      const now = Date.now();
       const claim: BeatGameClaim = {
         key: request.key,
         runId: request.runId,
         botId: request.botId,
         purpose: request.purpose,
-        createdAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + positiveInteger(request.ttlMs, "ttlMs")).toISOString(),
+        createdAt: DateTime.formatIso(now),
+        expiresAt: now.pipe(
+          DateTime.add({ milliseconds: positiveInteger(request.ttlMs, "ttlMs") }),
+          DateTime.formatIso,
+        ),
         fencingToken: ++team.fencingToken,
       };
       team.claims.set(request.key, claim);
@@ -278,10 +279,10 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
   public readonly snapshot = (
     teamId: string,
   ): Effect.Effect<BeatGameTeamSnapshot, BeatGameCoordinationError> =>
-    coordinationEffect("snapshot", () => {
+    coordinationEffect("snapshot", (now) => {
       const team = this.#requiredTeam(teamId);
-      this.#purgeExpiredClaims(team);
-      this.#purgeExpiredDiscoveries(team);
+      this.#purgeExpiredClaims(team, now);
+      this.#purgeExpiredDiscoveries(team, now);
       const roles = assignedRoles(team);
       this.#electLeader(team);
       const members = [...team.members.values()]
@@ -310,7 +311,7 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
         sharedRequirements: EffectRecord.fromEntries(
           [...aggregateRequirements(team)].toSorted(([left], [right]) => left.localeCompare(right)),
         ),
-        updatedAt: new Date().toISOString(),
+        updatedAt: DateTime.formatIso(now),
       };
     });
 
@@ -361,11 +362,10 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
     };
   }
 
-  #purgeExpiredClaims(team: InternalTeam): void {
-    const now = Date.now();
+  #purgeExpiredClaims(team: InternalTeam, now: DateTime.Utc): void {
     let changed = false;
     for (const [key, claim] of team.claims) {
-      if (Date.parse(claim.expiresAt) <= now) {
+      if (Date.parse(claim.expiresAt) <= DateTime.toEpochMillis(now)) {
         team.claims.delete(key);
         changed = true;
       }
@@ -375,11 +375,13 @@ export class InMemoryBeatGameCoordinator implements BeatGameCoordinator {
     }
   }
 
-  #purgeExpiredDiscoveries(team: InternalTeam): void {
-    const now = Date.now();
+  #purgeExpiredDiscoveries(team: InternalTeam, now: DateTime.Utc): void {
     let changed = false;
     for (const [key, discovery] of team.discoveries) {
-      if (discovery.expiresAt !== undefined && Date.parse(discovery.expiresAt) <= now) {
+      if (
+        discovery.expiresAt !== undefined &&
+        Date.parse(discovery.expiresAt) <= DateTime.toEpochMillis(now)
+      ) {
         team.discoveries.delete(key);
         changed = true;
       }
@@ -503,21 +505,23 @@ function validateDiscovery(discovery: BeatGameTeamDiscovery): void {
 
 function coordinationEffect<T>(
   operation: string,
-  evaluate: () => T,
+  evaluate: (now: DateTime.Utc) => T,
 ): Effect.Effect<T, BeatGameCoordinationError> {
-  return Effect.try({
-    try: evaluate,
-    catch: (cause) =>
-      new BeatGameCoordinationError({
-        runId: "",
-        instanceId: "",
-        botId: "",
-        phase: BeatGamePhase.PREPARE_OVERWORLD,
-        action: operation,
-        retryable: false,
-        message:
-          cause instanceof Error ? cause.message : `Beat-game coordination ${operation} failed`,
-        cause,
-      }),
-  });
+  return Effect.flatMap(DateTime.now, (now) =>
+    Effect.try({
+      try: () => evaluate(now),
+      catch: (cause) =>
+        new BeatGameCoordinationError({
+          runId: "",
+          instanceId: "",
+          botId: "",
+          phase: BeatGamePhase.PREPARE_OVERWORLD,
+          action: operation,
+          retryable: false,
+          message:
+            cause instanceof Error ? cause.message : `Beat-game coordination ${operation} failed`,
+          cause,
+        }),
+    }),
+  );
 }

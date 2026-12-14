@@ -11,7 +11,9 @@
   "devDependencies": {
     "@cloudflare/build-output-utils": "1.0.0",
     "@cloudflare/config": "1.0.0",
+    "@effect/platform-node": "4.2.1",
     "cf": "1.0.0",
+    "effect": "4.2.1",
     "typedoc": "0.28.20",
     "typescript": "6.0.3"
   },

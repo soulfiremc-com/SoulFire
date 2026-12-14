@@ -1,7 +1,7 @@
 // Generates the task methods of SoulFireTasks from `sdk_task` options.
 
 import { getOption, type DescField, type DescMessage, type FileRegistry } from "@bufbuild/protobuf";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import {
   FIELD_BEHAVIOR_REQUIRED,
@@ -64,7 +64,7 @@ const TaskOptions = Schema.Struct({
   validator: Schema.String,
 });
 
-const decodeTaskOptions = Schema.decodeUnknownSync(Schema.Array(TaskOptions));
+const decodeTaskOptions = Schema.decodeUnknownEffect(Schema.Array(TaskOptions));
 export interface Task {
   message: DescMessage;
   result: DescMessage;
@@ -76,14 +76,17 @@ export interface Task {
   tsOptions: string;
 }
 
-export function collectTasks(files: FileRegistry, fileNames: readonly string[]): Task[] {
+export const collectTasks = Effect.fn("collectTasks")(function* (
+  files: FileRegistry,
+  fileNames: readonly string[],
+) {
   const taskExtension = requireExtension(files, "soulfire.v1.sdk_task");
   const paramExtension = requireExtension(files, "soulfire.v1.sdk_param");
   const behaviorExtension = requireExtension(files, "google.api.field_behavior");
   const collected: Task[] = [];
   for (const fileName of fileNames) {
     for (const message of files.getFile(fileName)?.messages ?? []) {
-      for (const options of decodeTaskOptions(getOption(message, taskExtension))) {
+      for (const options of yield* decodeTaskOptions(getOption(message, taskExtension))) {
         const result = files.getMessage(`${message.file.proto.package}.${options.result}`);
         if (result === undefined) {
           throw new Error(`${message.typeName}: unknown result ${options.result}`);
@@ -93,8 +96,8 @@ export function collectTasks(files: FileRegistry, fileNames: readonly string[]):
           if (options.omit.includes(field.name)) {
             continue;
           }
-          const paramOptions = decodeParamOptions(getOption(field, paramExtension));
-          const behaviors = decodeFieldBehaviors(getOption(field, behaviorExtension));
+          const paramOptions = yield* decodeParamOptions(getOption(field, paramExtension));
+          const behaviors = yield* decodeFieldBehaviors(getOption(field, behaviorExtension));
           params.push(toParam(paramOptions, field, behaviors.includes(FIELD_BEHAVIOR_REQUIRED)));
           for (const argument of paramOptions.adapterArgs) {
             const extra = options.extraParams.find((candidate) => candidate.name === argument);
@@ -138,7 +141,7 @@ export function collectTasks(files: FileRegistry, fileNames: readonly string[]):
     }
   }
   return collected;
-}
+});
 
 function runMethodName(task: Task, language: Language): string {
   return language === "ts" ? `run${pascalCase(task.method)}` : `run_${task.method}`;
@@ -148,20 +151,29 @@ function startMethodName(task: Task, language: Language): string {
   return language === "ts" ? camelCase(task.method) : task.method;
 }
 
-function tsDefaultDoc(param: Param, tasks: readonly Task[], imports: TsImports): string {
+const tsDefaultDoc = Effect.fn("tsDefaultDoc")(function* (
+  param: Param,
+  tasks: readonly Task[],
+  imports: TsImports,
+) {
   if (param.startDefault === undefined || param.runDefault === undefined) {
     return "";
   }
-  const start = docValue(param.startDefault, tsValue(param.startDefault, param.field, imports));
-  const run = docValue(param.runDefault, tsValue(param.runDefault, param.field, imports));
+  const startLiteral = yield* tsValue(param.startDefault, param.field, imports);
+  const start = docValue(param.startDefault, startLiteral);
+  const runLiteral = yield* tsValue(param.runDefault, param.field, imports);
+  const run = docValue(param.runDefault, runLiteral);
   if (start === run) {
     return `Defaults to ${start}.`;
   }
   const runNames = tasks.map((task) => `\`${runMethodName(task, "ts")}\``).join(" and ");
   return `Defaults to ${start}, or ${run} for ${runNames}.`;
-}
+});
 
-function tsOptionsInterface(tasks: readonly Task[], imports: TsImports): string[] {
+const tsOptionsInterface = Effect.fn("tsOptionsInterface")(function* (
+  tasks: readonly Task[],
+  imports: TsImports,
+) {
   const [task] = tasks;
   if (task === undefined) {
     return [];
@@ -174,14 +186,16 @@ function tsOptionsInterface(tasks: readonly Task[], imports: TsImports): string[
   if (tasks.some((candidate) => names(candidate) !== names(task))) {
     throw new Error(`${task.tsOptions}: methods that share it need the same options`);
   }
-  const members = task.params.flatMap((param) =>
-    param.tsPositional
-      ? []
-      : [
-          ...tsDoc([tsParamDoc(task, param, tsDefaultDoc(param, tasks, imports))], "  "),
-          `  ${param.tsName}${param.required ? "" : "?"}: ${tsType(param, imports)};`,
-        ],
-  );
+  const members: string[] = [];
+  for (const param of task.params) {
+    if (!param.tsPositional) {
+      const defaultDoc = yield* tsDefaultDoc(param, tasks, imports);
+      members.push(
+        ...tsDoc([tsParamDoc(task, param, defaultDoc)], "  "),
+        `  ${param.tsName}${param.required ? "" : "?"}: ${tsType(param, imports)};`,
+      );
+    }
+  }
   const methodNames = tasks.flatMap((candidate) => [
     `\`${startMethodName(candidate, "ts")}\``,
     `\`${runMethodName(candidate, "ts")}\``,
@@ -193,7 +207,7 @@ function tsOptionsInterface(tasks: readonly Task[], imports: TsImports): string[
     "}",
     "",
   ];
-}
+});
 
 function tsInputEntry(task: Task, param: Param, imports: TsImports): string | undefined {
   const { field } = param;
@@ -226,23 +240,28 @@ function tsBuilderName(task: Task): string {
   return `${camelCase(task.method)}TaskInput`;
 }
 
-function tsBuilder(task: Task, imports: TsImports): string[] {
+const tsBuilder = Effect.fn("tsBuilder")(function* (task: Task, imports: TsImports) {
   const inputType = tsMessageType(task.message, imports);
   const members = task.params.map((param) => {
     const type = tsType(param, imports);
     return `  ${param.tsName}: ${isOmittable(param) ? `${type} | undefined` : type};`;
   });
-  const input = [
-    ...task.params.map((param) => tsInputEntry(task, param, imports)),
-    ...task.fixed.map(
-      ({ field, value }) => `${field.localName}: ${tsValue(value, field, imports)},`,
-    ),
-  ].filter((entry) => entry !== undefined);
-  const lengthChecks = task.params.flatMap((param) => {
+  const entries = task.params.map((param) => tsInputEntry(task, param, imports));
+  const fixedEntries = yield* Effect.forEach(
+    task.fixed,
+    ({ field, value }) =>
+      tsValue(value, field, imports).pipe(
+        Effect.map((literal) => `${field.localName}: ${literal},`),
+      ),
+    { concurrency: 1 },
+  );
+  const input = [...entries, ...fixedEntries].filter((entry) => entry !== undefined);
+  const lengthChecks: string[] = [];
+  for (const param of task.params) {
     const requirement = lengthRequirement(param);
     const { field } = param;
     if (requirement === undefined || field === undefined) {
-      return [];
+      continue;
     }
     const length = `taskInput.${field.localName}.length`;
     let minimumFailure = `${length} < ${tsNumber(param.minLength ?? 0)}`;
@@ -253,18 +272,21 @@ function tsBuilder(task: Task, imports: TsImports): string[] {
       ...(param.minLength === undefined ? [] : [minimumFailure]),
       ...(param.maxLength === undefined ? [] : [`${length} > ${tsNumber(param.maxLength)}`]),
     ];
-    return tsCheck(failures.join(" || "), `${param.tsName} ${requirement}`);
-  });
+    lengthChecks.push(...(yield* tsCheck(failures.join(" || "), `${param.tsName} ${requirement}`)));
+  }
   const validator =
     task.validator === ""
       ? []
       : [`  ${imports.value(imports.adapters, camelCase(task.validator))}(taskInput);`];
+  const checks = yield* Effect.forEach(task.params, (param) => tsChecks(task, param), {
+    concurrency: 1,
+  });
   return [
     `function ${tsBuilderName(task)}(params: {`,
     ...members,
     `}): ${inputType} {`,
     `  const { ${task.params.map((param) => param.tsName).join(", ")} } = params;`,
-    ...task.params.flatMap((param) => tsChecks(task, param)),
+    ...checks.flat(),
     "  const taskInput = {",
     ...input.map((line) => `    ${line}`),
     "  };",
@@ -274,43 +296,56 @@ function tsBuilder(task: Task, imports: TsImports): string[] {
     "}",
     "",
   ];
-}
+});
 
-function tsMethod(task: Task, kind: MethodKind, imports: TsImports): string[] {
+const tsMethod = Effect.fn("tsMethod")(function* (
+  task: Task,
+  kind: MethodKind,
+  imports: TsImports,
+) {
   const methodName = kind === "start" ? startMethodName(task, "ts") : runMethodName(task, "ts");
   const inputSchema = tsSchema(task.message, imports, true);
   const resultSchema = tsSchema(task.result, imports, true);
   const positional = task.params.filter((param) => param.tsPositional);
 
-  const signature = [
-    ...positional.map((param) => {
+  const positionalSignature = yield* Effect.forEach(
+    positional,
+    (param) =>
+      Effect.gen(function* () {
+        const value = defaultOf(param, kind);
+        const type = tsType(param, imports);
+        if (value !== undefined) {
+          const literal = yield* tsValue(value, param.field, imports);
+          return TS_BUILT_IN_TYPES.has(type)
+            ? `${param.tsName} = ${literal}`
+            : `${param.tsName}: ${type} = ${literal}`;
+        }
+        if (hasEmptyListDefault(param)) {
+          return `${param.tsName}: ${type} = []`;
+        }
+        if (isOmittable(param)) {
+          return yield* Effect.die(
+            new Error(`${param.tsName}: a positional parameter needs a default`),
+          );
+        }
+        return `${param.tsName}: ${type}`;
+      }),
+    { concurrency: 1 },
+  );
+  const signature = [...positionalSignature, `options: ${task.tsOptions} = {}`];
+  const destructured = yield* Effect.forEach(
+    task.params.filter((param) => !param.tsPositional),
+    (param) => {
       const value = defaultOf(param, kind);
-      const type = tsType(param, imports);
       if (value !== undefined) {
-        const literal = tsValue(value, param.field, imports);
-        return TS_BUILT_IN_TYPES.has(type)
-          ? `${param.tsName} = ${literal}`
-          : `${param.tsName}: ${type} = ${literal}`;
+        return tsValue(value, param.field, imports).pipe(
+          Effect.map((literal) => `${param.tsName} = ${literal}`),
+        );
       }
-      if (hasEmptyListDefault(param)) {
-        return `${param.tsName}: ${type} = []`;
-      }
-      if (isOmittable(param)) {
-        throw new Error(`${param.tsName}: a positional parameter needs a default`);
-      }
-      return `${param.tsName}: ${type}`;
-    }),
-    `options: ${task.tsOptions} = {}`,
-  ];
-  const destructured = task.params
-    .filter((param) => !param.tsPositional)
-    .map((param) => {
-      const value = defaultOf(param, kind);
-      if (value !== undefined) {
-        return `${param.tsName} = ${tsValue(value, param.field, imports)}`;
-      }
-      return hasEmptyListDefault(param) ? `${param.tsName} = []` : param.tsName;
-    });
+      return Effect.succeed(hasEmptyListDefault(param) ? `${param.tsName} = []` : param.tsName);
+    },
+    { concurrency: 1 },
+  );
   const destructure =
     destructured.length === 0
       ? "const taskOptions = options;"
@@ -321,19 +356,27 @@ function tsMethod(task: Task, kind: MethodKind, imports: TsImports): string[] {
     `  catch: (cause) => operationError("SoulFireTasks.${methodName}", cause),`,
     "})",
   ];
+  const positionalDocs = yield* Effect.forEach(
+    positional,
+    (param) =>
+      Effect.gen(function* () {
+        const value = defaultOf(param, kind);
+        const rendered =
+          value === undefined ? undefined : yield* tsValue(value, param.field, imports);
+        const defaultDoc =
+          value === undefined || rendered === undefined
+            ? ""
+            : `Defaults to ${docValue(value, rendered)}.`;
+        return `@param ${param.tsName} - ${tsParamDoc(task, param, defaultDoc)}`;
+      }),
+    { concurrency: 1 },
+  );
   const docLines = [
     task.doc,
     kind === "start"
       ? "Returns a handle once the server accepts the task."
       : "Streams the task's events. Closing the stream cancels the task, unless `disconnectPolicy` says otherwise.",
-    ...positional.map((param) => {
-      const value = defaultOf(param, kind);
-      const defaultDoc =
-        value === undefined
-          ? ""
-          : `Defaults to ${docValue(value, tsValue(value, param.field, imports))}.`;
-      return `@param ${param.tsName} - ${tsParamDoc(task, param, defaultDoc)}`;
-    }),
+    ...positionalDocs,
     "@param options - Task settings, scheduling, and request options.",
   ];
 
@@ -369,9 +412,9 @@ function tsMethod(task: Task, kind: MethodKind, imports: TsImports): string[] {
     "  }",
     "",
   ];
-}
+});
 
-export function emitTypeScript(taskList: readonly Task[]): string {
+export const emitTypeScript = Effect.fn("emitTypeScript")(function* (taskList: readonly Task[]) {
   const imports = new TsImports("./task-adapters.js");
   imports.value("effect", "Effect");
   imports.value("effect", "Stream");
@@ -387,12 +430,21 @@ export function emitTypeScript(taskList: readonly Task[]): string {
   for (const task of taskList) {
     groups.set(task.tsOptions, [...(groups.get(task.tsOptions) ?? []), task]);
   }
-  const interfaces = [...groups.values()].flatMap((tasks) => tsOptionsInterface(tasks, imports));
-  const methods = taskList.flatMap((task) => [
-    ...tsMethod(task, "start", imports),
-    ...tsMethod(task, "run", imports),
-  ]);
-  const builders = taskList.flatMap((task) => tsBuilder(task, imports));
+  const interfaces = (yield* Effect.forEach(
+    groups.values(),
+    (tasks) => tsOptionsInterface(tasks, imports),
+    { concurrency: 1 },
+  )).flat();
+  const methods: string[] = [];
+  for (const task of taskList) {
+    methods.push(
+      ...(yield* tsMethod(task, "start", imports)),
+      ...(yield* tsMethod(task, "run", imports)),
+    );
+  }
+  const builders = (yield* Effect.forEach(taskList, (task) => tsBuilder(task, imports), {
+    concurrency: 1,
+  })).flat();
 
   return [
     `// ${HEADER}`,
@@ -427,7 +479,7 @@ export function emitTypeScript(taskList: readonly Task[]): string {
     "",
     ...builders,
   ].join("\n");
-}
+});
 
 // Python
 
@@ -447,19 +499,51 @@ const PY_RUN_OPTIONS: readonly PyOption[] = PY_START_OPTIONS.filter(
   ([name]) => name !== "conflict_policy" && name !== "priority",
 );
 
-function pyMethod(task: Task, kind: MethodKind, imports: PyImports): string[] {
+const pyMethod = Effect.fn("pyMethod")(function* (
+  task: Task,
+  kind: MethodKind,
+  imports: PyImports,
+) {
   const positional = task.params.filter((param) => param.pyPositional);
   const keywords = task.params.filter((param) => !param.pyPositional);
   const extraOptions = kind === "start" ? PY_START_OPTIONS : PY_RUN_OPTIONS;
   const resultType = pyDescType(task.result, imports);
+  const positionalSignature = yield* Effect.forEach(
+    positional,
+    (param) => pyParamSignature(param, defaultOf(param, kind), imports),
+    { concurrency: 1 },
+  );
+  const keywordSignature = yield* Effect.forEach(
+    keywords,
+    (param) => pyParamSignature(param, defaultOf(param, kind), imports),
+    { concurrency: 1 },
+  );
   const signature = [
     "self",
-    ...positional.map((param) => pyParamSignature(param, defaultOf(param, kind), imports)),
+    ...positionalSignature,
     "*",
-    ...keywords.map((param) => pyParamSignature(param, defaultOf(param, kind), imports)),
+    ...keywordSignature,
     ...extraOptions.map(([name, type, value]) => `${name}: ${type} = ${value}`),
   ];
   const forwarded = extraOptions.map(([name]) => `${name}=${name}`);
+  const argumentDocs = yield* Effect.forEach(
+    task.params,
+    (param) =>
+      Effect.gen(function* () {
+        const value = defaultOf(param, kind);
+        const rendered =
+          value === undefined ? undefined : yield* pyValue(value, param.field, imports);
+        const text = joinDoc(
+          pyDocText(param.doc),
+          value === undefined || rendered === undefined
+            ? ""
+            : `Defaults to ${docValue(value, rendered)}.`,
+          boundsDoc(boundsOf(task, param, "py"), "py"),
+        );
+        return wrapPyDoc(`${param.pyName}: ${text}`, "            ", "                ");
+      }),
+    { concurrency: 1 },
+  );
   const docLines = [
     ...wrapPyDoc(`"""${pyDocText(task.doc)}`, "        ", "        "),
     "",
@@ -472,17 +556,7 @@ function pyMethod(task: Task, kind: MethodKind, imports: PyImports): string[] {
     "        Scheduling and request options have the same meaning as for ``start``.",
     "",
     "        Args:",
-    ...task.params.flatMap((param) => {
-      const value = defaultOf(param, kind);
-      const text = joinDoc(
-        pyDocText(param.doc),
-        value === undefined
-          ? ""
-          : `Defaults to ${docValue(value, pyValue(value, param.field, imports))}.`,
-        boundsDoc(boundsOf(task, param, "py"), "py"),
-      );
-      return wrapPyDoc(`${param.pyName}: ${text}`, "            ", "                ");
-    }),
+    ...argumentDocs.flat(),
     '        """',
   ];
   const header = [
@@ -530,15 +604,19 @@ function pyMethod(task: Task, kind: MethodKind, imports: PyImports): string[] {
     "        )",
     "",
   ];
-}
+});
 
-function pyBuilder(task: Task, imports: PyImports): string[] {
+const pyBuilder = Effect.fn("pyBuilder")(function* (task: Task, imports: PyImports) {
   const inputType = pyDescType(task.message, imports);
   const signature = task.params.map((param) => {
     const type = pyType(param, imports);
     return isOmittable(param) ? `${param.pyName}: ${type} | None` : `${param.pyName}: ${type}`;
   });
-  const checks = task.params.flatMap((param) => pyRangeCheck(task, param, imports));
+  const checks = (yield* Effect.forEach(
+    task.params,
+    (param) => pyRangeCheck(task, param, imports),
+    { concurrency: 1 },
+  )).flat();
   const constructorArguments: string[] = [];
   const after: string[] = [];
   for (const param of task.params) {
@@ -567,13 +645,14 @@ function pyBuilder(task: Task, imports: PyImports): string[] {
     }
   }
   for (const { field, value } of task.fixed) {
-    constructorArguments.push(`${field.name}=${pyValue(value, field, imports)}`);
+    constructorArguments.push(`${field.name}=${yield* pyValue(value, field, imports)}`);
   }
-  const lengthChecks = task.params.flatMap((param) => {
+  const lengthChecks: string[] = [];
+  for (const param of task.params) {
     const requirement = lengthRequirement(param);
     const { field } = param;
     if (requirement === undefined || field === undefined) {
-      return [];
+      continue;
     }
     const length = `len(task.${field.name})`;
     const { minLength, maxLength } = param;
@@ -583,8 +662,8 @@ function pyBuilder(task: Task, imports: PyImports): string[] {
     } else if (minLength === undefined) {
       failure = `${length} > ${maxLength ?? 0}`;
     }
-    return pyRaiseIf([failure], `${param.pyName} ${requirement}`, "    ");
-  });
+    lengthChecks.push(...(yield* pyRaiseIf([failure], `${param.pyName} ${requirement}`, "    ")));
+  }
   const validator =
     task.validator === "" ? [] : [`    ${imports.add(imports.adapters, task.validator)}(task)`];
   return [
@@ -603,13 +682,13 @@ function pyBuilder(task: Task, imports: PyImports): string[] {
     ...validator,
     "    return task",
   ];
-}
+});
 
 function pyOptionLines(options: readonly PyOption[]): string[] {
   return options.map(([name, type, value]) => `        ${name}: ${type} = ${value},`);
 }
 
-export function emitPython(taskList: readonly Task[]): string {
+export const emitPython = Effect.fn("emitPython")(function* (taskList: readonly Task[]) {
   const imports = new PyImports("._task_adapters");
   imports.add("typing", "TYPE_CHECKING");
   imports.add("datetime", "datetime");
@@ -628,11 +707,16 @@ export function emitPython(taskList: readonly Task[]): string {
     }
   }
 
-  const methods = taskList.flatMap((task) => [
-    ...pyMethod(task, "run", imports),
-    ...pyMethod(task, "start", imports),
-  ]);
-  const builders = taskList.flatMap((task) => pyBuilder(task, imports));
+  const methods: string[] = [];
+  for (const task of taskList) {
+    methods.push(
+      ...(yield* pyMethod(task, "run", imports)),
+      ...(yield* pyMethod(task, "start", imports)),
+    );
+  }
+  const builders = (yield* Effect.forEach(taskList, (task) => pyBuilder(task, imports), {
+    concurrency: 1,
+  })).flat();
 
   return [
     `# ${HEADER}`,
@@ -672,4 +756,4 @@ export function emitPython(taskList: readonly Task[]): string {
     ...builders,
     "",
   ].join("\n");
-}
+});
