@@ -95,7 +95,7 @@ const program = Effect.gen(function* () {
   } else {
     const python = path.join(root, ".venv", "bin", "python");
     if (!(yield* fs.exists(python))) {
-      yield* run("python3.14", ["-m", "venv", ".venv"], root);
+      yield* run("python3", ["-m", "venv", ".venv"], root);
     }
     yield* run(python, ["-m", "pip", "install", "-r", "requirements.txt"], root);
     yield* run(
