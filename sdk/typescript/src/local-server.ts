@@ -12,6 +12,7 @@ import net from "node:net";
 import readline from "node:readline";
 
 import { operationError, type SoulFireOperationError } from "./errors.js";
+import type { LocalServerController } from "./client.js";
 import type { LocalSoulFireServer, SoulFireInstallOptions } from "./install-types.js";
 import {
   ensureDownload,
@@ -66,14 +67,8 @@ process.stdin.once("end", stop).once("error", stop).resume();
 
 export { resolveRelease } from "./local-server-io.js";
 
-export interface LocalServerHandle {
-  readonly info: LocalSoulFireServer;
+export interface LocalServerHandle extends LocalServerController {
   readonly token: string;
-  isRunning: () => boolean;
-  logs: () => readonly string[];
-  restart: () => Effect.Effect<void, SoulFireOperationError>;
-  stop: () => Effect.Effect<void>;
-  close: () => Effect.Effect<void>;
 }
 
 export function installLocalServer(

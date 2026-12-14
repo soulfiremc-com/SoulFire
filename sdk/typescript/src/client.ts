@@ -198,10 +198,13 @@ export interface BotSelection {
 
 export interface LocalServerController {
   readonly info: LocalSoulFireServer;
+  // oxlint-disable-next-line effecttsgo/lazy-effect -- published SDK contract: connectManaged callers implement these members as functions, so a property would break them
   close: () => Effect.Effect<void>;
   isRunning: () => boolean;
   logs: () => readonly string[];
+  // oxlint-disable-next-line effecttsgo/lazy-effect -- published SDK contract: connectManaged callers implement these members as functions, so a property would break them
   restart: () => Effect.Effect<void, SoulFireOperationError>;
+  // oxlint-disable-next-line effecttsgo/lazy-effect -- published SDK contract: connectManaged callers implement these members as functions, so a property would break them
   stop: () => Effect.Effect<void, SoulFireOperationError>;
 }
 

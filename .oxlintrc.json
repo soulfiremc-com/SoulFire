@@ -565,12 +565,6 @@
       "rules": { "effecttsgo/unstable-api-usage": "error" }
     },
     {
-      "files": ["sdk/typescript/src/client.ts", "sdk/typescript/src/local-server.ts"],
-      "rules": {
-        "effecttsgo/lazy-effect": "off"
-      }
-    },
-    {
       "files": ["sdk/typescript/test/**"],
       "rules": {
         "typescript/require-await": "off",
