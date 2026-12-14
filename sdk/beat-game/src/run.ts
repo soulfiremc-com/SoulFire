@@ -5922,7 +5922,7 @@ function findImmediateThreatCandidate(
     ],
     { concurrency: 1 },
   ).pipe(
-    Effect.flatMap((queried) =>
+    Effect.zipWith(
       Effect.all(
         [
           Ref.get(state.unreachableThreats),
@@ -5932,11 +5932,9 @@ function findImmediateThreatCandidate(
         {
           concurrency: 1,
         },
-      ).pipe(
-        Effect.map(
-          ([unreachable, idleCreepers, now]) => [queried, unreachable, idleCreepers, now] as const,
-        ),
       ),
+      (queried, [unreachable, idleCreepers, now]) =>
+        [queried, unreachable, idleCreepers, now] as const,
     ),
     Effect.map(
       ([
@@ -8954,10 +8952,10 @@ function recoverFromFluid(
                 ),
               )
           ).pipe(
-            Effect.flatMap((reachedBreathingPocket) =>
-              swimToNearbyDrySurface(state, true).pipe(
-                Effect.map((reachedDrySurface) => reachedDrySurface || reachedBreathingPocket),
-              ),
+            Effect.zipWith(
+              swimToNearbyDrySurface(state, true),
+              (reachedBreathingPocket, reachedDrySurface) =>
+                reachedDrySurface || reachedBreathingPocket,
             ),
           ),
     ),
@@ -10623,27 +10621,25 @@ function withGoldCalmedPiglins(
 ): BeatGameDriver {
   const queryEntities: BeatGameDriver["queryEntities"] = (query) =>
     driver.queryEntities(query).pipe(
-      Effect.flatMap((entities) =>
+      Effect.zipWith(
         Effect.all([Ref.get(observation), Ref.get(lastDamage), Clock.currentTimeMillis], {
           concurrency: 1,
-        }).pipe(
-          Effect.map(([current, damage, now]) =>
-            EffectRecord.values(current.player.equipment).some((itemId) =>
-              GOLD_ARMOR_ITEM_IDS.has(itemId),
-            ) &&
-            !(
-              damage?.damageType !== undefined &&
-              ATTACK_DAMAGE_TYPES.has(damage.damageType) &&
-              now - Date.parse(damage.observedAt) <= RECENT_ATTACK_MS
-            )
-              ? entities.map((entity) =>
-                  entity.entityType === "minecraft:piglin" && entity.aggressive === true
-                    ? { ...entity, aggressive: false }
-                    : entity,
-                )
-              : entities,
-          ),
-        ),
+        }),
+        (entities, [current, damage, now]) =>
+          EffectRecord.values(current.player.equipment).some((itemId) =>
+            GOLD_ARMOR_ITEM_IDS.has(itemId),
+          ) &&
+          !(
+            damage?.damageType !== undefined &&
+            ATTACK_DAMAGE_TYPES.has(damage.damageType) &&
+            now - Date.parse(damage.observedAt) <= RECENT_ATTACK_MS
+          )
+            ? entities.map((entity) =>
+                entity.entityType === "minecraft:piglin" && entity.aggressive === true
+                  ? { ...entity, aggressive: false }
+                  : entity,
+              )
+            : entities,
       ),
     );
   return {
@@ -13457,25 +13453,22 @@ function recoverNearbyFurnaceContents(
       maximumResults: 16,
     })
     .pipe(
-      Effect.flatMap((furnaces) =>
-        Ref.get(state.checkedRecoveryContainers).pipe(
-          Effect.map(
-            (checked) =>
-              [...furnaces]
-                .filter(
-                  (furnace) =>
-                    furnace.position.dimension === observation.player.position.dimension &&
-                    distanceSquared(furnace.position, observation.player.position) <=
-                      FURNACE_RECOVERY_RADIUS ** 2 &&
-                    !checked.has(positionKey(furnace.position)),
-                )
-                .toSorted(
-                  (left, right) =>
-                    distanceSquared(left.position, observation.player.position) -
-                    distanceSquared(right.position, observation.player.position),
-                )[0],
-          ),
-        ),
+      Effect.zipWith(
+        Ref.get(state.checkedRecoveryContainers),
+        (furnaces, checked) =>
+          [...furnaces]
+            .filter(
+              (furnace) =>
+                furnace.position.dimension === observation.player.position.dimension &&
+                distanceSquared(furnace.position, observation.player.position) <=
+                  FURNACE_RECOVERY_RADIUS ** 2 &&
+                !checked.has(positionKey(furnace.position)),
+            )
+            .toSorted(
+              (left, right) =>
+                distanceSquared(left.position, observation.player.position) -
+                distanceSquared(right.position, observation.player.position),
+            )[0],
       ),
       Effect.flatMap((furnace) => {
         if (furnace === undefined) {
@@ -16328,7 +16321,7 @@ function huntOrExplore(
         observedAt: target.observedAt,
         expiresAt: yield* DateTime.now.pipe(
           Effect.map((observedTime) =>
-            DateTime.formatIso(DateTime.add(observedTime, { minutes: 2 })),
+            observedTime.pipe(DateTime.add({ minutes: 2 }), DateTime.formatIso),
           ),
         ),
         confidence: 1,
@@ -22419,15 +22412,15 @@ function monitorDriverEvents(state: RunState): Effect.Effect<void> {
         return Effect.void;
       }
       return Ref.get(state.lastLivingObservation).pipe(
-        Effect.flatMap((lastLivingObservation) =>
+        Effect.zipWith(
           state.driver.observe.pipe(
             Effect.tap((observation) => updateObservedState(state, observation)),
             Effect.catch(() => Ref.get(state.observation)),
-            Effect.map((observation) => ({
-              lastLivingObservation,
-              observation,
-            })),
           ),
+          (lastLivingObservation, observation) => ({
+            lastLivingObservation,
+            observation,
+          }),
         ),
         Effect.flatMap(({ lastLivingObservation, observation }) =>
           recordPendingDeath(state, {
@@ -23626,32 +23619,28 @@ function persist(
   state: RunState,
   update: (checkpoint: BeatGameCheckpoint, now: string) => BeatGameCheckpoint,
 ): Effect.Effect<BeatGameCheckpoint, BeatGameError> {
-  return state.checkpointMutex.withPermits(1)(
-    Effect.uninterruptible(
-      Effect.gen(function* () {
-        const current = yield* Ref.get(state.checkpoint);
-        const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-        const updated = update(current, now);
-        const next: BeatGameCheckpoint = {
-          ...updated,
-          revision: current.revision + 1,
-          updatedAt: now,
-          planner: {
-            ...updated.planner,
-            updatedAt: updated.planner.updatedAt || now,
-          },
-        };
-        const stored = yield* state.store.save(next, current.revision);
-        yield* Ref.set(state.checkpoint, stored);
-        yield* publishSnapshot(state);
-        yield* emit(state, {
-          type: "checkpoint-saved",
-          revision: stored.revision,
-        });
-        return stored;
-      }),
-    ),
-  );
+  return Effect.gen(function* () {
+    const current = yield* Ref.get(state.checkpoint);
+    const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
+    const updated = update(current, now);
+    const next: BeatGameCheckpoint = {
+      ...updated,
+      revision: current.revision + 1,
+      updatedAt: now,
+      planner: {
+        ...updated.planner,
+        updatedAt: updated.planner.updatedAt || now,
+      },
+    };
+    const stored = yield* state.store.save(next, current.revision);
+    yield* Ref.set(state.checkpoint, stored);
+    yield* publishSnapshot(state);
+    yield* emit(state, {
+      type: "checkpoint-saved",
+      revision: stored.revision,
+    });
+    return stored;
+  }).pipe(Effect.uninterruptible, state.checkpointMutex.withPermits(1));
 }
 
 function currentSnapshot(state: RunState): Effect.Effect<BeatGameSnapshot, BeatGameError> {

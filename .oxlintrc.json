@@ -402,14 +402,6 @@
       }
     },
     {
-      "files": ["sdk/beat-game/src/run.ts"],
-      "rules": {
-        // Keep this patch focused on the compiler switch. These style rules would rewrite the game orchestration.
-        "effecttsgo/missed-pipeable-opportunity": "off",
-        "effecttsgo/flat-map-map-to-zip-with": "off"
-      }
-    },
-    {
       "files": ["sdk/*/test/**/*.ts"],
       "rules": {
         // Each effectTest body is a test entry point. It provides its own test layers, builds
