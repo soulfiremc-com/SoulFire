@@ -1,4 +1,4 @@
-import { Record as EffectRecord } from "effect";
+import { DateTime, Record as EffectRecord } from "effect";
 import {
   BeatGamePhase,
   type BeatGameCheckpoint,
@@ -536,7 +536,7 @@ export function plannerWithObservation(
   strategy: BeatGameStrategy,
   checkpoint?: BeatGameCheckpoint,
 ): BeatGamePlannerState {
-  const now = new Date().toISOString();
+  const now = DateTime.formatIso(DateTime.nowUnsafe());
   return {
     ...planner,
     requirements: requirementsForPhase(planner.phase, observation.inventory, strategy, {

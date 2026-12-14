@@ -119,6 +119,92 @@
       "rules": { "effecttsgo/unstable-api-usage": "error" }
     },
     {
+      // The published SDK entry points and HTTP adapter expose Effect's unstable HttpClient
+      // modules because the public contract accepts HttpClient layers and ConnectRPC needs a
+      // Fetch-compatible client. The rest of the published packages keep tracking unstable APIs.
+      "files": [
+        "sdk/typescript/src/browser.ts",
+        "sdk/typescript/src/client.ts",
+        "sdk/typescript/src/node.ts",
+        "sdk/typescript/src/platform.ts"
+      ],
+      "rules": { "effecttsgo/unstable-api-usage": "off" }
+    },
+    {
+      // These exported SDK error classes extend Error to keep their public constructor signatures,
+      // instanceof checks, and stack/cause behavior for consumers and ConnectRPC. The standard lint
+      // config exempts the same files.
+      "files": [
+        "sdk/typescript/src/actions.ts",
+        "sdk/typescript/src/connection.ts",
+        "sdk/typescript/src/errors.ts",
+        "sdk/typescript/src/fleet.ts",
+        "sdk/typescript/src/inventory.ts",
+        "sdk/typescript/src/plugins.ts"
+      ],
+      "rules": { "effecttsgo/extends-native-error": "off" }
+    },
+    {
+      // Published Promise APIs and third-party or host adapters keep native async functions at
+      // their Node, CLI, ConnectRPC, Fetch, and async-host boundaries. Converting them would change
+      // public contracts or require unstable Effect platform modules.
+      "files": [
+        "sdk/typescript/examples/async-host.ts",
+        "sdk/typescript/src/archive.ts",
+        "sdk/typescript/src/cli.ts",
+        "sdk/typescript/src/client.ts",
+        "sdk/typescript/src/local-server-io.ts",
+        "sdk/typescript/src/platform.ts",
+        "sdk/typescript/src/plugin-generator.ts",
+        "sdk/typescript/src/plugins.ts"
+      ],
+      "rules": { "effecttsgo/async-function": "off" }
+    },
+    {
+      // The debug evaluator compiles async user snippets through the AsyncFunction constructor; its
+      // async function expression only retrieves that constructor.
+      "files": ["sdk/beat-game/smoke/e2e.ts"],
+      "rules": { "effecttsgo/async-function": "off" }
+    },
+    {
+      // Published Node SDK modules use Node built-ins for filesystem, path, archive, process,
+      // network, and CLI work because Effect's FileSystem, Path, and ChildProcessSpawner modules are
+      // unstable and @effect/platform-node is not a runtime dependency of the published SDK. The
+      // debug server also needs a Node http.Server factory for NodeHttpServer.
+      "files": [
+        "sdk/beat-game/smoke/debug-server.ts",
+        "sdk/beat-game/src/node.ts",
+        "sdk/typescript/src/archive.ts",
+        "sdk/typescript/src/cli.ts",
+        "sdk/typescript/src/local-server-io.ts",
+        "sdk/typescript/src/local-server.ts",
+        "sdk/typescript/src/plugin-generator.ts"
+      ],
+      "rules": { "effecttsgo/node-builtin-import": "off" }
+    },
+    {
+      // These are explicit Promise or process boundaries that run a composed Effect program once:
+      // the async-host example, the published CLI, and the Fetch adapter for Effect HttpClient.
+      "files": [
+        "sdk/typescript/examples/async-host.ts",
+        "sdk/typescript/src/cli.ts",
+        "sdk/typescript/src/platform.ts"
+      ],
+      "rules": { "eslint/no-restricted-properties": "off" }
+    },
+    {
+      // Beat-game runs in browsers and Node, so its synchronous helper reads the platform Web Crypto
+      // API. SecureRandom is unstable and must not leak into this published package.
+      "files": ["sdk/beat-game/src/uuid.ts"],
+      "rules": { "effecttsgo/crypto-random-uuid": "off" }
+    },
+    {
+      // The e2e harness exposes synchronous JSON helpers for test bodies and commands, matching the
+      // e2e/scripts/tests schema-sync exemption in .oxlintrc.json.
+      "files": ["e2e/harness.ts"],
+      "rules": { "effecttsgo/schema-sync": "off" }
+    },
+    {
       // Service code is the first target for Effect collection and string APIs.
       "files": ["**/services/**/*.ts", "**/effect/**/*.ts"],
       "rules": {

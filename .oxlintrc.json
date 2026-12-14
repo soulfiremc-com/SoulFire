@@ -481,6 +481,8 @@
       }
     },
     {
+      // Exported SDK errors extend Error to keep their public constructor signatures, instanceof
+      // checks, and stack/cause behavior for consumers and ConnectRPC.
       "files": [
         "sdk/typescript/src/actions.ts",
         "sdk/typescript/src/connection.ts",

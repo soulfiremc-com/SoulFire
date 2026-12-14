@@ -412,7 +412,12 @@ export class PluginCatalog {
           withSignal(options, signal),
         ),
       );
-      const actualHash = yield* rpc("plugins.sha256", () => sha256(response.descriptorSet));
+      const digest = yield* rpc("plugins.sha256", () =>
+        crypto.subtle.digest("SHA-256", Uint8Array.from(response.descriptorSet).buffer),
+      );
+      const actualHash = [...new Uint8Array(digest)]
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
       if (actualHash !== response.descriptorSha256.toLowerCase()) {
         return yield* Effect.fail(
           operationError(
@@ -553,11 +558,6 @@ export class PluginCatalog {
 
 function indexPlugins(plugins: readonly PluginApiDescriptor[]): Map<string, PluginApiDescriptor> {
   return new Map(plugins.map((plugin) => [plugin.pluginId, plugin]));
-}
-
-async function sha256(value: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", Uint8Array.from(value).buffer);
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function reflectiveMessage(

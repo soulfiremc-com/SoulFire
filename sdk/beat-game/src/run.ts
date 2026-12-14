@@ -9,6 +9,7 @@ import {
   Option,
   Record as EffectRecord,
   Ref,
+  Schema,
   type Scope,
   Semaphore,
   Stream,
@@ -150,6 +151,7 @@ import {
   InMemoryBeatGameCheckpointStore,
   type BeatGameCheckpointStore,
 } from "./stores.js";
+import { randomUuid } from "./uuid.js";
 
 type EventInput<T extends BeatGameEvent = BeatGameEvent> = T extends BeatGameEvent
   ? Omit<T, "sequence" | "timestamp" | "runId" | "instanceId" | "botId" | "phase">
@@ -1375,8 +1377,7 @@ export function beatGameWithDriver(
   options: BeatGameOptions = {},
 ): Effect.Effect<BeatGameRun, BeatGameError, Scope.Scope> {
   return Effect.gen(function* () {
-    // oxlint-disable-next-line effecttsgo/crypto-random-uuid-in-effect -- Keep cryptographically generated identifiers across supported runtimes.
-    const runId = options.runId ?? crypto.randomUUID();
+    const runId = options.runId ?? randomUuid();
     const teamId = options.team?.teamId ?? runId;
     const store = options.checkpointStore ?? new InMemoryBeatGameCheckpointStore();
     const coordinator = options.coordinator ?? new InMemoryBeatGameCoordinator();
@@ -1634,8 +1635,7 @@ export function beatGameTeamWithDrivers(
     return Effect.die(new RangeError("beatGameTeamWithDrivers needs at least one driver"));
   }
   return Effect.gen(function* () {
-    // oxlint-disable-next-line effecttsgo/crypto-random-uuid-in-effect -- Keep cryptographically generated identifiers across supported runtimes.
-    const teamId = options.teamId ?? crypto.randomUUID();
+    const teamId = options.teamId ?? randomUuid();
     const store = options.checkpointStore ?? new InMemoryBeatGameCheckpointStore();
     const coordinator = options.coordinator ?? new InMemoryBeatGameCoordinator();
     const runs = yield* Effect.forEach(
@@ -1858,7 +1858,7 @@ function runNightShelterAction(
         planner: {
           ...withSkill.planner,
           currentAction: NIGHT_SHELTER_ACTION,
-          currentActionId: crypto.randomUUID(),
+          currentActionId: randomUuid(),
           retryCount: 0,
           updatedAt: now,
         },
@@ -3742,16 +3742,28 @@ function runDecisionWithRetry(
               checkpoint.planner.currentAction === action &&
               checkpoint.planner.currentActionId !== undefined
                 ? checkpoint.planner.currentActionId
-                : crypto.randomUUID(),
+                : randomUuid(),
             retryCount: number - 1,
             updatedAt: now,
           },
         };
       });
       const startedAtMs = yield* Clock.currentTimeMillis;
+      const observationFingerprint = yield* stableFingerprint({
+        connectionEpoch: observation.player.connectionEpoch,
+        playerRevision: observation.player.revision.toString(),
+        inventoryRevision: observation.inventory.revision.toString(),
+      });
       const result = yield* cancellable(
         state,
-        executeDecision(state, decision, observation, actionCheckpoint, startedAtMs),
+        executeDecision(
+          state,
+          decision,
+          observation,
+          actionCheckpoint,
+          startedAtMs,
+          observationFingerprint,
+        ),
       ).pipe(
         Effect.timeoutOrElse({
           duration: state.strategy.actionTimeoutMs,
@@ -3933,18 +3945,15 @@ function executeDecision(
   observation: BeatGameObservation,
   actionCheckpoint: BeatGameCheckpoint,
   startedAtMs: number,
+  observationFingerprint: string,
 ): Effect.Effect<ActionResult, BeatGameError> {
   const state = {
     ...originalState,
     driver: withTaskIdempotency(
       originalState.driver,
-      actionCheckpoint.planner.currentActionId ?? crypto.randomUUID(),
+      actionCheckpoint.planner.currentActionId ?? randomUuid(),
       DateTime.toDateUtc(DateTime.makeUnsafe(startedAtMs + originalState.strategy.actionTimeoutMs)),
-      stableFingerprint({
-        connectionEpoch: observation.player.connectionEpoch,
-        playerRevision: observation.player.revision.toString(),
-        inventoryRevision: observation.inventory.revision.toString(),
-      }),
+      observationFingerprint,
     ),
   };
   const policyContext = policyContextFor(state, observation, actionCheckpoint);
@@ -19220,16 +19229,18 @@ function missingCraftMaterials(error: BeatGameDriverError): readonly string[] | 
   return missing === undefined ? undefined : [...missing.split(" or "), ...LOG_ITEM_IDS];
 }
 
+const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+
 function inventorySignature(
   observation: BeatGameObservation,
   itemIds: readonly string[] | undefined,
-): string {
+): Effect.Effect<string> {
   const counts = observation.inventory.counts;
-  return JSON.stringify(
+  return encodeJsonString(
     itemIds === undefined
       ? EffectRecord.toEntries(counts).toSorted(([left], [right]) => left.localeCompare(right))
       : itemIds.map((itemId) => counts[itemId] ?? 0),
-  );
+  ).pipe(Effect.orDie);
 }
 
 function isResourceExhausted(error: BeatGameDriverError): boolean {
@@ -19248,26 +19259,26 @@ function craftWithTable(
 ): Effect.Effect<void, BeatGameDriverError> {
   return Effect.gen(function* () {
     const failedFrom = (yield* Ref.get(state.failedCrafts)).get(resultItemId);
-    if (
-      failedFrom !== undefined &&
-      failedFrom.signature === inventorySignature(observation, failedFrom.itemIds)
-    ) {
-      // A craft that lacked planks can still be made once the bot fetches
-      // wood. A live bot failed a sword this way 24 times in two minutes
-      // because the remembered failure skipped the trip for logs.
-      const lackedPlanks = (failedFrom.itemIds ?? []).some((itemId) =>
-        (PLANK_ITEM_IDS as readonly string[]).includes(itemId),
-      );
-      if (lackedPlanks && (yield* fetchLogs(state, observation))) {
-        const afterLogs = yield* state.driver.observe;
-        return yield* craftWithTableUncached(state, afterLogs, resultItemId, count);
+    if (failedFrom !== undefined) {
+      const currentSignature = yield* inventorySignature(observation, failedFrom.itemIds);
+      if (failedFrom.signature === currentSignature) {
+        // A craft that lacked planks can still be made once the bot fetches
+        // wood. A live bot failed a sword this way 24 times in two minutes
+        // because the remembered failure skipped the trip for logs.
+        const lackedPlanks = (failedFrom.itemIds ?? []).some((itemId) =>
+          (PLANK_ITEM_IDS as readonly string[]).includes(itemId),
+        );
+        if (lackedPlanks && (yield* fetchLogs(state, observation))) {
+          const afterLogs = yield* state.driver.observe;
+          return yield* craftWithTableUncached(state, afterLogs, resultItemId, count);
+        }
+        return yield* new BeatGameDriverError({
+          operation: "craft",
+          code: "resource-exhausted",
+          retryable: true,
+          message: `Crafting ${resultItemId} already failed with this inventory`,
+        });
       }
-      return yield* new BeatGameDriverError({
-        operation: "craft",
-        code: "resource-exhausted",
-        retryable: true,
-        message: `Crafting ${resultItemId} already failed with this inventory`,
-      });
     }
     const craft = craftWithTableUncached(state, observation, resultItemId, count);
     // A live bot held one log and one plank, a plank short of a shield, and
@@ -19294,10 +19305,13 @@ function craftWithTable(
           ? state.driver.observe.pipe(
               Effect.flatMap((latest) => {
                 const itemIds = missingCraftMaterials(error);
-                const failed = { itemIds, signature: inventorySignature(latest, itemIds) };
-                return Ref.update(
-                  state.failedCrafts,
-                  (current) => new Map([...current, [resultItemId, failed]]),
+                return inventorySignature(latest, itemIds).pipe(
+                  Effect.flatMap((signature) =>
+                    Ref.update(
+                      state.failedCrafts,
+                      (current) => new Map([...current, [resultItemId, { itemIds, signature }]]),
+                    ),
+                  ),
                 );
               }),
               Effect.ignore,
@@ -20651,8 +20665,7 @@ function reservePortalWorkspace(
     const frame = yield* resolvePortalBuildFrame(state.driver, current);
     const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const workspace: BeatGamePortalWorkspace = {
-      // oxlint-disable-next-line effecttsgo/crypto-random-uuid-in-effect -- Keep cryptographically generated identifiers across supported runtimes.
-      workspaceId: `${checkpoint.activeSkill?.skillId ?? crypto.randomUUID()}:portal`,
+      workspaceId: `${checkpoint.activeSkill?.skillId ?? randomUuid()}:portal`,
       origin: frame.origin,
       axis: frame.axis,
       method: preferCasting ? "CAST" : "OBSIDIAN",
@@ -24449,25 +24462,39 @@ function withTaskIdempotency(
     waitForChunks: driver.waitForChunks,
     pathfind: driver.pathfind,
     pathfindXZ: driver.pathfindXZ,
-    runTask: (task, policy, execution = {}) =>
-      driver.runTask(task, policy, {
-        idempotencyKey:
-          execution.idempotencyKey ??
-          `beat-game:${actionId}:${observationFingerprint}:${++taskInvocation}:${stableFingerprint(task)}`,
-        deadline: execution.deadline ?? deadline,
-      }),
+    runTask: (task, policy, execution = {}) => {
+      if (execution.idempotencyKey !== undefined) {
+        return driver.runTask(task, policy, {
+          idempotencyKey: execution.idempotencyKey,
+          deadline: execution.deadline ?? deadline,
+        });
+      }
+      const invocation = ++taskInvocation;
+      return stableFingerprint(task).pipe(
+        Effect.flatMap((fingerprint) =>
+          driver.runTask(task, policy, {
+            idempotencyKey: `beat-game:${actionId}:${observationFingerprint}:${invocation}:${fingerprint}`,
+            deadline: execution.deadline ?? deadline,
+          }),
+        ),
+      );
+    },
     act: driver.act,
     withControl: driver.withControl,
   };
 }
 
-function stableFingerprint(value: unknown): string {
-  const source = JSON.stringify(value);
-  let hash = 0xcb_f2_9c_e4_84_22_23_25n;
-  for (let index = 0; index < source.length; index += 1) {
-    // oxlint-disable-next-line unicorn/prefer-code-point -- the fingerprint hashes UTF-16 code units; code points would change existing idempotency keys
-    hash ^= BigInt(source.charCodeAt(index));
-    hash = BigInt.asUintN(64, hash * 0x1_00_00_00_01_b3n);
-  }
-  return hash.toString(16).padStart(16, "0");
+function stableFingerprint(value: unknown): Effect.Effect<string> {
+  return encodeJsonString(value).pipe(
+    Effect.orDie,
+    Effect.map((source) => {
+      let hash = 0xcb_f2_9c_e4_84_22_23_25n;
+      for (let index = 0; index < source.length; index += 1) {
+        // oxlint-disable-next-line unicorn/prefer-code-point -- the fingerprint hashes UTF-16 code units; code points would change existing idempotency keys
+        hash ^= BigInt(source.charCodeAt(index));
+        hash = BigInt.asUintN(64, hash * 0x1_00_00_00_01_b3n);
+      }
+      return hash.toString(16).padStart(16, "0");
+    }),
+  );
 }
