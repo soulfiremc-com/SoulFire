@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 import { fromBinary } from "@bufbuild/protobuf";
 import { safeObjectProperty } from "@bufbuild/protobuf/reflect";
 import {
@@ -6,7 +6,9 @@ import {
   type FileDescriptorProto,
   type FileDescriptorSet,
 } from "@bufbuild/protobuf/wkt";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the generator runs Buf through child_process
 import { execFile } from "node:child_process";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the descriptor hash uses node:crypto
 import { createHash } from "node:crypto";
 import {
   access,
@@ -18,8 +20,10 @@ import {
   rm,
   rmdir,
   writeFile,
+  // oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; generator output is written with node:fs
 } from "node:fs/promises";
 import { createRequire } from "node:module";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; output paths use node:path
 import { dirname, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 
@@ -34,6 +38,36 @@ const encodePrettyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown,
 // oxlint-disable-next-line typescript/strict-void-return -- promisify uses execFile's custom promisified form; the ChildProcess return value is not used
 const executeFile = promisify(execFile);
 const require = createRequire(import.meta.url);
+
+/// A generation step failed. `message` repeats the original error's message so
+/// the CLI output stays the same, and `cause` keeps the original error.
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class PluginSdkGenerationError extends Schema.TaggedError<
+  PluginSdkGenerationError,
+  { readonly brand: unique symbol }
+>()("PluginSdkGenerationError", {
+  message: Schema.String,
+  cause: Schema.optional(Schema.Unknown),
+}) {}
+
+function generationError(cause: unknown): PluginSdkGenerationError {
+  return PluginSdkGenerationError.make({
+    message: cause instanceof Error ? cause.message : String(cause),
+    cause,
+  });
+}
+
+function attempt<A>(run: () => A): Effect.Effect<A, PluginSdkGenerationError> {
+  return Effect.try({ try: run, catch: generationError });
+}
+
+function attemptPromise<A>(run: () => Promise<A>): Effect.Effect<A, PluginSdkGenerationError> {
+  return Effect.tryPromise({ try: run, catch: generationError });
+}
+
+function writeText(path: string, contents: string): Effect.Effect<void, PluginSdkGenerationError> {
+  return attemptPromise(() => writeFile(path, contents, "utf8"));
+}
 const PYTHON_KEYWORDS = new Set([
   "False",
   "None",
@@ -200,39 +234,48 @@ export function pluginMetadata(descriptor: PluginApiDescriptor): PluginSdkMetada
   };
 }
 
-export async function generatePluginSdk(options: GeneratePluginSdkOptions): Promise<string> {
-  const model = generationModel(options);
+export function generatePluginSdk(options: GeneratePluginSdkOptions): Promise<string> {
+  // oxlint-disable-next-line eslint/no-restricted-properties -- generatePluginSdk is the published Promise API of @soulfiremc/sdk/plugin-generator
+  return Effect.runPromise(generatePluginSdkEffect(options));
+}
+
+const generatePluginSdkEffect = Effect.fn("generatePluginSdk")(function* (
+  options: GeneratePluginSdkOptions,
+) {
+  const model = yield* attempt(() => generationModel(options));
   const defaultDirectory = `${model.pythonPackageName}-${options.language}`;
   const outputDirectory = resolve(options.outputDirectory ?? defaultDirectory);
   const parent = dirname(outputDirectory);
-  await mkdir(parent, { recursive: true });
-  const outputState = await inspectOutput(outputDirectory);
-  const staging = await mkdtemp(join(parent, ".soulfire-sdk-"));
+  yield* attemptPromise(() => mkdir(parent, { recursive: true }));
+  const outputState = yield* inspectOutput(outputDirectory);
+  const staging = yield* attemptPromise(() => mkdtemp(join(parent, ".soulfire-sdk-")));
 
-  try {
-    await writeFile(join(staging, "plugin-api.binpb"), options.descriptorSet);
-    await writeFile(
+  return yield* Effect.gen(function* () {
+    yield* attemptPromise(() =>
+      writeFile(join(staging, "plugin-api.binpb"), options.descriptorSet),
+    );
+    yield* writeText(
       join(staging, "soulfire-plugin.json"),
       `${encodePrettyJson(model.metadata)}\n`,
-      "utf8",
     );
 
     if (options.language === "typescript") {
-      await generateTypeScript(staging, model);
+      yield* generateTypeScript(staging, model);
     } else {
-      await generatePython(staging, model);
+      yield* generatePython(staging, model);
     }
 
     if (outputState === "empty") {
-      await rmdir(outputDirectory);
+      yield* attemptPromise(() => rmdir(outputDirectory));
     }
-    await rename(staging, outputDirectory);
+    yield* attemptPromise(() => rename(staging, outputDirectory));
     return outputDirectory;
-  } catch (error) {
-    await rm(staging, { recursive: true, force: true });
-    throw error;
-  }
-}
+  }).pipe(
+    Effect.onError(() =>
+      attemptPromise(() => rm(staging, { recursive: true, force: true })).pipe(Effect.ignore),
+    ),
+  );
+});
 
 function generationModel(options: GeneratePluginSdkOptions): GenerationModel {
   const descriptorSha256 = createHash("sha256").update(options.descriptorSet).digest("hex");
@@ -475,7 +518,10 @@ function sourceClosure(
   return [...included].toSorted();
 }
 
-async function generateTypeScript(outputDirectory: string, model: GenerationModel): Promise<void> {
+const generateTypeScript = Effect.fn("generateTypeScript")(function* (
+  outputDirectory: string,
+  model: GenerationModel,
+) {
   const packageJson = {
     name: model.typescriptPackageName,
     version: model.metadata.pluginVersion,
@@ -533,21 +579,13 @@ async function generateTypeScript(outputDirectory: string, model: GenerationMode
     },
     include: ["src/**/*.ts"],
   };
-  await mkdir(join(outputDirectory, "src"), { recursive: true });
-  await writeFile(
-    join(outputDirectory, "package.json"),
-    `${encodePrettyJson(packageJson)}\n`,
-    "utf8",
-  );
-  await writeFile(
-    join(outputDirectory, "tsconfig.json"),
-    `${encodePrettyJson(tsconfig)}\n`,
-    "utf8",
-  );
-  await writeFile(join(outputDirectory, "bunfig.toml"), '[install]\nlinker = "hoisted"\n', "utf8");
-  await writeFile(join(outputDirectory, "src", "index.ts"), typeScriptEffectSource(model), "utf8");
-  await writeFile(join(outputDirectory, "README.md"), typeScriptReadme(model), "utf8");
-  await runBufGenerate(outputDirectory, model.sourceFiles, {
+  yield* attemptPromise(() => mkdir(join(outputDirectory, "src"), { recursive: true }));
+  yield* writeText(join(outputDirectory, "package.json"), `${encodePrettyJson(packageJson)}\n`);
+  yield* writeText(join(outputDirectory, "tsconfig.json"), `${encodePrettyJson(tsconfig)}\n`);
+  yield* writeText(join(outputDirectory, "bunfig.toml"), '[install]\nlinker = "hoisted"\n');
+  yield* writeText(join(outputDirectory, "src", "index.ts"), typeScriptEffectSource(model));
+  yield* writeText(join(outputDirectory, "README.md"), typeScriptReadme(model));
+  yield* runBufGenerate(outputDirectory, model.sourceFiles, {
     version: "v2",
     plugins: [
       {
@@ -557,12 +595,15 @@ async function generateTypeScript(outputDirectory: string, model: GenerationMode
       },
     ],
   });
-  await rewriteTypeScriptSharedImports(outputDirectory);
-}
+  yield* rewriteTypeScriptSharedImports(outputDirectory);
+});
 
-async function generatePython(outputDirectory: string, model: GenerationModel): Promise<void> {
+const generatePython = Effect.fn("generatePython")(function* (
+  outputDirectory: string,
+  model: GenerationModel,
+) {
   const moduleDirectory = join(outputDirectory, "src", ...model.pythonModuleName.split("."));
-  await mkdir(moduleDirectory, { recursive: true });
+  yield* attemptPromise(() => mkdir(moduleDirectory, { recursive: true }));
   const pyproject = `[build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
@@ -599,20 +640,16 @@ target-version = "py314"
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 `;
-  await writeFile(join(outputDirectory, "pyproject.toml"), pyproject, "utf8");
-  await writeFile(join(moduleDirectory, "sdk.py"), pythonSdkSource(model), "utf8");
-  await writeFile(join(moduleDirectory, "__init__.py"), pythonInitSource(model), "utf8");
-  await writeFile(join(moduleDirectory, "py.typed"), "", "utf8");
-  await writeFile(
-    join(moduleDirectory, "plugin-api.binpb"),
-    await readFile(join(outputDirectory, "plugin-api.binpb")),
-  );
-  await writeFile(
-    join(moduleDirectory, "soulfire-plugin.json"),
-    await readFile(join(outputDirectory, "soulfire-plugin.json")),
-  );
-  await writeFile(join(outputDirectory, "README.md"), pythonReadme(model), "utf8");
-  await runBufGenerate(outputDirectory, model.sourceFiles, {
+  yield* writeText(join(outputDirectory, "pyproject.toml"), pyproject);
+  yield* writeText(join(moduleDirectory, "sdk.py"), pythonSdkSource(model));
+  yield* writeText(join(moduleDirectory, "__init__.py"), pythonInitSource(model));
+  yield* writeText(join(moduleDirectory, "py.typed"), "");
+  for (const fileName of ["plugin-api.binpb", "soulfire-plugin.json"]) {
+    const contents = yield* attemptPromise(() => readFile(join(outputDirectory, fileName)));
+    yield* attemptPromise(() => writeFile(join(moduleDirectory, fileName), contents));
+  }
+  yield* writeText(join(outputDirectory, "README.md"), pythonReadme(model));
+  yield* runBufGenerate(outputDirectory, model.sourceFiles, {
     version: "v2",
     plugins: [
       {
@@ -630,15 +667,15 @@ select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
       },
     ],
   });
-}
+});
 
-async function runBufGenerate(
+const runBufGenerate = Effect.fn("runBufGenerate")(function* (
   outputDirectory: string,
   sourceFiles: readonly string[],
   template: unknown,
-): Promise<void> {
+) {
   const descriptorPath = join(outputDirectory, "plugin-api.binpb");
-  const executable = resolveBufExecutable();
+  const executable = yield* attempt(resolveBufExecutable);
   const bufArguments = [
     "generate",
     descriptorPath,
@@ -646,16 +683,19 @@ async function runBufGenerate(
     encodeJson(template),
     ...sourceFiles.flatMap((file) => ["--path", file]),
   ];
-  try {
-    await executeFile(executable, bufArguments, {
-      cwd: outputDirectory,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`Buf code generation failed: ${detail}`, { cause: error });
-  }
-}
+  yield* Effect.tryPromise({
+    try: () =>
+      executeFile(executable, bufArguments, {
+        cwd: outputDirectory,
+        maxBuffer: 16 * 1024 * 1024,
+      }),
+    catch: (error) =>
+      PluginSdkGenerationError.make({
+        message: `Buf code generation failed: ${error instanceof Error ? error.message : String(error)}`,
+        cause: error,
+      }),
+  });
+});
 
 function resolveBufExecutable(): string {
   const platformPackages: Readonly<Record<string, string>> = {
@@ -1236,18 +1276,22 @@ This package requires plugin API major version ${model.metadata.apiMajorVersion}
 `;
 }
 
-async function inspectOutput(outputDirectory: string): Promise<"missing" | "empty"> {
-  try {
-    await access(outputDirectory);
-  } catch {
-    return "missing";
+const inspectOutput = Effect.fn("inspectOutput")(function* (outputDirectory: string) {
+  const exists = yield* attemptPromise(() => access(outputDirectory)).pipe(
+    Effect.as(true),
+    Effect.orElseSucceed(() => false),
+  );
+  if (!exists) {
+    return "missing" as const;
   }
-  const entries = await readdir(outputDirectory);
+  const entries = yield* attemptPromise(() => readdir(outputDirectory));
   if (entries.length > 0) {
-    throw new Error(`Output directory is not empty: ${outputDirectory}. Choose a new directory.`);
+    return yield* PluginSdkGenerationError.make({
+      message: `Output directory is not empty: ${outputDirectory}. Choose a new directory.`,
+    });
   }
-  return "empty";
-}
+  return "empty" as const;
+});
 
 function isSharedSchema(name: string): boolean {
   return name.startsWith("google/") || /^soulfire\/[^/]+\.proto$/u.test(name);
@@ -1374,43 +1418,54 @@ function pythonImportModule(model: GenerationModel, fullName: string): string {
   );
 }
 
-async function rewriteTypeScriptSharedImports(outputDirectory: string): Promise<void> {
+const rewriteTypeScriptSharedImports = Effect.fn("rewriteTypeScriptSharedImports")(function* (
+  outputDirectory: string,
+) {
   const generatedRoot = join(outputDirectory, "src", "generated");
-  const files = await listTypeScriptFiles(generatedRoot);
+  const files = yield* listTypeScriptFiles(generatedRoot);
   const existingFiles = new Set(files);
   for (const file of files) {
-    const source = await readFile(file, "utf8");
-    const rewritten = source.replaceAll(/from "(\.[^"]+_pb\.js)"/gu, (match, specifier: string) => {
-      const target = resolve(dirname(file), specifier.replace(/\.js$/u, ".ts"));
-      if (existingFiles.has(target)) {
-        return match;
-      }
-      const modulePath = relative(generatedRoot, target)
-        .replaceAll("\\", "/")
-        .replace(/\.ts$/u, "");
-      if (modulePath.startsWith("../")) {
-        throw new Error(`Generated import escapes its output directory: ${specifier}`);
-      }
-      return `from "@soulfiremc/sdk/generated/${modulePath}"`;
-    });
+    const source = yield* attemptPromise(() => readFile(file, "utf8"));
+    const rewritten = yield* attempt(() =>
+      source.replaceAll(/from "(\.[^"]+_pb\.js)"/gu, (match, specifier: string) => {
+        const target = resolve(dirname(file), specifier.replace(/\.js$/u, ".ts"));
+        if (existingFiles.has(target)) {
+          return match;
+        }
+        const modulePath = relative(generatedRoot, target)
+          .replaceAll("\\", "/")
+          .replace(/\.ts$/u, "");
+        if (modulePath.startsWith("../")) {
+          throw new Error(`Generated import escapes its output directory: ${specifier}`);
+        }
+        return `from "@soulfiremc/sdk/generated/${modulePath}"`;
+      }),
+    );
     if (rewritten !== source) {
-      await writeFile(file, rewritten, "utf8");
+      yield* writeText(file, rewritten);
     }
   }
-}
+});
 
-async function listTypeScriptFiles(directory: string): Promise<readonly string[]> {
-  const result: string[] = [];
-  const visit = async (current: string): Promise<void> => {
-    for (const entry of await readdir(current, { withFileTypes: true })) {
-      const path = join(current, entry.name);
-      if (entry.isDirectory()) {
-        await visit(path);
-      } else if (entry.isFile() && entry.name.endsWith(".ts")) {
-        result.push(path);
-      }
-    }
-  };
-  await visit(directory);
-  return result;
+function listTypeScriptFiles(
+  directory: string,
+): Effect.Effect<readonly string[], PluginSdkGenerationError> {
+  const visit = (current: string): Effect.Effect<readonly string[], PluginSdkGenerationError> =>
+    attemptPromise(() => readdir(current, { withFileTypes: true })).pipe(
+      Effect.flatMap((entries) =>
+        Effect.forEach(
+          entries,
+          (entry) => {
+            const path = join(current, entry.name);
+            if (entry.isDirectory()) {
+              return visit(path);
+            }
+            return Effect.succeed(entry.isFile() && entry.name.endsWith(".ts") ? [path] : []);
+          },
+          { concurrency: 1 },
+        ),
+      ),
+      Effect.map((nested) => nested.flat()),
+    );
+  return visit(directory);
 }

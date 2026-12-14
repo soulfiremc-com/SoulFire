@@ -120,6 +120,7 @@ export interface FleetTaskStartOptions extends TaskStartOptions {
   concurrency?: number;
 }
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- FleetTaskGroupError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class FleetTaskGroupError<Result extends DescMessage | undefined> extends Error {
   public readonly report: FleetTaskReport<Result>;
 

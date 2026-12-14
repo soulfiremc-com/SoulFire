@@ -3400,7 +3400,7 @@ function evaluateDebugSource(
   );
 }
 
-// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- AsyncFunction has no global binding or type; its prototype constructor builds async evaluators
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion, effecttsgo/async-function -- AsyncFunction has no global binding or type; an async function's constructor builds the debug evaluators, whose source may use await
 const AsyncFunction = async function () {}.constructor as new (
   ...parameters: string[]
 ) => (context: Readonly<Record<string, unknown>>) => Promise<unknown>;

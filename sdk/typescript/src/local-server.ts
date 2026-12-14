@@ -1,8 +1,12 @@
 import { stripVTControlCharacters } from "node:util";
 import { Schema, DateTime, Effect, Semaphore, type Scope } from "effect";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the managed server process is spawned with node:child_process
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the server token is signed with node:crypto
 import { createHmac } from "node:crypto";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; install state is read with node:fs/promises
 import { mkdir, readFile } from "node:fs/promises";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; install paths use node:path
 import path from "node:path";
 import readline from "node:readline";
 

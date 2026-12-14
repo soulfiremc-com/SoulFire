@@ -351,7 +351,7 @@
     "import/extensions": "error",
     "import/newline-after-import": "error",
     // Keep this off for application code. The rule protects published libraries whose users would
-    // inherit unstable Effect modules, so .oxlint-effect.json turns it back on for the published
+    // inherit unstable Effect modules, so an override below turns it back on for the published
     // packages only.
     "effecttsgo/unstable-api-usage": "off"
   },
@@ -481,19 +481,88 @@
       }
     },
     {
-      // Exported SDK errors extend Error to keep their public constructor signatures, instanceof
-      // checks, and stack/cause behavior for consumers and ConnectRPC.
+      // Mirror the Effect migration rules from .oxlint-effect.json for the published SDK and smoke
+      // code. Their line exceptions name these rules, so both lint passes must report them.
       "files": [
-        "sdk/typescript/src/actions.ts",
-        "sdk/typescript/src/connection.ts",
-        "sdk/typescript/src/errors.ts",
-        "sdk/typescript/src/fleet.ts",
-        "sdk/typescript/src/inventory.ts",
-        "sdk/typescript/src/plugins.ts"
+        "sdk/typescript/src/**/*.ts",
+        "sdk/typescript/examples/**/*.ts",
+        "sdk/beat-game/src/**/*.ts",
+        "sdk/beat-game/smoke/**/*.ts"
       ],
       "rules": {
-        "effecttsgo/extends-native-error": "off"
+        "effecttsgo/async-function": "error",
+        "effecttsgo/crypto-random-uuid": "error",
+        "effecttsgo/extends-native-error": "error",
+        "effecttsgo/node-builtin-import": "error",
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            "object": "Effect",
+            "property": "runPromise",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runPromiseExit",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runPromiseWith",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runSync",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runFork",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runSyncExit",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runCallback",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runForkWith",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runSyncWith",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runPromiseExitWith",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runSyncExitWith",
+            "message": "Compose effects and run once at the runtime boundary."
+          },
+          {
+            "object": "Effect",
+            "property": "runCallbackWith",
+            "message": "Compose effects and run once at the runtime boundary."
+          }
+        ]
       }
+    },
+    {
+      // Published packages expose their Effect usage to downstream users, so they track unstable APIs.
+      "files": ["sdk/typescript/src/**", "sdk/beat-game/src/**"],
+      "rules": { "effecttsgo/unstable-api-usage": "error" }
     },
     {
       "files": ["sdk/typescript/src/client.ts", "sdk/typescript/src/local-server.ts"],

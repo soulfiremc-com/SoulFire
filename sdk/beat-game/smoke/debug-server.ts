@@ -1,4 +1,5 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- NodeHttpServer.make takes a node:http server factory, and the close finalizer calls closeAllConnections on that server
 import { createServer } from "node:http";
 import { Cause, Effect, Exit, Option, Record as EffectRecord, Schema, Stream } from "effect";
 import { Mac, SecureRandom } from "effect/crypto";

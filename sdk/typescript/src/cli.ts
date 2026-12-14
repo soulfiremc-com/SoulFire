@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
-import { Config, ConfigProvider, Effect, Option } from "effect";
+import { Cause, Config, ConfigProvider, Effect, Option, Schema } from "effect";
 
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the CLI reads the descriptor with node:fs
 import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -11,6 +12,7 @@ import { SoulFire } from "./index.js";
 import {
   generatePluginSdk,
   pluginMetadata,
+  type GeneratePluginSdkOptions,
   type PluginSdkLanguage,
   type PluginSdkMetadata,
 } from "./plugin-generator.js";
@@ -28,39 +30,58 @@ interface GenerateArguments {
   readonly requiredSoulFireVersion?: string;
 }
 
-async function main(arguments_: readonly string[]): Promise<void> {
+/// A CLI step failed. `message` is what the CLI prints after `soulfire-sdk: `.
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class SoulFireCliError extends Schema.TaggedError<
+  SoulFireCliError,
+  { readonly brand: unique symbol }
+>()("SoulFireCliError", {
+  message: Schema.String,
+  cause: Schema.optional(Schema.Unknown),
+}) {}
+
+function cliError(cause: unknown): SoulFireCliError {
+  return SoulFireCliError.make({
+    message: cause instanceof Error ? cause.message : String(cause),
+    cause,
+  });
+}
+
+function write(text: string): Effect.Effect<void> {
+  return Effect.sync(() => {
+    process.stdout.write(text);
+  });
+}
+
+const main = Effect.fn("main")(function* (arguments_: readonly string[]) {
   const nodeMajor = Number(process.versions.node.split(".")[0]);
   if (!Number.isFinite(nodeMajor) || nodeMajor < 22) {
-    throw new Error("soulfire-sdk requires Node.js 22 or newer");
+    return yield* SoulFireCliError.make({ message: "soulfire-sdk requires Node.js 22 or newer" });
   }
   const [command, ...rest] = arguments_;
   if (command === undefined || command === "--help" || command === "-h") {
-    process.stdout.write(help());
-    return;
+    return yield* write(help());
   }
   if (command === "--version" || command === "-v") {
-    process.stdout.write(`${SDK_VERSION}\n`);
-    return;
+    return yield* write(`${SDK_VERSION}\n`);
   }
   if (command !== "generate") {
-    throw new Error(`Unknown command: ${command}\n\n${help()}`);
+    return yield* SoulFireCliError.make({ message: `Unknown command: ${command}\n\n${help()}` });
   }
 
-  const options = parseGenerateArguments(rest);
-  const source =
-    options.server === undefined
-      ? {
-          descriptorSet: new Uint8Array(
-            await readFile(requireValue(options.descriptor, "--descriptor")),
-          ),
-          metadata: undefined,
-        }
-      : await downloadDescriptor(
-          options.server,
-          requireValue(options.plugin, "--plugin"),
-          options.token,
-        );
-  const outputDirectory = await generatePluginSdk({
+  const options = yield* parseGenerateArguments(rest);
+  let source: {
+    readonly descriptorSet: Uint8Array;
+    readonly metadata: PluginSdkMetadata | undefined;
+  };
+  if (options.server === undefined) {
+    const descriptorPath = yield* requireValue(options.descriptor, "--descriptor");
+    source = { descriptorSet: yield* readDescriptor(descriptorPath), metadata: undefined };
+  } else {
+    const pluginId = yield* requireValue(options.plugin, "--plugin");
+    source = yield* downloadDescriptor(options.server, pluginId, options.token);
+  }
+  const generateOptions: GeneratePluginSdkOptions = {
     descriptorSet: source.descriptorSet,
     ...(source.metadata === undefined ? {} : { metadata: source.metadata }),
     ...(options.plugin === undefined ? {} : { pluginId: options.plugin }),
@@ -72,18 +93,31 @@ async function main(arguments_: readonly string[]): Promise<void> {
     language: options.language,
     ...(options.output === undefined ? {} : { outputDirectory: options.output }),
     ...(options.packageName === undefined ? {} : { packageName: options.packageName }),
+  };
+  const outputDirectory = yield* Effect.tryPromise({
+    try: () => generatePluginSdk(generateOptions),
+    catch: cliError,
   });
-  process.stdout.write(`Generated ${options.language} plugin SDK at ${outputDirectory}\n`);
+  return yield* write(`Generated ${options.language} plugin SDK at ${outputDirectory}\n`);
+});
+
+function readDescriptor(path: string): Effect.Effect<Uint8Array, SoulFireCliError> {
+  return Effect.tryPromise({ try: () => readFile(path), catch: cliError }).pipe(
+    Effect.map((contents) => new Uint8Array(contents)),
+  );
 }
 
-async function downloadDescriptor(
+function downloadDescriptor(
   server: string,
   pluginId: string,
   token: string | undefined,
-): Promise<{
-  readonly descriptorSet: Uint8Array;
-  readonly metadata: PluginSdkMetadata;
-}> {
+): Effect.Effect<
+  {
+    readonly descriptorSet: Uint8Array;
+    readonly metadata: PluginSdkMetadata;
+  },
+  SoulFireCliError
+> {
   return Effect.gen(function* () {
     const client = yield* SoulFire.connect({
       baseUrl: server,
@@ -96,26 +130,28 @@ async function downloadDescriptor(
       descriptorSet: yield* client.plugins.descriptorSet(pluginId),
       metadata: pluginMetadata(descriptor),
     };
-  }).pipe(Effect.scoped, Effect.runPromise);
+  }).pipe(Effect.scoped, Effect.mapError(cliError));
 }
 
-function parseGenerateArguments(arguments_: readonly string[]): GenerateArguments {
+const parseGenerateArguments = Effect.fn("parseGenerateArguments")(function* (
+  arguments_: readonly string[],
+) {
   const values = new Map<string, string>();
   for (let index = 0; index < arguments_.length; index += 1) {
     const key = arguments_[index];
     if (key === "--help" || key === "-h") {
-      process.stdout.write(help());
-      process.exit(0);
+      yield* write(help());
+      return yield* Effect.sync(() => process.exit(0));
     }
     if (key === undefined || !key.startsWith("--")) {
-      throw new Error(`Unexpected argument: ${key ?? ""}`);
+      return yield* SoulFireCliError.make({ message: `Unexpected argument: ${key ?? ""}` });
     }
     const value = arguments_[index + 1];
     if (value === undefined || value.startsWith("--")) {
-      throw new Error(`Missing value for ${key}`);
+      return yield* SoulFireCliError.make({ message: `Missing value for ${key}` });
     }
     if (values.has(key)) {
-      throw new Error(`Duplicate option: ${key}`);
+      return yield* SoulFireCliError.make({ message: `Duplicate option: ${key}` });
     }
     values.set(key, value);
     index += 1;
@@ -134,33 +170,35 @@ function parseGenerateArguments(arguments_: readonly string[]): GenerateArgument
   ]);
   for (const key of values.keys()) {
     if (!known.has(key)) {
-      throw new Error(`Unknown option: ${key}`);
+      return yield* SoulFireCliError.make({ message: `Unknown option: ${key}` });
     }
   }
   const descriptor = values.get("--descriptor");
   const server = values.get("--server");
   if ((descriptor === undefined) === (server === undefined)) {
-    throw new Error("Pass exactly one of --descriptor or --server");
+    return yield* SoulFireCliError.make({
+      message: "Pass exactly one of --descriptor or --server",
+    });
   }
   const language = values.get("--language");
   if (language !== "typescript" && language !== "python") {
-    throw new Error("--language must be typescript or python");
+    return yield* SoulFireCliError.make({ message: "--language must be typescript or python" });
   }
-  const apiMajorVersion = optionalPositiveInteger(
+  const apiMajorVersion = yield* optionalPositiveInteger(
     values.get("--api-major-version"),
     "--api-major-version",
   );
   const plugin = values.get("--plugin");
   const token =
     values.get("--token") ??
-    Config.option(Config.String("SOULFIRE_TOKEN"))
+    (yield* Config.option(Config.String("SOULFIRE_TOKEN"))
       .parse(ConfigProvider.fromEnv({ preserveEmptyStrings: true }))
-      .pipe(Effect.runSync, Option.getOrUndefined);
+      .pipe(Effect.mapBoth({ onSuccess: Option.getOrUndefined, onFailure: cliError })));
   const output = values.get("--output");
   const packageName = values.get("--package");
   const pluginVersion = values.get("--plugin-version");
   const requiredSoulFireVersion = values.get("--required-soulfire-version");
-  return {
+  const parsed: GenerateArguments = {
     language,
     ...(descriptor === undefined ? {} : { descriptor }),
     ...(server === undefined ? {} : { server }),
@@ -172,24 +210,31 @@ function parseGenerateArguments(arguments_: readonly string[]): GenerateArgument
     ...(apiMajorVersion === undefined ? {} : { apiMajorVersion }),
     ...(requiredSoulFireVersion === undefined ? {} : { requiredSoulFireVersion }),
   };
-}
+  return parsed;
+});
 
-function optionalPositiveInteger(value: string | undefined, option: string): number | undefined {
+function optionalPositiveInteger(
+  value: string | undefined,
+  option: string,
+): Effect.Effect<number | undefined, SoulFireCliError> {
   if (value === undefined) {
-    return undefined;
+    return Effect.undefined;
   }
   const parsed = Number(value);
   if (!Number.isSafeInteger(parsed) || parsed < 1) {
-    throw new Error(`${option} must be a positive integer`);
+    return Effect.fail(SoulFireCliError.make({ message: `${option} must be a positive integer` }));
   }
-  return parsed;
+  return Effect.succeed(parsed);
 }
 
-function requireValue(value: string | undefined, option: string): string {
+function requireValue(
+  value: string | undefined,
+  option: string,
+): Effect.Effect<string, SoulFireCliError> {
   if (value === undefined || value.length === 0) {
-    throw new Error(`${option} is required`);
+    return Effect.fail(SoulFireCliError.make({ message: `${option} is required` }));
   }
-  return value;
+  return Effect.succeed(value);
 }
 
 function help(): string {
@@ -219,11 +264,17 @@ function isMain(moduleUrl: string): boolean {
 }
 
 if (isMain(import.meta.url)) {
-  try {
-    await main(process.argv.slice(2));
-  } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`soulfire-sdk: ${message}\n`);
-    process.exitCode = 1;
-  }
+  // oxlint-disable-next-line eslint/no-restricted-properties -- the soulfire-sdk bin entry point runs the root CLI Effect
+  await Effect.runPromise(
+    main(process.argv.slice(2)).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          const error = Cause.squash(cause);
+          const message = error instanceof Error ? error.message : String(error);
+          process.stderr.write(`soulfire-sdk: ${message}\n`);
+          process.exitCode = 1;
+        }),
+      ),
+    ),
+  );
 }

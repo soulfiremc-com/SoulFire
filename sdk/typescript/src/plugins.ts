@@ -55,6 +55,7 @@ export interface SoulFirePluginModule<T extends SoulFireExtension> {
   create: (catalog: PluginCatalog, descriptor: PluginApiDescriptor) => T;
 }
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFirePluginNotFoundError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class SoulFirePluginNotFoundError extends Error {
   public readonly pluginId: string;
 
@@ -66,6 +67,7 @@ export class SoulFirePluginNotFoundError extends Error {
   }
 }
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFirePluginCompatibilityError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class SoulFirePluginCompatibilityError extends Error {
   public readonly pluginId: string;
 
@@ -77,6 +79,7 @@ export class SoulFirePluginCompatibilityError extends Error {
   }
 }
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFirePluginDescriptorError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class SoulFirePluginDescriptorError extends Error {
   public readonly pluginId: string;
 
@@ -180,6 +183,7 @@ export class ReflectivePlugin {
           methodKind: "server_streaming",
         };
         return rpcStream("plugin.stream", (signal) =>
+          // oxlint-disable-next-line effecttsgo/async-function -- rpcStream consumes an AsyncIterable, ConnectRPC's Transport.stream resolves its response through a Promise, and connect does not export its server-streaming adapter
           (async function* () {
             const response = await transport.stream(
               streaming,

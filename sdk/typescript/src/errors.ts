@@ -4,6 +4,7 @@ import type { BotTask } from "./generated/soulfire/task_pb.js";
 import { SoulFireActionError } from "./actions.js";
 import { SoulFireCapabilityError, SoulFireCompatibilityError } from "./connection.js";
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFireTaskError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class SoulFireTaskError extends Error {
   public readonly task: BotTask;
 

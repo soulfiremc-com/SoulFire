@@ -285,6 +285,7 @@ export class SoulFireClient {
     this.#token = options.token;
     this.#localServer = localServer;
 
+    // oxlint-disable-next-line effecttsgo/async-function -- ConnectRPC interceptors must return a Promise, and the public TokenProvider option returns one
     const authInterceptor: Interceptor = (next) => async (request) => {
       const token = typeof this.#token === "function" ? await this.#token() : this.#token;
       if (token) {
@@ -1854,16 +1855,19 @@ export const SoulFire: {
   connectManaged: typeof SoulFireClient.connectManaged;
   connectWithHttpClient: (
     options: SoulFireOptions,
+    // oxlint-disable-next-line effecttsgo/unstable-api-usage -- SoulFire.connectWithHttpClient and layerWithHttpClient are published API that require a caller-provided Effect HttpClient
   ) => Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope | HttpClient.HttpClient>;
   layer: (options: SoulFireOptions) => Layer.Layer<SoulFireService, SoulFireConnectionError>;
   layerWithHttpClient: (
     options: SoulFireOptions,
+    // oxlint-disable-next-line effecttsgo/unstable-api-usage -- SoulFire.connectWithHttpClient and layerWithHttpClient are published API that require a caller-provided Effect HttpClient
   ) => Layer.Layer<SoulFireService, SoulFireConnectionError, HttpClient.HttpClient>;
 } = {
   connect: (...args) => SoulFireClient.connect(...args),
   unauthenticated: (...args) => SoulFireClient.unauthenticated(...args),
   connectManaged: (...args) => SoulFireClient.connectManaged(...args),
   connectWithHttpClient(options: SoulFireOptions) {
+    // oxlint-disable-next-line effecttsgo/unstable-api-usage -- SoulFire.connectWithHttpClient and layerWithHttpClient are published API that require a caller-provided Effect HttpClient
     return Effect.flatMap(HttpClient.HttpClient, (client) =>
       SoulFireClient.connect({
         ...options,

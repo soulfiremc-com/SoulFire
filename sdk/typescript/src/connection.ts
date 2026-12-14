@@ -25,6 +25,7 @@ export interface ServerMetadata {
   readonly transports: readonly SdkTransport[];
 }
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFireCompatibilityError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class SoulFireCompatibilityError extends Error {
   public override readonly cause?: unknown;
 
@@ -37,6 +38,7 @@ export class SoulFireCompatibilityError extends Error {
   }
 }
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFireCapabilityError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class SoulFireCapabilityError extends Error {
   public readonly capability: string;
 

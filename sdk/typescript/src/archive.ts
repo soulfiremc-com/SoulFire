@@ -1,5 +1,8 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; archive extraction streams entries with node:fs
 import { createReadStream } from "node:fs";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; archive extraction writes files with node:fs/promises
 import { link, mkdir, open, readFile, realpath, symlink, type FileHandle } from "node:fs/promises";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; archive entry paths are checked with node:path
 import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, createGunzip, inflateRaw } from "node:zlib";

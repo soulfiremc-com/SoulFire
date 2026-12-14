@@ -1,6 +1,10 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; download digests and temp names use node:crypto
 import { createHash, randomUUID } from "node:crypto";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; downloads are hashed by streaming them with node:fs
 import { createReadStream } from "node:fs";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; downloads are written with node:fs/promises
 import { mkdir, open, rename, rm, stat } from "node:fs/promises";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; install paths use node:path
 import path from "node:path";
 import net from "node:net";
 import { Effect, Stream } from "effect";

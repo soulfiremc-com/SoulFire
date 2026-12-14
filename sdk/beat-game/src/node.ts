@@ -1,4 +1,6 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the JSON checkpoint store reads and writes files with node:fs/promises
 import { mkdir, open, readFile, rename, rm, stat, type FileHandle } from "node:fs/promises";
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; checkpoint paths use node:path
 import { join } from "node:path";
 
 import { Clock, Effect, Schema } from "effect";

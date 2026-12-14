@@ -4,6 +4,7 @@ import { BotActionStatus, type BotActionResult } from "./generated/soulfire/bot_
  * Thrown when a bot action ends in a status other than COMPLETED. `result`
  * holds the status and the error.
  */
+// oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFireActionError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class SoulFireActionError extends Error {
   public readonly result: BotActionResult;
 

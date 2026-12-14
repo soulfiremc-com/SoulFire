@@ -17,12 +17,13 @@ function connect(
   options: SoulFireOptions,
 ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
   return UniversalSoulFire.connectWithHttpClient(options).pipe(
-    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- platform SDK entry point binds the stateless fetch HttpClient layer
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide, effecttsgo/unstable-api-usage -- the published platform entry point binds the stateless fetch HttpClient layer behind connectWithHttpClient
     Effect.provide(FetchHttpClient.layer),
   );
 }
 
 function layer(options: SoulFireOptions): Layer.Layer<SoulFireService, SoulFireConnectionError> {
+  // oxlint-disable-next-line effecttsgo/unstable-api-usage -- the published platform entry point binds the fetch HttpClient layer behind connectWithHttpClient
   return UniversalSoulFire.layerWithHttpClient(options).pipe(Layer.provide(FetchHttpClient.layer));
 }
 
@@ -34,9 +35,11 @@ export const SoulFire: {
   readonly connectManaged: typeof SoulFireClient.connectManaged;
   readonly connectWithHttpClient: (
     options: SoulFireOptions,
+    // oxlint-disable-next-line effecttsgo/unstable-api-usage -- SoulFire.connectWithHttpClient and layerWithHttpClient are published API that require a caller-provided Effect HttpClient
   ) => Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope | HttpClient.HttpClient>;
   readonly layerWithHttpClient: (
     options: SoulFireOptions,
+    // oxlint-disable-next-line effecttsgo/unstable-api-usage -- SoulFire.connectWithHttpClient and layerWithHttpClient are published API that require a caller-provided Effect HttpClient
   ) => Layer.Layer<SoulFireService, SoulFireConnectionError, HttpClient.HttpClient>;
   readonly connect: (
     options: SoulFireOptions,

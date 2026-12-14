@@ -201,6 +201,7 @@ export class SoulFireContainer {
   }
 }
 
+// oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFireContainerClosedError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
 export class SoulFireContainerClosedError extends Error {
   public readonly containerId: number;
 
