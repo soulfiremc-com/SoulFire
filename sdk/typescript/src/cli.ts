@@ -264,7 +264,7 @@ function isMain(moduleUrl: string): boolean {
 }
 
 if (isMain(import.meta.url)) {
-  // oxlint-disable-next-line eslint/no-restricted-properties -- the soulfire-sdk bin entry point runs the root CLI Effect
+  // oxlint-disable-next-line eslint/no-restricted-properties -- the soulfire-sdk bin entry point runs the root CLI Effect; the published SDK has no @effect/platform-node dependency for NodeRuntime.runMain
   await Effect.runPromise(
     main(process.argv.slice(2)).pipe(
       Effect.catchCause((cause) =>

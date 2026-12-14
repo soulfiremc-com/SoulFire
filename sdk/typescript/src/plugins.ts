@@ -183,7 +183,7 @@ export class ReflectivePlugin {
           methodKind: "server_streaming",
         };
         return rpcStream("plugin.stream", (signal) =>
-          // oxlint-disable-next-line effecttsgo/async-function -- rpcStream consumes an AsyncIterable, ConnectRPC's Transport.stream resolves its response through a Promise, and connect does not export its server-streaming adapter
+          // oxlint-disable-next-line effecttsgo/async-function -- rpcStream consumes an AsyncIterable; a reflective method has no typed Connect client, and connect does not export createServerStreamingFn, so this generator awaits Transport.stream
           (async function* () {
             const response = await transport.stream(
               streaming,

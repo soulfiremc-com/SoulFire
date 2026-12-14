@@ -3,7 +3,7 @@ import { anyPack } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { Effect, Stream } from "effect";
+import { Cause, Effect, Exit, Stream } from "effect";
 import { describe, expect, it, vi } from "bun:test";
 import { effectTest } from "./effect-test.js";
 
@@ -49,6 +49,13 @@ import { makeEffectHttpClientFetch } from "../src/platform.js";
 import { ReflectivePlugin } from "../src/plugins.js";
 import { emptyBotSessionState, reduceBotSessionState } from "../src/session.js";
 import { objectContaining } from "./matchers.js";
+
+/** Runs a Promise and returns the value it rejects with. */
+function rejectionOf(evaluate: () => Promise<unknown>) {
+  return Effect.map(Effect.exit(Effect.promise(evaluate)), (exit) =>
+    Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined,
+  );
+}
 
 describe("SoulFire", () => {
   effectTest("creates a scoped bot through the public connection hierarchy", () =>
@@ -368,6 +375,63 @@ describe("SoulFire", () => {
       expect(body1).toBe("ok");
     }),
   );
+
+  effectTest(
+    "rejects Fetch calls with the request's abort reason before the headers arrive",
+    () => {
+      const controller = new AbortController();
+      return Effect.gen(function* () {
+        const fetch = makeEffectHttpClientFetch(HttpClient.make(() => Effect.never));
+        const reason = new Error("stopped");
+        const pending = fetch("https://soulfire.example.com/", { signal: controller.signal });
+        controller.abort(reason);
+        const error = yield* rejectionOf(() => pending);
+        expect(error).toBe(reason);
+      });
+    },
+  );
+
+  effectTest("rejects Fetch calls with methods that the HTTP client does not support", () =>
+    Effect.gen(function* () {
+      const fetch = makeEffectHttpClientFetch(HttpClient.make(() => Effect.never));
+      const error = yield* rejectionOf(() =>
+        fetch("https://soulfire.example.com/", { method: "PROPFIND" }),
+      );
+      expect(error).toBeInstanceOf(TypeError);
+    }),
+  );
+
+  effectTest("errors the Fetch response body when the request aborts while it streams", () => {
+    const controller = new AbortController();
+    return Effect.gen(function* () {
+      const httpClient = HttpClient.make((request) =>
+        Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start(body) {
+                  body.enqueue(new Uint8Array([1]));
+                },
+              }),
+            ),
+          ),
+        ),
+      );
+      const fetch = makeEffectHttpClientFetch(httpClient);
+      const reason = new Error("stopped");
+      const response = yield* Effect.promise(() =>
+        fetch("https://soulfire.example.com/", { signal: controller.signal }),
+      );
+      const reader = response.body?.getReader();
+      if (reader === undefined) throw new Error("The response has no body");
+      const first = yield* Effect.promise(() => reader.read());
+      expect(first.value).toStrictEqual(new Uint8Array([1]));
+      controller.abort(reason);
+      const error = yield* rejectionOf(() => reader.read());
+      expect(error).toBe(reason);
+    });
+  });
 
   effectTest("maintains synchronized session state from snapshots and deltas", () =>
     Effect.gen(function* () {
