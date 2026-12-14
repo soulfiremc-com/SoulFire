@@ -59,7 +59,7 @@
   "sdk/beat-game/src/driver.ts#global-date": 4,
   "sdk/beat-game/src/driver.ts#missing-effect-context": 5,
   "sdk/beat-game/src/driver.ts#missing-effect-error": 1,
-  "sdk/beat-game/src/node.ts#async-function": 9,
+  "sdk/beat-game/src/node.ts#async-function": 6,
   "sdk/beat-game/src/node.ts#crypto-random-uuid": 1,
   "sdk/beat-game/src/node.ts#global-date": 3,
   "sdk/beat-game/src/node.ts#global-json": 2,

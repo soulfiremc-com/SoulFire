@@ -33,7 +33,7 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
     runId: string,
   ): Effect.Effect<BeatGameCheckpoint | undefined, BeatGameCheckpointError> =>
     Effect.tryPromise({
-      try: async () => this.#read(runId),
+      try: () => this.#read(runId),
       catch: (cause) =>
         makeCheckpointError(
           undefined,
@@ -50,7 +50,7 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
     expectedRevision: number | undefined,
   ): Effect.Effect<BeatGameCheckpoint, BeatGameCheckpointError> =>
     Effect.tryPromise({
-      try: async () =>
+      try: () =>
         this.#withLock(checkpoint.runId, async () => {
           assertValidCheckpoint(checkpoint);
           const current = await this.#read(checkpoint.runId);
@@ -97,7 +97,7 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
     expectedRevision?: number,
   ): Effect.Effect<void, BeatGameCheckpointError> =>
     Effect.tryPromise({
-      try: async () =>
+      try: () =>
         this.#withLock(runId, async () => {
           const current = await this.#read(runId);
           if (expectedRevision !== undefined && current?.revision !== expectedRevision) {
