@@ -15,7 +15,7 @@ import {
   type SoulFireBotControlLease,
   type SoulFireOperationError,
 } from "@soulfiremc/sdk";
-import { Effect, Record as EffectRecord, Semaphore, Stream } from "effect";
+import { DateTime, Effect, Record as EffectRecord, Semaphore, Stream } from "effect";
 
 import { BeatGameDriverError } from "./errors.js";
 import type {
@@ -623,11 +623,12 @@ export function makeSoulFireBeatGameDriver(
     {
       player: bot.world.player(),
       inventory: bot.inventory.snapshot(),
+      observedAt: DateTime.now,
     },
     { concurrency: 1 },
   ).pipe(
     Effect.mapBoth({
-      onSuccess: ({ player, inventory }): BeatGameObservation => {
+      onSuccess: ({ player, inventory, observedAt }): BeatGameObservation => {
         const position = required(player.position, "player.position");
         const velocity = required(player.velocity, "player.velocity");
         const rotation = required(player.rotation, "player.rotation");
@@ -675,7 +676,7 @@ export function makeSoulFireBeatGameDriver(
           }
         }
         return {
-          observedAt: new Date().toISOString(),
+          observedAt: DateTime.formatIso(observedAt),
           player: {
             position: toPosition(position),
             rotation: { yaw: rotation.yaw, pitch: rotation.pitch },
@@ -1155,49 +1156,53 @@ export function makeSoulFireBeatGameDriver(
     observe,
     ...(options.environment === undefined ? {} : { environment: options.environment }),
     events: bot.events().pipe(
-      Stream.map((payload): BeatGameDriverEvent => {
-        const observedAt = new Date().toISOString();
-        if (payload.event.case === "lifecycle") {
-          if (payload.event.value.kind === BotLifecycleKind.BOT_LIFECYCLE_DIED) {
+      Stream.mapEffect((payload) =>
+        DateTime.now.pipe(
+          Effect.map((now): BeatGameDriverEvent => {
+            const observedAt = DateTime.formatIso(now);
+            if (payload.event.case === "lifecycle") {
+              if (payload.event.value.kind === BotLifecycleKind.BOT_LIFECYCLE_DIED) {
+                return {
+                  type: "bot-died",
+                  observedAt,
+                  ...(payload.event.value.message === undefined
+                    ? {}
+                    : { message: payload.event.value.message }),
+                };
+              }
+              if (payload.event.value.kind === BotLifecycleKind.BOT_LIFECYCLE_RESPAWNED) {
+                return { type: "bot-respawned", observedAt };
+              }
+            }
+            if (payload.event.case === "damage") {
+              const { amount, health, damageType } = payload.event.value;
+              return {
+                type: "bot-damaged",
+                observedAt,
+                amount,
+                health,
+                ...(damageType === undefined ? {} : { damageType }),
+              };
+            }
+            if (
+              payload.event.case === "environment" &&
+              payload.event.value.change.case === "gameEvent"
+            ) {
+              return {
+                type: "game-event",
+                observedAt,
+                event: payload.event.value.change.value.event,
+                parameter: payload.event.value.change.value.parameter,
+              };
+            }
             return {
-              type: "bot-died",
+              type: "bot-event",
               observedAt,
-              ...(payload.event.value.message === undefined
-                ? {}
-                : { message: payload.event.value.message }),
+              payload,
             };
-          }
-          if (payload.event.value.kind === BotLifecycleKind.BOT_LIFECYCLE_RESPAWNED) {
-            return { type: "bot-respawned", observedAt };
-          }
-        }
-        if (payload.event.case === "damage") {
-          const { amount, health, damageType } = payload.event.value;
-          return {
-            type: "bot-damaged",
-            observedAt,
-            amount,
-            health,
-            ...(damageType === undefined ? {} : { damageType }),
-          };
-        }
-        if (
-          payload.event.case === "environment" &&
-          payload.event.value.change.case === "gameEvent"
-        ) {
-          return {
-            type: "game-event",
-            observedAt,
-            event: payload.event.value.change.value.event,
-            parameter: payload.event.value.change.value.parameter,
-          };
-        }
-        return {
-          type: "bot-event",
-          observedAt,
-          payload,
-        };
-      }),
+          }),
+        ),
+      ),
       Stream.mapError(mapError("events")),
     ),
     // The server returns at most 500 blocks a page. A live bot asked for
@@ -1225,7 +1230,9 @@ export function makeSoulFireBeatGameDriver(
             pageSize: Math.min(maximumResults - blocks.length, BLOCK_QUERY_PAGE_SIZE),
             pageToken,
           });
-          blocks.push(...page.blocks.map((block) => toBeatGameBlockObservation(block)));
+          const pageObservedAt = yield* DateTime.now;
+          const observedAt = DateTime.formatIso(pageObservedAt);
+          blocks.push(...page.blocks.map((block) => toBeatGameBlockObservation(block, observedAt)));
           pageToken = page.nextPageToken;
         } while (pageToken !== "" && blocks.length < maximumResults);
         return blocks;
@@ -1240,8 +1247,9 @@ export function makeSoulFireBeatGameDriver(
           pageSize: query.maximumResults ?? 128,
         })
         .pipe(
+          Effect.zip(DateTime.now),
           Effect.mapBoth({
-            onSuccess: ({ entities }) =>
+            onSuccess: ([{ entities }, now]) =>
               entities.map((entity): BeatGameEntityObservation => {
                 const reference = required(entity.reference, "entity.reference");
                 const velocity = required(entity.velocity, "entity.velocity");
@@ -1282,7 +1290,7 @@ export function makeSoulFireBeatGameDriver(
                   ...(entity.rotation === undefined
                     ? {}
                     : { rotation: { yaw: entity.rotation.yaw, pitch: entity.rotation.pitch } }),
-                  observedAt: new Date().toISOString(),
+                  observedAt: DateTime.formatIso(now),
                 };
               }),
             onFailure: mapError("queryEntities"),
@@ -1297,11 +1305,12 @@ export function makeSoulFireBeatGameDriver(
           includeEntities: false,
         })
         .pipe(
+          Effect.zip(DateTime.now),
           Effect.mapBoth({
-            onSuccess: (response): BeatGameRaycastObservation => ({
+            onSuccess: ([response, now]): BeatGameRaycastObservation => ({
               ...(response.block === undefined
                 ? {}
-                : { block: toBeatGameBlockObservation(response.block) }),
+                : { block: toBeatGameBlockObservation(response.block, DateTime.formatIso(now)) }),
               distance: response.distance,
             }),
             onFailure: mapError("raycast"),
@@ -1608,7 +1617,10 @@ function toPosition(
   };
 }
 
-function toBeatGameBlockObservation(block: BlockSnapshot): BeatGameBlockObservation {
+function toBeatGameBlockObservation(
+  block: BlockSnapshot,
+  observedAt: string,
+): BeatGameBlockObservation {
   return {
     blockId: block.blockId,
     position: toBlockPosition(required(block.position, "block.position")),
@@ -1619,7 +1631,7 @@ function toBeatGameBlockObservation(block: BlockSnapshot): BeatGameBlockObservat
     solid: block.solid,
     interactive: block.interactive,
     effectiveToolTags: block.effectiveToolTags,
-    observedAt: new Date().toISOString(),
+    observedAt,
   };
 }
 

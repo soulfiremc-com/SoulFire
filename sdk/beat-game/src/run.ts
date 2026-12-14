@@ -1340,7 +1340,7 @@ interface CrossDimensionDeathRecoveryResult {
 }
 
 interface ActionResult {
-  readonly checkpoint?: (checkpoint: BeatGameCheckpoint) => BeatGameCheckpoint;
+  readonly checkpoint?: (checkpoint: BeatGameCheckpoint, now: string) => BeatGameCheckpoint;
   readonly phase?: BeatGamePhase;
   readonly replanReason?: string;
   readonly replanDelayMs?: number;
@@ -1423,16 +1423,28 @@ export function beatGameWithDriver(
       botId: driver.botId,
       ...(options.team?.role === undefined ? {} : { requestedRole: options.team.role }),
     });
+    const initializedAt = yield* DateTime.now;
+    const initializedAtIso = DateTime.formatIso(initializedAt);
     const initial =
       restored === undefined
-        ? createInitialCheckpoint(runId, teamId, driver, member.role, observation, strategy)
-        : adoptRestoredCheckpoint(restored, driver, member.role, observation);
+        ? createInitialCheckpoint(
+            runId,
+            teamId,
+            driver,
+            member.role,
+            observation,
+            strategy,
+            initializedAtIso,
+          )
+        : adoptRestoredCheckpoint(restored, driver, member.role, observation, initializedAtIso);
     const stored = yield* store.save(initial, restored?.revision);
     const checkpointRef = yield* Ref.make(stored);
     const observationRef = yield* Ref.make(observation);
     const lastLivingObservation = yield* Ref.make(observation);
     const pendingDeaths = yield* Ref.make<readonly PendingDeath[]>(
-      restored === undefined ? [] : restorePendingDeaths(stored, observation),
+      restored === undefined
+        ? []
+        : restorePendingDeaths(stored, observation, initializedAt.epochMilliseconds),
     );
     const explorationFrontiers = yield* Ref.make<
       Readonly<Record<string, BeatGameExplorationFrontier>>
@@ -1529,12 +1541,12 @@ export function beatGameWithDriver(
       event: EventInput,
     ): Effect.Effect<void, BeatGameError> =>
       Effect.gen(function* () {
-        const checkpoint = yield* persist(state, (current) => ({
+        const checkpoint = yield* persist(state, (current, now) => ({
           ...current,
           planner: {
             ...current.planner,
             status,
-            updatedAt: new Date().toISOString(),
+            updatedAt: now,
           },
         }));
         yield* coordinator.updateMember(teamId, driver.botId, checkpoint.planner.phase, status);
@@ -1666,12 +1678,12 @@ export function beatGameTeamWithDrivers(
 
 function runLoop(state: RunState): Effect.Effect<BeatGameResult, BeatGameError> {
   return Effect.gen(function* () {
-    yield* persist(state, (checkpoint) => ({
+    yield* persist(state, (checkpoint, now) => ({
       ...checkpoint,
       planner: {
         ...checkpoint.planner,
         status: BeatGameRunStatus.RUNNING,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       },
     }));
     for (;;) {
@@ -1682,9 +1694,9 @@ function runLoop(state: RunState): Effect.Effect<BeatGameResult, BeatGameError> 
       const previousRequirements = new Map(
         checkpoint.planner.requirements.map((requirement) => [requirement.key, requirement]),
       );
-      checkpoint = yield* persist(state, (current) => {
-        const recovered = shouldRepairCatastrophicInventoryLoss(current, observation)
-          ? resetAfterCatastrophicInventoryLoss(current, observation)
+      checkpoint = yield* persist(state, (current, now) => {
+        const recovered = shouldRepairCatastrophicInventoryLoss(current, observation, now)
+          ? resetAfterCatastrophicInventoryLoss(current, observation, now)
           : current;
         return {
           ...recovered,
@@ -1770,10 +1782,11 @@ function runLoop(state: RunState): Effect.Effect<BeatGameResult, BeatGameError> 
         continue;
       }
       const liveObservation = yield* Ref.get(state.observation);
+      const decidedAtMs = yield* Clock.currentTimeMillis;
       const urgentCorpseRecovery =
         observation.player.dead &&
         !liveObservation.player.dead &&
-        isRecentDeathObservation(observation.observedAt) &&
+        isRecentDeathObservation(observation.observedAt, decidedAtMs) &&
         !(yield* hasGuardedCorpseAtNight(state, liveObservation).pipe(
           Effect.catchTag("BeatGameDriverError", () => Effect.succeed(false)),
         ));
@@ -1833,8 +1846,7 @@ function runNightShelterAction(
   observation: BeatGameObservation,
 ): Effect.Effect<void, BeatGameError | BeatGameDriverError> {
   return Effect.gen(function* () {
-    yield* persist(state, (checkpoint) => {
-      const now = new Date().toISOString();
+    yield* persist(state, (checkpoint, now) => {
       const withSkill = startDurableSkillIfIdle(
         checkpoint,
         BeatGameDurableSkillKind.PROTECTED_STRUCTURE,
@@ -1900,15 +1912,15 @@ function runNightShelterAction(
       const failedAtMs = yield* Clock.currentTimeMillis;
       yield* Ref.set(state.nightShelterFailedAtMs, failedAtMs);
     }
-    yield* persist(state, (checkpoint) =>
+    yield* persist(state, (checkpoint, now) =>
       reachedMorning
         ? completeDurableSkill(
             checkpoint,
             NIGHT_SHELTER_ACTION,
             "morning reached from a protected shelter",
-            new Date().toISOString(),
+            now,
           )
-        : suspendDurableSkill(checkpoint, "shelter ended before morning", new Date().toISOString()),
+        : suspendDurableSkill(checkpoint, "shelter ended before morning", now),
     );
     yield* emit(state, {
       type: reachedMorning ? "action-succeeded" : "action-failed",
@@ -1918,7 +1930,7 @@ function runNightShelterAction(
     });
   }).pipe(
     Effect.ensuring(
-      persist(state, (checkpoint) =>
+      persist(state, (checkpoint, now) =>
         checkpoint.planner.currentAction !== NIGHT_SHELTER_ACTION
           ? checkpoint
           : {
@@ -1926,7 +1938,7 @@ function runNightShelterAction(
               planner: withoutCurrentAction({
                 ...checkpoint.planner,
                 retryCount: 0,
-                updatedAt: new Date().toISOString(),
+                updatedAt: now,
               }),
             },
       ).pipe(Effect.ignore),
@@ -2148,8 +2160,8 @@ function trySleepThroughNight(
         return "attacked";
       }
       if (outcome === "morning") {
-        yield* persist(state, (checkpoint) =>
-          rememberWorldPlace(checkpoint, "SHELTER", bed.position, 1),
+        yield* persist(state, (checkpoint, now) =>
+          rememberWorldPlace(checkpoint, "SHELTER", bed.position, 1, now),
         );
         yield* emit(state, {
           type: "diagnostic",
@@ -2685,9 +2697,9 @@ function shelterUntilMorning(
       z: Math.floor(surfaceOrigin.z),
       dimension: surfaceOrigin.dimension,
     };
-    yield* persist(state, (checkpoint) =>
+    yield* persist(state, (checkpoint, now) =>
       checkpoint.activeSkill?.action === NIGHT_SHELTER_ACTION
-        ? advanceDurableSkill(checkpoint, "construct-shelter", new Date().toISOString(), {
+        ? advanceDurableSkill(checkpoint, "construct-shelter", now, {
             targets: [playerBlock],
             protectedItemIds: [...NIGHT_SHELTER_BLOCK_ITEM_IDS],
             requiredResources: { shelterBlocks: 1 },
@@ -2742,19 +2754,19 @@ function shelterUntilMorning(
         : "Waiting in a sealed shelter until morning",
       data: { position: surfaceOrigin, sealPosition },
     });
-    yield* persist(state, (checkpoint) =>
+    yield* persist(state, (checkpoint, now) =>
       checkpoint.activeSkill?.action === NIGHT_SHELTER_ACTION
         ? advanceDurableSkill(
-            rememberWorldPlace(checkpoint, "SHELTER", surfaceOrigin, 1),
+            rememberWorldPlace(checkpoint, "SHELTER", surfaceOrigin, 1, now),
             "wait-for-morning",
-            new Date().toISOString(),
+            now,
             {
               targets: [playerBlock],
               protectedBlocks: sealPosition === undefined ? [] : [sealPosition],
               completedWorldChanges: sealPosition === undefined ? [] : [sealPosition],
             },
           )
-        : rememberWorldPlace(checkpoint, "SHELTER", surfaceOrigin, 1),
+        : rememberWorldPlace(checkpoint, "SHELTER", surfaceOrigin, 1, now),
     );
     let daylightConfirmations = 0;
     let waitingHealth = (yield* state.driver.observe).player.health;
@@ -3633,8 +3645,8 @@ function abandonExhaustedAction(
       ? exhaustedActionRounds(checkpoint, action)
       : ((yield* Ref.get(state.abandonedActionRounds)).get(action) ?? 0);
     if (rounds + 1 >= MAXIMUM_EXHAUSTED_ACTION_ROUNDS) {
-      yield* persist(state, (current) =>
-        suspendDurableSkill(current, `failed:${error.message}`, new Date().toISOString()),
+      yield* persist(state, (current, now) =>
+        suspendDurableSkill(current, `failed:${error.message}`, now),
       );
       return yield* error;
     }
@@ -3643,8 +3655,7 @@ function abandonExhaustedAction(
         new Map(current).set(action, rounds + 1),
       );
     }
-    yield* persist(state, (current) => {
-      const now = new Date().toISOString();
+    yield* persist(state, (current, now) => {
       const abandoned = durable
         ? abandonActiveDurableSkill(
             current,
@@ -3719,8 +3730,7 @@ function runDecisionWithRetry(
         action,
         attempt: number,
       });
-      const actionCheckpoint = yield* persist(state, (checkpoint) => {
-        const now = new Date().toISOString();
+      const actionCheckpoint = yield* persist(state, (checkpoint, now) => {
         const withSkill = startOrResumeDurableSkill(checkpoint, decision, now);
         return {
           ...withSkill,
@@ -3738,9 +3748,10 @@ function runDecisionWithRetry(
           },
         };
       });
+      const startedAtMs = yield* Clock.currentTimeMillis;
       const result = yield* cancellable(
         state,
-        executeDecision(state, decision, observation, actionCheckpoint),
+        executeDecision(state, decision, observation, actionCheckpoint, startedAtMs),
       ).pipe(
         Effect.timeoutOrElse({
           duration: state.strategy.actionTimeoutMs,
@@ -3756,24 +3767,20 @@ function runDecisionWithRetry(
                   attempt: number,
                   detail: error.message,
                 });
-                yield* persist(state, (checkpoint) =>
-                  suspendDurableSkill(
-                    checkpoint,
-                    `retry:${error.message}`,
-                    new Date().toISOString(),
-                  ),
+                yield* persist(state, (checkpoint, now) =>
+                  suspendDurableSkill(checkpoint, `retry:${error.message}`, now),
                 );
                 yield* Effect.sleep(backoffDuration(number));
                 // The bot can still be offline here. A live run ended when its
                 // server restarted and this observation failed.
                 const fresh = yield* observeWithRecovery(state);
                 if (actionObservedComplete(decision, fresh, state.strategy)) {
-                  yield* persist(state, (checkpoint) => {
+                  yield* persist(state, (checkpoint, now) => {
                     const completed = completeDurableSkill(
                       checkpoint,
                       action,
                       "fresh observation confirmed completion before retry",
-                      new Date().toISOString(),
+                      now,
                     );
                     return {
                       ...completed,
@@ -3783,6 +3790,7 @@ function runDecisionWithRetry(
                         actionCheckpoint,
                         fresh,
                         "OBSERVATION_AFTER_UNCERTAIN_RESULT",
+                        now,
                       ),
                       planner: withoutCurrentAction({
                         ...plannerWithObservation(
@@ -3810,12 +3818,8 @@ function runDecisionWithRetry(
               })
             : retryable(error) || isWorldStateFailure(error)
               ? abandonExhaustedAction(state, action, number, error)
-              : persist(state, (checkpoint) =>
-                  suspendDurableSkill(
-                    checkpoint,
-                    `failed:${error.message}`,
-                    new Date().toISOString(),
-                  ),
+              : persist(state, (checkpoint, now) =>
+                  suspendDurableSkill(checkpoint, `failed:${error.message}`, now),
                 ).pipe(Effect.andThen(Effect.fail(error))),
         ),
       );
@@ -3823,12 +3827,12 @@ function runDecisionWithRetry(
         return;
       }
       if (result.continueReason !== undefined) {
-        yield* persist(state, (checkpoint) => ({
+        yield* persist(state, (checkpoint, now) => ({
           ...checkpoint,
           planner: withoutCurrentAction({
             ...checkpoint.planner,
             retryCount: 0,
-            updatedAt: new Date().toISOString(),
+            updatedAt: now,
           }),
         }));
         yield* emit(state, {
@@ -3846,22 +3850,18 @@ function runDecisionWithRetry(
         if (result.completedPendingDeath !== undefined) {
           yield* completePendingDeath(state, result.completedPendingDeath);
         }
-        yield* persist(state, (checkpoint) => {
+        yield* persist(state, (checkpoint, now) => {
           const current =
             result.completedPendingDeath === undefined
               ? checkpoint
               : forgetDeathPosition(checkpoint, result.completedPendingDeath);
-          const suspended = suspendDurableSkill(
-            current,
-            result.replanReason ?? "replan",
-            new Date().toISOString(),
-          );
+          const suspended = suspendDurableSkill(current, result.replanReason ?? "replan", now);
           return {
             ...suspended,
             planner: withoutCurrentAction({
               ...suspended.planner,
               retryCount: 0,
-              updatedAt: new Date().toISOString(),
+              updatedAt: now,
             }),
           };
         });
@@ -3883,15 +3883,15 @@ function runDecisionWithRetry(
         yield* completePendingDeath(state, observation.observedAt);
       }
       const latestObservation = yield* Ref.get(state.observation);
-      yield* persist(state, (checkpoint) => {
-        const transformed = result.checkpoint?.(checkpoint) ?? checkpoint;
+      yield* persist(state, (checkpoint, now) => {
+        const transformed = result.checkpoint?.(checkpoint, now) ?? checkpoint;
         const completed = completeDurableSkill(
           transformed,
           action,
           result.phase === undefined
             ? "task result confirmed completion"
             : "observed phase transition confirmed completion",
-          new Date().toISOString(),
+          now,
         );
         return {
           ...completed,
@@ -3900,12 +3900,13 @@ function runDecisionWithRetry(
             actionCheckpoint,
             latestObservation,
             result.phase === undefined ? "TASK_RESULT" : "OBSERVED_STATE",
+            now,
           ),
           planner: withoutCurrentAction({
             ...completed.planner,
             retryCount: 0,
             completedActions: [...completed.planner.completedActions, action].slice(-128),
-            updatedAt: new Date().toISOString(),
+            updatedAt: now,
           }),
         };
       });
@@ -3931,13 +3932,14 @@ function executeDecision(
   decision: Exclude<BeatGamePlannerDecision, { readonly type: "advance-phase" }>,
   observation: BeatGameObservation,
   actionCheckpoint: BeatGameCheckpoint,
+  startedAtMs: number,
 ): Effect.Effect<ActionResult, BeatGameError> {
   const state = {
     ...originalState,
     driver: withTaskIdempotency(
       originalState.driver,
       actionCheckpoint.planner.currentActionId ?? crypto.randomUUID(),
-      new Date(Date.now() + originalState.strategy.actionTimeoutMs),
+      DateTime.toDateUtc(DateTime.makeUnsafe(startedAtMs + originalState.strategy.actionTimeoutMs)),
       stableFingerprint({
         connectionEpoch: observation.player.connectionEpoch,
         playerRevision: observation.player.revision.toString(),
@@ -3993,7 +3995,9 @@ function executeDecision(
             ({ key }) => key === rememberedDeathKey,
           );
           if (!deathWasAlreadyRemembered) {
-            yield* persist(state, (checkpoint) => rememberDeathPosition(checkpoint, pendingDeath));
+            yield* persist(state, (checkpoint, now) =>
+              rememberDeathPosition(checkpoint, pendingDeath, now),
+            );
             yield* Effect.all(
               [
                 emit(state, {
@@ -4019,9 +4023,10 @@ function executeDecision(
             yield* runPolicy(customRecovery(policyContext));
           } else {
             const beforeRespawn = yield* observeDriverFresh(state);
+            const nowMs = yield* Clock.currentTimeMillis;
             const recoverableDeaths = (yield* Ref.get(state.pendingDeaths)).filter(
               (candidate) =>
-                isPendingDeathRecoverable(candidate) &&
+                isPendingDeathRecoverable(candidate, nowMs) &&
                 candidate.recoverItems &&
                 classifyDeathRecoveryInventory(candidate.inventoryCounts) !== "trivial",
             );
@@ -4208,9 +4213,10 @@ function executeDecision(
                 pendingDeath,
                 respawned,
               );
+              const inspectedAtMs = yield* Clock.currentTimeMillis;
               if (
                 nearbyCorpseDrops === undefined &&
-                shouldScoutStaleCorpse(pendingDeath, respawned)
+                shouldScoutStaleCorpse(pendingDeath, respawned, inspectedAtMs)
               ) {
                 yield* emit(state, {
                   type: "diagnostic",
@@ -4371,10 +4377,11 @@ function executeDecision(
                 detail: "No corpse drops remain after the safe recovery attempt",
               });
               return {
-                checkpoint: (checkpoint) =>
+                checkpoint: (checkpoint, now) =>
                   resetAfterCatastrophicInventoryLoss(
                     forgetDeathPosition(checkpoint, pendingDeath.observedAt),
                     current,
+                    now,
                   ),
                 completedPendingDeath: pendingDeath.observedAt,
               } satisfies ActionResult;
@@ -4419,10 +4426,11 @@ function executeDecision(
           });
           const recoveryObservation = yield* state.driver.observe;
           return {
-            checkpoint: (checkpoint) =>
+            checkpoint: (checkpoint, now) =>
               resetAfterCatastrophicInventoryLoss(
                 forgetDeathPosition(checkpoint, pendingDeath.observedAt),
                 recoveryObservation,
+                now,
               ),
             completedPendingDeath: pendingDeath.observedAt,
           } satisfies ActionResult;
@@ -4533,12 +4541,12 @@ function executeDecision(
                   failures >= PORTAL_WORKSPACE_MAXIMUM_ROUTE_FAILURES
                     ? Ref.set(state.portalWorkspaceRouteFailures, 0).pipe(
                         Effect.andThen(
-                          persist(state, (current) =>
+                          persist(state, (current, now) =>
                             current.activeSkill?.action === decision.action
                               ? abandonActiveDurableSkill(
                                   current,
                                   `portal workspace unreachable: ${error.message}`,
-                                  new Date().toISOString(),
+                                  now,
                                   { abandonPortalWorkspace: true },
                                 )
                               : current,
@@ -4659,26 +4667,32 @@ function executeDecision(
           Effect.tap((found) =>
             !found
               ? Effect.void
-              : state.coordinator.publishDiscovery(actionCheckpoint.teamId, {
-                  key: "stronghold:portal-room",
-                  kind: "stronghold",
-                  botId: actionCheckpoint.botId,
-                  position:
-                    actionCheckpoint.memory.strongholdEstimate ?? observation.player.position,
-                  observedAt: new Date().toISOString(),
-                  confidence: 1,
-                }),
+              : DateTime.now.pipe(
+                  Effect.map(DateTime.formatIso),
+                  Effect.flatMap((observedAt) =>
+                    state.coordinator.publishDiscovery(actionCheckpoint.teamId, {
+                      key: "stronghold:portal-room",
+                      kind: "stronghold",
+                      botId: actionCheckpoint.botId,
+                      position:
+                        actionCheckpoint.memory.strongholdEstimate ?? observation.player.position,
+                      observedAt,
+                      confidence: 1,
+                    }),
+                  ),
+                ),
           ),
           Effect.map((found): ActionResult =>
             found
               ? {
                   phase: BeatGamePhase.ACTIVATE_END_PORTAL,
-                  checkpoint: (checkpoint) =>
+                  checkpoint: (checkpoint, now) =>
                     rememberWorldPlace(
                       checkpoint,
                       "END_ENTRY",
                       actionCheckpoint.memory.strongholdEstimate ?? observation.player.position,
                       1,
+                      now,
                     ),
                 }
               : {},
@@ -4790,7 +4804,7 @@ function executeDecision(
           Effect.as({
             phase: BeatGamePhase.FIGHT_ENDER_DRAGON,
             // The open portal needs no more eyes when the bot comes back.
-            checkpoint: (checkpoint: BeatGameCheckpoint) =>
+            checkpoint: (checkpoint: BeatGameCheckpoint, now: string) =>
               rememberWorldPlace(
                 {
                   ...checkpoint,
@@ -4799,6 +4813,7 @@ function executeDecision(
                 "END_ENTRY",
                 observation.player.position,
                 1,
+                now,
               ),
           } satisfies ActionResult),
         );
@@ -5509,37 +5524,43 @@ function monitorObservedSafety(
       travelMealRequested: true,
     } satisfies ActionResult);
   }
-  if (
-    decision.type !== "retreat" &&
-    decision.type !== "eat" &&
-    (decision.type !== "recover-death" || !isRecentDeathObservation(actionObservedAt))
-  ) {
-    return Effect.all(
-      [
-        shouldTakeNightShelter(state, previousObservation, {
-          leavesCover: decision.type === "recover-death",
-        }),
-        shouldTakeNightShelter(state, observation, {
-          leavesCover: decision.type === "recover-death",
-        }),
-      ],
-      { concurrency: 1 },
-    ).pipe(
-      Effect.flatMap(([previousShelterNeeded, shelterNeeded]) =>
-        previousShelterNeeded && shelterNeeded
-          ? Effect.succeed({
-              replanReason: "night fell while the bot was under-equipped",
-              // The main loop rechecks the night with a different snapshot.
-              // A live run bounced between this interrupt and resuming its
-              // food search fifteen times, never sheltering, so the shelter
-              // runs here.
-              nightShelterRequested: true,
-            } satisfies ActionResult)
-          : Effect.suspend(() => monitor(observation)),
-      ),
-    );
+  if (decision.type === "retreat" || decision.type === "eat") {
+    return Effect.suspend(() => monitor(observation));
   }
-  return Effect.suspend(() => monitor(observation));
+  const checkNightShelter = Effect.all(
+    [
+      shouldTakeNightShelter(state, previousObservation, {
+        leavesCover: decision.type === "recover-death",
+      }),
+      shouldTakeNightShelter(state, observation, {
+        leavesCover: decision.type === "recover-death",
+      }),
+    ],
+    { concurrency: 1 },
+  ).pipe(
+    Effect.flatMap(([previousShelterNeeded, shelterNeeded]) =>
+      previousShelterNeeded && shelterNeeded
+        ? Effect.succeed({
+            replanReason: "night fell while the bot was under-equipped",
+            // The main loop rechecks the night with a different snapshot.
+            // A live run bounced between this interrupt and resuming its
+            // food search fifteen times, never sheltering, so the shelter
+            // runs here.
+            nightShelterRequested: true,
+          } satisfies ActionResult)
+        : Effect.suspend(() => monitor(observation)),
+    ),
+  );
+  if (decision.type !== "recover-death") {
+    return checkNightShelter;
+  }
+  return Clock.currentTimeMillis.pipe(
+    Effect.flatMap((nowMs) =>
+      isRecentDeathObservation(actionObservedAt, nowMs)
+        ? Effect.suspend(() => monitor(observation))
+        : checkNightShelter,
+    ),
+  );
 }
 
 /// A bot in the End's exit portal hangs there, falling as far as it knows,
@@ -10592,30 +10613,30 @@ function withGoldCalmedPiglins(
   lastDamage: Ref.Ref<Extract<BeatGameDriverEvent, { type: "bot-damaged" }> | undefined>,
 ): BeatGameDriver {
   const queryEntities: BeatGameDriver["queryEntities"] = (query) =>
-    driver
-      .queryEntities(query)
-      .pipe(
-        Effect.flatMap((entities) =>
-          Effect.all([Ref.get(observation), Ref.get(lastDamage)], { concurrency: 1 }).pipe(
-            Effect.map(([current, damage]) =>
-              EffectRecord.values(current.player.equipment).some((itemId) =>
-                GOLD_ARMOR_ITEM_IDS.has(itemId),
-              ) &&
-              !(
-                damage?.damageType !== undefined &&
-                ATTACK_DAMAGE_TYPES.has(damage.damageType) &&
-                Date.now() - Date.parse(damage.observedAt) <= RECENT_ATTACK_MS
-              )
-                ? entities.map((entity) =>
-                    entity.entityType === "minecraft:piglin" && entity.aggressive === true
-                      ? { ...entity, aggressive: false }
-                      : entity,
-                  )
-                : entities,
-            ),
+    driver.queryEntities(query).pipe(
+      Effect.flatMap((entities) =>
+        Effect.all([Ref.get(observation), Ref.get(lastDamage), Clock.currentTimeMillis], {
+          concurrency: 1,
+        }).pipe(
+          Effect.map(([current, damage, now]) =>
+            EffectRecord.values(current.player.equipment).some((itemId) =>
+              GOLD_ARMOR_ITEM_IDS.has(itemId),
+            ) &&
+            !(
+              damage?.damageType !== undefined &&
+              ATTACK_DAMAGE_TYPES.has(damage.damageType) &&
+              now - Date.parse(damage.observedAt) <= RECENT_ATTACK_MS
+            )
+              ? entities.map((entity) =>
+                  entity.entityType === "minecraft:piglin" && entity.aggressive === true
+                    ? { ...entity, aggressive: false }
+                    : entity,
+                )
+              : entities,
           ),
         ),
-      );
+      ),
+    );
   return {
     instanceId: driver.instanceId,
     botId: driver.botId,
@@ -14630,24 +14651,25 @@ function rememberUnreachableLiquidSources(
   if (sources.length === 0) {
     return Effect.void;
   }
-  const observedAt = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + LIQUID_SOURCE_UNREACHABLE_TTL_MS).toISOString();
-  return persist(state, (checkpoint) => ({
-    ...checkpoint,
-    memory: {
-      ...checkpoint.memory,
-      unreachable: [
-        ...checkpoint.memory.unreachable,
-        ...sources.map((source) => ({
-          key: liquidSourceUnreachableKey(liquid, source.position),
-          value: source.position,
-          observedAt,
-          expiresAt,
-          confidence: 1,
-        })),
-      ].slice(-64),
-    },
-  })).pipe(Effect.ignore);
+  return persist(state, (checkpoint, observedAt) => {
+    const expiresAt = isoAt(Date.parse(observedAt) + LIQUID_SOURCE_UNREACHABLE_TTL_MS);
+    return {
+      ...checkpoint,
+      memory: {
+        ...checkpoint.memory,
+        unreachable: [
+          ...checkpoint.memory.unreachable,
+          ...sources.map((source) => ({
+            key: liquidSourceUnreachableKey(liquid, source.position),
+            value: source.position,
+            observedAt,
+            expiresAt,
+            confidence: 1,
+          })),
+        ].slice(-64),
+      },
+    };
+  }).pipe(Effect.ignore);
 }
 
 function liquidSourceUnreachableKey(
@@ -15799,12 +15821,13 @@ function huntOrExplore(
         if (rememberedEvidence !== undefined) {
           const evidenceKey = worldPlaceKey(structureSearch.placeKind, rememberedEvidence.position);
           if (!checkpoint.memory.places.some(({ key }) => key === evidenceKey)) {
-            yield* persist(state, (currentCheckpoint) =>
+            yield* persist(state, (currentCheckpoint, now) =>
               rememberWorldPlace(
                 currentCheckpoint,
                 structureSearch.placeKind,
                 rememberedEvidence.position,
                 stationaryEvidence === undefined ? 0.9 : 1,
+                now,
               ),
             );
           }
@@ -15848,8 +15871,14 @@ function huntOrExplore(
           ({ key }) => key === worldPlaceKey("FORTRESS", observedBlaze.position),
         )
       ) {
-        yield* persist(state, (currentCheckpoint) =>
-          rememberWorldPlace(currentCheckpoint, "FORTRESS", observedBlaze.position, 0.8),
+        yield* persist(state, (currentCheckpoint, observedAt) =>
+          rememberWorldPlace(
+            currentCheckpoint,
+            "FORTRESS",
+            observedBlaze.position,
+            0.8,
+            observedAt,
+          ),
         );
       }
       const confirmedTarget = confirmedVisibleTarget;
@@ -16245,7 +16274,7 @@ function huntOrExplore(
         );
         if (!approached) {
           locallyUnreachable.add(targetKey);
-          yield* persist(state, (currentCheckpoint) => ({
+          yield* persist(state, (currentCheckpoint, observedAt) => ({
             ...currentCheckpoint,
             memory: {
               ...currentCheckpoint.memory,
@@ -16254,8 +16283,8 @@ function huntOrExplore(
                 {
                   key: targetKey,
                   value: target.position,
-                  observedAt: new Date().toISOString(),
-                  expiresAt: new Date(Date.now() + 600_000).toISOString(),
+                  observedAt,
+                  expiresAt: isoAt(Date.parse(observedAt) + 600_000),
                   confidence: 1,
                 },
               ].slice(-64),
@@ -16351,7 +16380,7 @@ function huntOrExplore(
         Effect.tapError((cause) =>
           cause.code === "aquatic_chase_timeout" || cause.code === "aquatic_air_low"
             ? Effect.void
-            : persist(state, (latestCheckpoint) => ({
+            : persist(state, (latestCheckpoint, observedAt) => ({
                 ...latestCheckpoint,
                 memory: {
                   ...latestCheckpoint.memory,
@@ -16360,8 +16389,8 @@ function huntOrExplore(
                     {
                       key: targetKey,
                       value: target.position,
-                      observedAt: new Date().toISOString(),
-                      expiresAt: new Date(Date.now() + 600_000).toISOString(),
+                      observedAt,
+                      expiresAt: isoAt(Date.parse(observedAt) + 600_000),
                       confidence: 1,
                     },
                   ].slice(-64),
@@ -16522,7 +16551,8 @@ function waitForVisibleHuntingTarget(
             maximumResults: 64,
           })
           .pipe(
-            Effect.flatMap((targets) => {
+            Effect.zip(Clock.currentTimeMillis),
+            Effect.flatMap(([targets, now]) => {
               const visibleTargets = targets.filter(
                 (target) =>
                   !isHuntingTargetUnreachable(
@@ -16530,7 +16560,7 @@ function waitForVisibleHuntingTarget(
                     observation.player.position,
                     locallyUnreachable,
                     rememberedUnreachableTargets,
-                    Date.now(),
+                    now,
                   ) &&
                   !attemptedTargets.has(`${target.connectionEpoch}:${target.networkId}`) &&
                   isEligibleHuntingTarget(
@@ -18286,6 +18316,7 @@ function advanceExplorationFrontier(
   };
   return Effect.gen(function* () {
     const checkpoint = yield* Ref.get(state.checkpoint);
+    const nowMs = yield* Clock.currentTimeMillis;
     const attempt = yield* Ref.modify(state.explorationFrontiers, (frontiers) => {
       const existing = frontiers[key];
       const current =
@@ -18308,7 +18339,7 @@ function advanceExplorationFrontier(
         horizontalDistanceSquared(current.lastPosition, position) > reanchorDistance ** 2;
       const shouldReanchor =
         wasExternallyDisplaced &&
-        !isRecentDeathDisplacement(current.lastPosition, checkpoint.memory.latestDeath);
+        !isRecentDeathDisplacement(current.lastPosition, checkpoint.memory.latestDeath, nowMs);
       const frontier: BeatGameExplorationFrontier =
         current === undefined
           ? {
@@ -18455,9 +18486,9 @@ function persistExplorationAttempt(
       }),
     ),
     Effect.flatMap(({ frontiers, position }) =>
-      persist(state, (checkpoint) => {
+      persist(state, (checkpoint, now) => {
         const remembered = isNether(position.dimension)
-          ? rememberWorldPlace(checkpoint, "SAFE_CORRIDOR", position, 0.75)
+          ? rememberWorldPlace(checkpoint, "SAFE_CORRIDOR", position, 0.75, now)
           : checkpoint;
         return {
           ...remembered,
@@ -18562,6 +18593,7 @@ function retainExplorationFrontier(
 function isRecentDeathDisplacement(
   previousPosition: BeatGamePosition,
   latestDeath: BeatGameMemoryEntry<BeatGamePosition> | undefined,
+  nowMs: number,
 ): boolean {
   if (
     latestDeath === undefined ||
@@ -18571,7 +18603,7 @@ function isRecentDeathDisplacement(
   ) {
     return false;
   }
-  const deathAgeMs = Date.now() - Date.parse(latestDeath.observedAt);
+  const deathAgeMs = nowMs - Date.parse(latestDeath.observedAt);
   return (
     Number.isFinite(deathAgeMs) &&
     deathAgeMs >= 0 &&
@@ -20451,23 +20483,26 @@ function buildAndEnterDurablePortal(
                 status: "BUILDING",
               }).pipe(
                 Effect.andThen(constructPortalWithDurableObservation(state, plan, path)),
-                Effect.tap(({ frame }) => {
-                  const observedAt = new Date().toISOString();
-                  return state.coordinator.publishDiscovery(actionCheckpoint.teamId, {
-                    key: `portal:${positionKey(frame.origin)}`,
-                    kind: "portal",
-                    botId: actionCheckpoint.botId,
-                    position: frame.origin,
-                    observedAt,
-                    confidence: 1,
-                  });
-                }),
+                Effect.tap(({ frame }) =>
+                  DateTime.now.pipe(
+                    Effect.map(DateTime.formatIso),
+                    Effect.flatMap((observedAt) =>
+                      state.coordinator.publishDiscovery(actionCheckpoint.teamId, {
+                        key: `portal:${positionKey(frame.origin)}`,
+                        kind: "portal",
+                        botId: actionCheckpoint.botId,
+                        position: frame.origin,
+                        observedAt,
+                        confidence: 1,
+                      }),
+                    ),
+                  ),
+                ),
                 Effect.flatMap(({ frame, workspace }) => {
                   const entering = {
                     ...workspace,
                     status: "ENTERING" as const,
                     entryAttempts: workspace.entryAttempts + 1,
-                    updatedAt: new Date().toISOString(),
                   };
                   return updatePortalSkill(state, entering, "enter-portal").pipe(
                     Effect.andThen(
@@ -20482,7 +20517,6 @@ function buildAndEnterDurablePortal(
                         {
                           ...entering,
                           status: "ENTERED",
-                          updatedAt: new Date().toISOString(),
                         },
                         "confirm-dimension",
                       ),
@@ -20491,7 +20525,7 @@ function buildAndEnterDurablePortal(
                   );
                 }),
                 Effect.map((frame): ActionResult => ({
-                  checkpoint: (checkpoint) => rememberPortal(checkpoint, frame),
+                  checkpoint: (checkpoint, now) => rememberPortal(checkpoint, frame, now),
                 })),
               )
             : Effect.succeed({} satisfies ActionResult),
@@ -20591,8 +20625,8 @@ function reservePortalWorkspace(
     let current = observation;
     let candidateLavaSources: readonly BeatGameBlockPosition[] = [];
     if (preferCasting) {
-      yield* persist(state, (currentCheckpoint) =>
-        advanceDurableSkill(currentCheckpoint, "find-lava-pool", new Date().toISOString(), {
+      yield* persist(state, (currentCheckpoint, now) =>
+        advanceDurableSkill(currentCheckpoint, "find-lava-pool", now, {
           protectedItemIds: [
             "minecraft:water_bucket",
             "minecraft:lava_bucket",
@@ -20655,13 +20689,13 @@ function updatePortalSkill(
   substep: string,
   workspaceUpdate: Partial<BeatGamePortalWorkspace> = {},
 ): Effect.Effect<BeatGameCheckpoint, BeatGameError> {
-  const updatedWorkspace = {
-    ...workspace,
-    ...workspaceUpdate,
-    updatedAt: new Date().toISOString(),
-  };
-  return persist(state, (checkpoint) =>
-    advanceDurableSkill(checkpoint, substep, updatedWorkspace.updatedAt, {
+  return persist(state, (checkpoint, now) => {
+    const updatedWorkspace = {
+      ...workspace,
+      ...workspaceUpdate,
+      updatedAt: now,
+    };
+    return advanceDurableSkill(checkpoint, substep, now, {
       portalWorkspace: updatedWorkspace,
       targets: [updatedWorkspace.origin],
       protectedBlocks: updatedWorkspace.protectedBlocks,
@@ -20676,8 +20710,8 @@ function updatePortalSkill(
         updatedWorkspace.method === "CAST"
           ? { "minecraft:water_bucket": 1, "minecraft:lava_bucket": 1 }
           : { "minecraft:obsidian": NETHER_PORTAL_FRAME_OBSIDIAN_COUNT },
-    }),
-  );
+    });
+  });
 }
 
 function observeCompletedPortalWorkspace(
@@ -20710,7 +20744,8 @@ function observeCompletedPortalWorkspace(
     ],
     { concurrency: 2 },
   ).pipe(
-    Effect.flatMap(([blocks, water]) => {
+    Effect.zip(DateTime.now),
+    Effect.flatMap(([[blocks, water], now]) => {
       const observedKeys = new Set(blocks.map(({ position }) => positionKey(position)));
       const observedFrame = frame.blocks.filter((position) =>
         observedKeys.has(positionKey(position)),
@@ -20727,7 +20762,7 @@ function observeCompletedPortalWorkspace(
         waterFlow: water.map(({ position }) => position),
         ignitionState: portalObserved ? "IGNITED" : "NOT_ATTEMPTED",
         interiorState: portalObserved ? "PORTAL" : "CLEAR",
-        updatedAt: new Date().toISOString(),
+        updatedAt: DateTime.formatIso(now),
       };
       if (
         updated.status === workspace.status &&
@@ -20762,8 +20797,11 @@ function samePositionSet(
   return left.every((position) => rightKeys.has(positionKey(position)));
 }
 
-function rememberPortal(checkpoint: BeatGameCheckpoint, frame: PortalFrame): BeatGameCheckpoint {
-  const observedAt = new Date().toISOString();
+function rememberPortal(
+  checkpoint: BeatGameCheckpoint,
+  frame: PortalFrame,
+  observedAt: string,
+): BeatGameCheckpoint {
   return {
     ...checkpoint,
     memory: {
@@ -20897,10 +20935,11 @@ function approachLinkedNetherPortal(
       maximumResults: 16,
     })
     .pipe(
+      Effect.zip(Clock.currentTimeMillis),
       Effect.map(
-        (portals) =>
+        ([portals, nowMs]) =>
           portals
-            .filter(({ position }) => !isPortalRouteOnCooldown(checkpoint, position))
+            .filter(({ position }) => !isPortalRouteOnCooldown(checkpoint, position, nowMs))
             .toSorted(
               (left, right) =>
                 (left.position.x - target.x) ** 2 +
@@ -21016,7 +21055,10 @@ function enterKnownPortal(
       selector: { blockIds: ["minecraft:nether_portal"] },
       maximumResults: 16,
     });
-    const immediate = nearby.find(({ position }) => !isPortalRouteOnCooldown(checkpoint, position));
+    const nearbyCheckedAtMs = yield* Clock.currentTimeMillis;
+    const immediate = nearby.find(
+      ({ position }) => !isPortalRouteOnCooldown(checkpoint, position, nearbyCheckedAtMs),
+    );
     if (immediate !== undefined) {
       const entered = yield* tryEnterKnownPortal(
         state,
@@ -21036,10 +21078,11 @@ function enterKnownPortal(
       return true;
     }
 
+    const resumableCheckedAtMs = yield* Clock.currentTimeMillis;
     if (
       resumableWorkspace !== undefined &&
       resumableWorkspace.origin.dimension === observation.player.position.dimension &&
-      !isPortalRouteOnCooldown(checkpoint, resumableWorkspace.origin)
+      !isPortalRouteOnCooldown(checkpoint, resumableWorkspace.origin, resumableCheckedAtMs)
     ) {
       attemptedPortalAreas.push(resumableWorkspace.origin);
       const workspaceHadPortalEvidence =
@@ -21095,6 +21138,7 @@ function enterKnownPortal(
     // tries it too. A live run's portal memory was invalidated while its
     // entered workspace stayed lit, and the planner asked for that portal
     // 1520 times while entry found nothing to try.
+    const rememberedCheckedAtMs = yield* Clock.currentTimeMillis;
     const litWorkspacePortals = checkpoint.memory.portalWorkspaces
       .filter(
         (workspace) =>
@@ -21122,7 +21166,7 @@ function enterKnownPortal(
           !attemptedPortalAreas.some(
             (attempted) => distanceSquared(attempted, position) <= 8 ** 2,
           ) &&
-          !isPortalRouteOnCooldown(checkpoint, position) &&
+          !isPortalRouteOnCooldown(checkpoint, position, rememberedCheckedAtMs) &&
           position.dimension === observation.player.position.dimension,
       )
       .toSorted(
@@ -21178,10 +21222,11 @@ function tryEnterKnownPortal(
   portal: BeatGameBlockPosition,
   path: BeatGameStrategy["path"],
 ): Effect.Effect<boolean, BeatGameError | BeatGameDriverError> {
-  if (isPortalRouteOnCooldown(checkpoint, portal)) {
-    return Effect.succeed(false);
-  }
   return Effect.gen(function* () {
+    const nowMs = yield* Clock.currentTimeMillis;
+    if (isPortalRouteOnCooldown(checkpoint, portal, nowMs)) {
+      return false;
+    }
     const entry = yield* enterPortal(state.driver, {
       portal,
       path,
@@ -21410,8 +21455,7 @@ function invalidatePortalEvidence(
   const matchesPortal = (position: BeatGamePosition) =>
     position.dimension === portal.dimension && distanceSquared(position, portal) <= 8 ** 2;
 
-  return persist(state, (checkpoint) => {
-    const now = new Date().toISOString();
+  return persist(state, (checkpoint, now) => {
     const downgradeWorkspace = (workspace: BeatGamePortalWorkspace): BeatGamePortalWorkspace =>
       matchesPortal(workspace.origin) && workspace.interiorState === "PORTAL"
         ? {
@@ -21495,8 +21539,8 @@ function markPortalRouteUnavailable(
     const current = (yield* Ref.get(state.observation)).player.position;
     const progressKey = `portal-route-progress:${positionKey(portal)}`;
     let routeConfidence = 1;
-    yield* persist(state, (checkpoint) => {
-      const observedAt = new Date().toISOString();
+    yield* persist(state, (checkpoint, now) => {
+      const observedAt = now;
       const matchesPortal = (position: BeatGamePosition) =>
         position.dimension === portal.dimension && distanceSquared(position, portal) <= 8 ** 2;
       const previous = checkpoint.memory.unreachable.find(({ key }) => key === progressKey);
@@ -21535,7 +21579,7 @@ function markPortalRouteUnavailable(
               key: `portal-route:${positionKey(portal)}`,
               value: portal,
               observedAt,
-              expiresAt: new Date(Date.now() + REMEMBERED_PORTAL_ROUTE_COOLDOWN_MS).toISOString(),
+              expiresAt: isoAt(Date.parse(observedAt) + REMEMBERED_PORTAL_ROUTE_COOLDOWN_MS),
               confidence: 1,
             },
             {
@@ -21580,8 +21624,8 @@ function markPortalRouteFloodedIfOutOfAir(
   return state.driver.observe.pipe(
     Effect.flatMap((latest) =>
       hasUnsafeAir(latest)
-        ? persist(state, (checkpoint) => {
-            const observedAt = new Date().toISOString();
+        ? persist(state, (checkpoint, now) => {
+            const observedAt = now;
             const key = `portal-route-flooded:${positionKey(portal)}`;
             return {
               ...checkpoint,
@@ -21593,9 +21637,7 @@ function markPortalRouteFloodedIfOutOfAir(
                     key,
                     value: portal,
                     observedAt,
-                    expiresAt: new Date(
-                      Date.parse(observedAt) + FLOODED_PORTAL_ROUTE_COOLDOWN_MS,
-                    ).toISOString(),
+                    expiresAt: isoAt(Date.parse(observedAt) + FLOODED_PORTAL_ROUTE_COOLDOWN_MS),
                     confidence: 1,
                   },
                 ].slice(-64),
@@ -21622,7 +21664,7 @@ function markPortalRouteFloodedIfOutOfAir(
 function isPortalRouteOnCooldown(
   checkpoint: BeatGameCheckpoint,
   portal: BeatGamePosition,
-  now = Date.now(),
+  now: number,
 ): boolean {
   return checkpoint.memory.unreachable.some(({ key, value, observedAt, expiresAt }) => {
     const recordedExpiry =
@@ -21651,7 +21693,6 @@ function markPortalWorkspaceEntered(
       interiorState: "PORTAL",
       ignitionState: "IGNITED",
       entryAttempts: workspace.entryAttempts + 1,
-      updatedAt: new Date().toISOString(),
     },
     "confirm-dimension",
   );
@@ -22032,8 +22073,8 @@ function fightDragon(
 ): Effect.Effect<ActionResult, BeatGameError | BeatGameDriverError> {
   return Effect.gen(function* () {
     const observation = yield* state.driver.observe;
-    yield* persist(state, (checkpoint) =>
-      rememberWorldPlace(checkpoint, "END_FIGHT", observation.player.position, 1),
+    yield* persist(state, (checkpoint, now) =>
+      rememberWorldPlace(checkpoint, "END_FIGHT", observation.player.position, 1, now),
     );
     yield* fightEnderDragon(state.driver, {
       searchRadius: 320,
@@ -22048,8 +22089,8 @@ function rememberWorldPlace(
   kind: BeatGameWorldPlace["kind"],
   position: BeatGamePosition,
   confidence: number,
+  observedAt: string,
 ): BeatGameCheckpoint {
-  const observedAt = new Date().toISOString();
   const normalized = floorBlockPosition(position);
   const key = worldPlaceKey(kind, normalized);
   return {
@@ -22083,7 +22124,7 @@ function advancePhase(state: RunState, phase: BeatGamePhase): Effect.Effect<void
     if (current.planner.phase === phase) {
       return;
     }
-    yield* persist(state, (checkpoint) => ({
+    yield* persist(state, (checkpoint, now) => ({
       ...checkpoint,
       planner: withoutCurrentAction({
         ...checkpoint.planner,
@@ -22091,7 +22132,7 @@ function advancePhase(state: RunState, phase: BeatGamePhase): Effect.Effect<void
         objective: objectiveForPhase(phase),
         requirements: [],
         retryCount: 0,
-        updatedAt: new Date().toISOString(),
+        updatedAt: now,
       }),
     }));
     yield* state.coordinator.updateMember(
@@ -22146,8 +22187,11 @@ function completeRun(state: RunState): Effect.Effect<BeatGameResult, BeatGameErr
 function observeFresh(state: RunState): Effect.Effect<BeatGameObservation, BeatGameError> {
   return Effect.gen(function* () {
     const observation = yield* observeDriverFresh(state);
+    const nowMs = yield* Clock.currentTimeMillis;
     const pendingDeath = yield* Ref.modify(state.pendingDeaths, (pendingDeaths) => {
-      const recoverableDeaths = pendingDeaths.filter((death) => isPendingDeathRecoverable(death));
+      const recoverableDeaths = pendingDeaths.filter((death) =>
+        isPendingDeathRecoverable(death, nowMs),
+      );
       return [recoverableDeaths.at(-1), recoverableDeaths] as const;
     });
     if (pendingDeath === undefined) {
@@ -22194,6 +22238,7 @@ const LATE_PROGRESS_ITEM_IDS = [
 function resetAfterCatastrophicInventoryLoss(
   checkpoint: BeatGameCheckpoint,
   observation: BeatGameObservation,
+  resetAt: string,
 ): BeatGameCheckpoint {
   if (
     checkpoint.planner.phase === BeatGamePhase.PREPARE_OVERWORLD ||
@@ -22222,7 +22267,6 @@ function resetAfterCatastrophicInventoryLoss(
     checkpoint.memory.latestDeath === undefined
       ? checkpoint
       : forgetDeathPosition(checkpoint, checkpoint.memory.latestDeath.observedAt);
-  const resetAt = new Date().toISOString();
   const resetCheckpoint = abandonActiveDurableSkill(
     repairedCheckpoint,
     "catastrophic inventory loss restarted Overworld preparation",
@@ -22245,6 +22289,7 @@ function resetAfterCatastrophicInventoryLoss(
 function shouldRepairCatastrophicInventoryLoss(
   checkpoint: BeatGameCheckpoint,
   observation: BeatGameObservation,
+  now: string,
 ): boolean {
   const latestDeath = checkpoint.memory.latestDeath;
   const recoverableCorpse =
@@ -22252,7 +22297,7 @@ function shouldRepairCatastrophicInventoryLoss(
     checkpoint.memory.deathPositions.some(
       (entry) =>
         entry.observedAt === latestDeath.observedAt &&
-        isDeathRecoveryTimestampRecoverable(entry.observedAt),
+        isDeathRecoveryTimestampRecoverable(entry.observedAt, Date.parse(now)),
     );
   const justCompletedRecovery = checkpoint.lastStableAction?.action === "recover-death";
   return (
@@ -22397,7 +22442,9 @@ function recordPendingDeath(
 ): Effect.Effect<void, BeatGameError> {
   return Effect.gen(function* () {
     const recordedDeath = yield* enqueuePendingDeath(state, pendingDeath);
-    yield* persist(state, (checkpoint) => rememberDeathPosition(checkpoint, recordedDeath));
+    yield* persist(state, (checkpoint, now) =>
+      rememberDeathPosition(checkpoint, recordedDeath, now),
+    );
   });
 }
 
@@ -22465,12 +22512,14 @@ function timestampsAreNear(left: string, right: string, maximumDistanceMs: numbe
 function rememberDeathPosition(
   checkpoint: BeatGameCheckpoint,
   pendingDeath: PendingDeath,
+  now: string,
 ): BeatGameCheckpoint {
   const key = `death:${pendingDeath.observedAt}`;
   const observedAtMs = Date.parse(pendingDeath.observedAt);
-  const itemExpiresAt = new Date(
-    (Number.isFinite(observedAtMs) ? observedAtMs : Date.now()) + DROPPED_ITEM_LOADED_LIFETIME_MS,
-  ).toISOString();
+  const itemExpiresAt = isoAt(
+    (Number.isFinite(observedAtMs) ? observedAtMs : Date.parse(now)) +
+      DROPPED_ITEM_LOADED_LIFETIME_MS,
+  );
   const latestDeath = {
     key,
     value: pendingDeath.position,
@@ -22508,6 +22557,7 @@ function rememberDeathPosition(
 function restorePendingDeaths(
   checkpoint: BeatGameCheckpoint,
   observation: BeatGameObservation,
+  nowMs: number,
 ): readonly PendingDeath[] {
   if (checkpoint.memory.keepsInventoryOnDeath === true && !observation.player.dead) {
     return [];
@@ -22528,7 +22578,7 @@ function restorePendingDeaths(
       recoverItems: true,
       ...(inventoryCounts === undefined ? {} : { inventoryCounts }),
     } satisfies PendingDeath;
-    return isPendingDeathRecoverable(restoredDeath) ? [restoredDeath] : [];
+    return isPendingDeathRecoverable(restoredDeath, nowMs) ? [restoredDeath] : [];
   });
 }
 
@@ -22626,12 +22676,12 @@ function isDeathRecoverySafetyInterruption(reason: string): boolean {
   );
 }
 
-function isPendingDeathRecoverable(pendingDeath: PendingDeath): boolean {
-  return isDeathRecoveryTimestampRecoverable(pendingDeath.observedAt);
+function isPendingDeathRecoverable(pendingDeath: PendingDeath, nowMs: number): boolean {
+  return isDeathRecoveryTimestampRecoverable(pendingDeath.observedAt, nowMs);
 }
 
-function isDeathRecoveryTimestampRecoverable(observedAt: string): boolean {
-  const ageMs = Date.now() - Date.parse(observedAt);
+function isDeathRecoveryTimestampRecoverable(observedAt: string, nowMs: number): boolean {
+  const ageMs = nowMs - Date.parse(observedAt);
   return Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= DURABLE_DEATH_RECOVERY_WINDOW_MS;
 }
 
@@ -22745,10 +22795,11 @@ function abandonPendingDeath(
     detail,
   }).pipe(
     Effect.as({
-      checkpoint: (checkpoint) =>
+      checkpoint: (checkpoint, now) =>
         resetAfterCatastrophicInventoryLoss(
           forgetDeathPosition(checkpoint, pendingDeath.observedAt),
           observation,
+          now,
         ),
       completedPendingDeath: pendingDeath.observedAt,
     } satisfies ActionResult),
@@ -23013,11 +23064,12 @@ function findDeathRecoveryPortalTarget(
       selector: { blockIds: ["minecraft:nether_portal"] },
       maximumResults: 16,
     });
+    const nowMs = yield* Clock.currentTimeMillis;
     const immediate = nearby
       .filter(
         ({ position }) =>
           position.dimension === observation.player.position.dimension &&
-          !isPortalRouteOnCooldown(checkpoint, position),
+          !isPortalRouteOnCooldown(checkpoint, position, nowMs),
       )
       .toSorted(
         (left, right) =>
@@ -23045,7 +23097,7 @@ function findDeathRecoveryPortalTarget(
     ].filter(
       (position) =>
         position.dimension === observation.player.position.dimension &&
-        !isPortalRouteOnCooldown(checkpoint, position),
+        !isPortalRouteOnCooldown(checkpoint, position, nowMs),
     );
     const unique = [
       ...new Map(candidates.map((position) => [positionKey(position), position])).values(),
@@ -23219,11 +23271,12 @@ function prepareForDistantDeathRecovery(
       horizontalRecoveryDistanceSquared <= DEATH_RECOVERY_PREPARATION_STAGING_DISTANCE ** 2 &&
       current.player.food > CRITICAL_HUNGER_FOOD_LEVEL &&
       deathRecoveryTravelFoodCount(current) >= DEATH_RECOVERY_MINIMUM_STAGING_FOOD_COUNT;
+    const nowMs = yield* Clock.currentTimeMillis;
     const canRaceActiveCorpse =
       current.player.health >= state.strategy.minimumHealth &&
       (deathRecoveryTravelFoodCount(current) >= DEATH_RECOVERY_FOOD_RESERVE_COUNT ||
         hasViableStagingFood ||
-        (isRecentActiveCorpse(pendingDeath) &&
+        (isRecentActiveCorpse(pendingDeath, nowMs) &&
           (current.player.food > URGENT_HUNGER_FOOD_LEVEL ||
             (horizontalRecoveryDistanceSquared <=
               DEATH_RECOVERY_PREPARATION_STAGING_DISTANCE ** 2 &&
@@ -23430,21 +23483,22 @@ function deathRecoveryPreparationTarget(
   };
 }
 
-function isRecentActiveCorpse(pendingDeath: PendingDeath): boolean {
-  return isRecentDeathObservation(pendingDeath.observedAt);
+function isRecentActiveCorpse(pendingDeath: PendingDeath, nowMs: number): boolean {
+  return isRecentDeathObservation(pendingDeath.observedAt, nowMs);
 }
 
-function isRecentDeathObservation(observedAt: string): boolean {
-  const ageMs = Date.now() - Date.parse(observedAt);
+function isRecentDeathObservation(observedAt: string, nowMs: number): boolean {
+  const ageMs = nowMs - Date.parse(observedAt);
   return Number.isFinite(ageMs) && ageMs >= 0 && ageMs <= ACTIVE_CORPSE_RECOVERY_MAX_AGE_MS;
 }
 
 function shouldScoutStaleCorpse(
   pendingDeath: PendingDeath,
   observation: BeatGameObservation,
+  nowMs: number,
 ): boolean {
   if (
-    isRecentActiveCorpse(pendingDeath) ||
+    isRecentActiveCorpse(pendingDeath, nowMs) ||
     pendingDeath.position.dimension !== observation.player.position.dimension ||
     observation.player.health <= LETHAL_MELEE_DISENGAGE_HEALTH ||
     observation.player.food <= CRITICAL_HUNGER_FOOD_LEVEL ||
@@ -23495,13 +23549,13 @@ function observeWithRecovery(state: RunState): Effect.Effect<BeatGameObservation
               const checkpoint = yield* Ref.get(state.checkpoint);
               const paused = yield* Ref.get(state.paused);
               const status = paused ? BeatGameRunStatus.PAUSED : BeatGameRunStatus.RUNNING;
-              yield* persist(state, (current) => ({
+              yield* persist(state, (current, now) => ({
                 ...current,
                 connectionEpoch: observation.player.connectionEpoch,
                 planner: {
                   ...current.planner,
                   status,
-                  updatedAt: new Date().toISOString(),
+                  updatedAt: now,
                 },
               }));
               yield* state.coordinator.updateMember(
@@ -23523,12 +23577,12 @@ function observeWithRecovery(state: RunState): Effect.Effect<BeatGameObservation
         const enterRecovery = recovering
           ? Effect.void
           : Effect.gen(function* () {
-              const checkpoint = yield* persist(state, (current) => ({
+              const checkpoint = yield* persist(state, (current, now) => ({
                 ...current,
                 planner: {
                   ...current.planner,
                   status: BeatGameRunStatus.RECOVERING,
-                  updatedAt: new Date().toISOString(),
+                  updatedAt: now,
                 },
               }));
               yield* state.coordinator.updateMember(
@@ -23551,16 +23605,20 @@ function observeWithRecovery(state: RunState): Effect.Effect<BeatGameObservation
   return attempt(false, 0);
 }
 
+function isoAt(epochMillis: number): string {
+  return DateTime.formatIso(DateTime.makeUnsafe(epochMillis));
+}
+
 function persist(
   state: RunState,
-  update: (checkpoint: BeatGameCheckpoint) => BeatGameCheckpoint,
+  update: (checkpoint: BeatGameCheckpoint, now: string) => BeatGameCheckpoint,
 ): Effect.Effect<BeatGameCheckpoint, BeatGameError> {
   return state.checkpointMutex.withPermits(1)(
     Effect.uninterruptible(
       Effect.gen(function* () {
         const current = yield* Ref.get(state.checkpoint);
         const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-        const updated = update(current);
+        const updated = update(current, now);
         const next: BeatGameCheckpoint = {
           ...updated,
           revision: current.revision + 1,
@@ -23794,12 +23852,12 @@ function releaseActionClaim(state: RunState, claim: BeatGameClaim): Effect.Effec
 }
 
 function markFailed(state: RunState, error: BeatGameError): Effect.Effect<void> {
-  return persist(state, (checkpoint) => ({
+  return persist(state, (checkpoint, now) => ({
     ...checkpoint,
     planner: {
       ...checkpoint.planner,
       status: BeatGameRunStatus.FAILED,
-      updatedAt: new Date().toISOString(),
+      updatedAt: now,
     },
   })).pipe(
     Effect.andThen(
@@ -23820,8 +23878,8 @@ function createInitialCheckpoint(
   role: BeatGameTeamRole,
   observation: BeatGameObservation,
   strategy: BeatGameStrategy,
+  now: string,
 ): BeatGameCheckpoint {
-  const now = new Date().toISOString();
   return {
     schemaVersion: BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,
     runId,
@@ -23879,8 +23937,8 @@ function adoptRestoredCheckpoint(
   driver: BeatGameDriver,
   role: BeatGameTeamRole,
   observation: BeatGameObservation,
+  now: string,
 ): BeatGameCheckpoint {
-  const now = new Date().toISOString();
   return {
     ...checkpoint,
     instanceId: driver.instanceId,
@@ -24346,11 +24404,12 @@ function stableActionResult(
   checkpoint: BeatGameCheckpoint,
   observation: BeatGameObservation,
   evidence: "TASK_RESULT" | "OBSERVED_STATE" | "OBSERVATION_AFTER_UNCERTAIN_RESULT",
+  completedAt: string,
 ) {
   return {
     action,
     phase: checkpoint.planner.phase,
-    completedAt: new Date().toISOString(),
+    completedAt,
     evidence,
     connectionEpoch: observation.player.connectionEpoch,
     playerRevision: observation.player.revision.toString(),

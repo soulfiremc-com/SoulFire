@@ -18,6 +18,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { BotTaskFailureSchema, BotTaskSchema } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect, Fiber, Stream } from "effect";
+import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -242,6 +243,46 @@ describe("production SoulFire beat-game driver", () => {
       counts: { "minecraft:spruce_log": 5 },
       hotbar: { 36: "minecraft:spruce_log" },
     });
+  });
+
+  it("stamps observations, events, and block queries with the Effect clock", async () => {
+    const { bot } = effectBot(
+      Effect.succeed({}),
+      Effect.succeed({}),
+      Stream.make({
+        event: {
+          case: "damage",
+          value: { previousHealth: 20, health: 19, amount: 1 },
+        },
+      }),
+    );
+    Object.assign(bot.world, {
+      queryBlocks: () => Effect.succeed({ blocks: [stoneBlockResult(0)], nextPageToken: "" }),
+    });
+    const driver = makeSoulFireBeatGameDriver(bot);
+    const observedAt = "2030-01-02T03:04:05.678Z";
+
+    const [observation, events, blocks] = await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse(observedAt));
+        return yield* Effect.all(
+          [
+            driver.observe,
+            driver.events.pipe(Stream.take(1), Stream.runCollect),
+            driver.queryBlocks({
+              center: { x: 0, y: 64, z: 0, dimension: "minecraft:overworld" },
+              radius: 4,
+              selector: {},
+            }),
+          ],
+          { concurrency: 1 },
+        );
+      }).pipe(Effect.provide(TestClock.layer())),
+    );
+
+    expect(observation.observedAt).toBe(observedAt);
+    expect([...events].map((event) => event.observedAt)).toStrictEqual([observedAt]);
+    expect(blocks.map((block) => block.observedAt)).toStrictEqual([observedAt]);
   });
 
   it("counts worn items while a crafting menu hides their slots", async () => {
