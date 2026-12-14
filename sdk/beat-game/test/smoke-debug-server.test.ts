@@ -1,5 +1,6 @@
-import { Deferred, Effect, Exit, Fiber, Scope } from "effect";
+import { Deferred, Effect, Exit, Fiber, Layer, Scope } from "effect";
 import { SecureRandom } from "effect/crypto";
+import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
 import { describe, expect, it } from "bun:test";
 import { effectTest } from "./effect-test.js";
 
@@ -10,6 +11,7 @@ import {
 } from "../smoke/debug-server.js";
 
 const token = "test-token-with-enough-entropy";
+const testLayer = Layer.mergeAll(SecureRandom.layerWebCrypto, FetchHttpClient.layer);
 
 describe("smoke debug server", () => {
   effectTest(
@@ -29,20 +31,20 @@ describe("smoke debug server", () => {
           ],
         });
 
-        const unauthorized = yield* Effect.promise(() => fetch(`${server.url}/state`));
+        const unauthorized = yield* HttpClient.get(`${server.url}/state`);
         expect(unauthorized.status).toBe(401);
 
-        const response = yield* Effect.promise(() =>
-          fetch(`${server.url}/state`, { headers: authorization() }),
-        );
+        const response = yield* HttpClient.get(`${server.url}/state`, {
+          headers: authorization(),
+        });
         expect(response.status).toBe(200);
-        const body: unknown = yield* Effect.promise(() => response.json());
+        const body: unknown = yield* response.json;
         expect(body).toStrictEqual({
           ok: true,
           result: { revision: "42" },
         });
       }),
-    { layer: SecureRandom.layerWebCrypto },
+    { layer: testLayer },
   );
 
   effectTest(
@@ -65,40 +67,28 @@ describe("smoke debug server", () => {
           ],
         });
 
-        const accepted = yield* Effect.promise(() =>
-          fetch(`${server.url}/blocks/query`, {
-            method: "POST",
-            headers: {
-              ...authorization(),
-              "content-type": "application/json",
-            },
-            body: '{"radius":8}',
-          }),
-        );
-        const acceptedBody: unknown = yield* Effect.promise(() => accepted.json());
+        const accepted = yield* HttpClient.post(`${server.url}/blocks/query`, {
+          headers: authorization(),
+          body: HttpBody.text('{"radius":8}', "application/json"),
+        });
+        const acceptedBody: unknown = yield* accepted.json;
         expect(acceptedBody).toStrictEqual({
           ok: true,
           result: { radius: 8 },
         });
 
-        const rejected = yield* Effect.promise(() =>
-          fetch(`${server.url}/blocks/query`, {
-            method: "POST",
-            headers: {
-              ...authorization(),
-              "content-type": "application/json",
-            },
-            body: "{}",
-          }),
-        );
+        const rejected = yield* HttpClient.post(`${server.url}/blocks/query`, {
+          headers: authorization(),
+          body: HttpBody.text("{}", "application/json"),
+        });
         expect(rejected.status).toBe(400);
-        const rejectedBody: unknown = yield* Effect.promise(() => rejected.json());
+        const rejectedBody: unknown = yield* rejected.json;
         expect(rejectedBody).toMatchObject({
           ok: false,
           error: { message: "radius is required" },
         });
       }),
-    { layer: SecureRandom.layerWebCrypto },
+    { layer: testLayer },
   );
 
   effectTest(
@@ -119,17 +109,14 @@ describe("smoke debug server", () => {
           ],
         });
         const post = (body: string) =>
-          Effect.promise(() =>
-            fetch(`${server.url}/echo`, {
-              method: "POST",
-              headers: authorization(),
-              body,
-            }),
-          );
+          HttpClient.post(`${server.url}/echo`, {
+            headers: authorization(),
+            body: HttpBody.text(body),
+          });
 
         const oversized = yield* post('{"value":"more than sixteen bytes"}');
         expect(oversized.status).toBe(413);
-        const oversizedBody: unknown = yield* Effect.promise(() => oversized.json());
+        const oversizedBody: unknown = yield* oversized.json;
         expect(oversizedBody).toStrictEqual({
           ok: false,
           error: { name: "SmokeDebugRequestError", message: "Request body exceeds 16 bytes" },
@@ -137,13 +124,13 @@ describe("smoke debug server", () => {
 
         const malformed = yield* post("{");
         expect(malformed.status).toBe(400);
-        const malformedBody: unknown = yield* Effect.promise(() => malformed.json());
+        const malformedBody: unknown = yield* malformed.json;
         expect(malformedBody).toStrictEqual({
           ok: false,
           error: { name: "SmokeDebugRequestError", message: "Request body must be valid JSON" },
         });
       }),
-    { layer: SecureRandom.layerWebCrypto },
+    { layer: testLayer },
   );
 
   effectTest(
@@ -152,12 +139,12 @@ describe("smoke debug server", () => {
       Effect.gen(function* () {
         const server = yield* startSmokeDebugServer({ port: 0, operations: [] });
         expect(server.token).toMatch(/^[\w-]{43}$/u);
-        const response = yield* Effect.promise(() =>
-          fetch(server.url, { headers: { authorization: `Bearer ${server.token}` } }),
-        );
+        const response = yield* HttpClient.get(server.url, {
+          headers: { authorization: `Bearer ${server.token}` },
+        });
         expect(response.status).toBe(200);
       }),
-    { layer: SecureRandom.layerWebCrypto },
+    { layer: testLayer },
   );
 
   effectTest(
@@ -183,16 +170,16 @@ describe("smoke debug server", () => {
             },
           ],
         }).pipe(Scope.provide(scope));
-        const request = yield* Effect.promise(() =>
-          fetch(`${server.url}/wait`, { headers: authorization() }),
-        ).pipe(Effect.forkChild);
+        const request = yield* HttpClient.get(`${server.url}/wait`, {
+          headers: authorization(),
+        }).pipe(Effect.forkChild);
         yield* Deferred.await(started);
         yield* Scope.close(scope, Exit.void);
         yield* Deferred.await(interrupted);
         const response = yield* Fiber.await(request);
         expect(Exit.isFailure(response)).toBe(true);
       }).pipe(Effect.timeout("5 seconds")),
-    { layer: SecureRandom.layerWebCrypto },
+    { layer: testLayer },
   );
 
   it("keeps a bounded and filterable diagnostic timeline", () => {

@@ -446,12 +446,6 @@
       "rules": { "effecttsgo/node-builtin-import": "error" }
     },
     {
-      "files": ["sdk/beat-game/test/smoke-debug-server.test.ts"],
-      "rules": {
-        "effecttsgo/global-fetch-in-effect": "off"
-      }
-    },
-    {
       "files": [
         "e2e/native-input.ts",
         "e2e/tests/pov-audio-lifecycle.ts",
