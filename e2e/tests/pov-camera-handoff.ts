@@ -12,6 +12,7 @@ import {
   placeBot,
   rcon,
   serverPosition,
+  type E2EServices,
 } from "../harness.ts";
 
 const TAG = "sf_e2e_camera_handoff";
@@ -22,7 +23,7 @@ export default {
   run: ({ bot, client }) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const effectContext = yield* Effect.context();
+        const effectContext = yield* Effect.context<E2EServices>();
         const runPromise = Effect.runPromiseWith(effectContext);
         yield* rcon("forceload add 3440 0 3487 15");
         yield* Effect.addFinalizer(() =>

@@ -12,6 +12,7 @@ import {
   placeBot,
   rcon,
   serverPosition,
+  type E2EServices,
 } from "../harness.ts";
 
 export default {
@@ -21,7 +22,7 @@ export default {
     const setting = (key: string, value: boolean | { min: number; max: number }) =>
       instance.setConfigEntry({ namespace: "anti-afk", key, value: fromJson(ValueSchema, value) });
     return Effect.gen(function* () {
-      const effectContext = yield* Effect.context();
+      const effectContext = yield* Effect.context<E2EServices>();
       const runPromise = Effect.runPromiseWith(effectContext);
       yield* rcon(`gamemode creative ${BOT_NAME}`);
       yield* rcon("forceload add 2080 0 2111 31");

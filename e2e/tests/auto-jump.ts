@@ -12,6 +12,7 @@ import {
   placeBot,
   rcon,
   serverPosition,
+  type E2EServices,
 } from "../harness.ts";
 
 export default {
@@ -25,7 +26,7 @@ export default {
         value: fromJson(ValueSchema, value),
       });
     return Effect.gen(function* () {
-      const effectContext = yield* Effect.context();
+      const effectContext = yield* Effect.context<E2EServices>();
       const runPromise = Effect.runPromiseWith(effectContext);
       yield* rcon(`gamemode creative ${BOT_NAME}`);
       yield* rcon("forceload add 2016 0");

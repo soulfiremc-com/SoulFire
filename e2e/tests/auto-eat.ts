@@ -10,6 +10,7 @@ import {
   eventually,
   placeBot,
   rcon,
+  type E2EServices,
 } from "../harness.ts";
 
 export default {
@@ -22,7 +23,7 @@ export default {
         value: { kind: { case: "boolValue", value: enabled } },
       });
     return Effect.gen(function* () {
-      const effectContext = yield* Effect.context();
+      const effectContext = yield* Effect.context<E2EServices>();
       const runPromise = Effect.runPromiseWith(effectContext);
       const difficultyText = yield* rcon("difficulty");
       const previousDifficulty = /difficulty is (Peaceful|Easy|Normal|Hard)/u

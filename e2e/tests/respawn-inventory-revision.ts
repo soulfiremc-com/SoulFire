@@ -97,8 +97,6 @@ export default {
         // Players push each other, so the shared bot must not stand where this bot respawns.
         yield* rcon(`tp ${BOT_NAME} 2.5 64 2.5`);
         const service = client.service(InventoryService);
-        const effectContext = yield* Effect.context();
-        const run = Effect.runPromiseWith(effectContext);
         for (const native of [false, true, false, true]) {
           yield* rcon(`gamemode survival ${NAME}`);
           yield* rcon(`tp ${NAME} 4264.5 64 8.5`);
@@ -133,11 +131,11 @@ export default {
           yield* Effect.sleep("1500 millis");
           yield* check((yield* bot.world.player()).dead, "Auto-respawn hid the death screen");
           if (native) {
-            yield* nativeInput(client, bot, async (input) => {
-              await run(Effect.sleep(1200));
-              await input.click(213, 142);
-              await run(
-                eventually(
+            yield* nativeInput(client, bot, (input) =>
+              Effect.gen(function* () {
+                yield* Effect.sleep(1200);
+                yield* input.click(213, 142);
+                yield* eventually(
                   bot.world
                     .player()
                     .pipe(
@@ -150,9 +148,9 @@ export default {
                     ),
                   "5 seconds",
                   "50 millis",
-                ),
-              );
-            });
+                );
+              }),
+            );
             yield* Effect.sleep("2 seconds");
           } else {
             yield* bot.respawn();

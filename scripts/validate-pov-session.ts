@@ -1,12 +1,25 @@
 // Opt-in live test, invoked by validate-vulkan-container.py --interactive.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
 import { createClient } from "@connectrpc/connect";
 import { createGrpcWebTransport } from "@connectrpc/connect-web";
 import { create } from "@bufbuild/protobuf";
-import { Config, ConfigProvider, Effect, Fiber, Option, Schema } from "effect";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import {
+  Cause,
+  Clock,
+  Config,
+  Console,
+  Effect,
+  Fiber,
+  FileSystem,
+  Option,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect";
 import { SecureRandom } from "effect/crypto";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { WorldService } from "../sdk/typescript/src/generated/soulfire/world_pb";
 import { BotService } from "../sdk/typescript/src/generated/soulfire/bot_pb";
 import {
@@ -16,6 +29,12 @@ import {
   PovInputEvent_Kind as Kind,
   type PovFrame,
 } from "../sdk/typescript/src/generated/soulfire/pov_pb";
+
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class PovSessionFailed extends Schema.TaggedError<
+  PovSessionFailed,
+  { readonly brand: unique symbol }
+>()("PovSessionFailed", { message: Schema.String, cause: Schema.optionalKey(Schema.Defect()) }) {}
 
 // Usage: validate-pov-session.ts <url> <instance-id> <bot-id> <other-bot-id> <output-dir> [mode]
 const args = process.argv.slice(2);
@@ -30,16 +49,14 @@ const botId = argument(2, "bot ID");
 const otherBotId = argument(3, "other bot ID");
 const output = argument(4, "output directory");
 const mode = args[5];
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+const printJson = (value: unknown) => encodeJson(value).pipe(Effect.flatMap(Console.log));
 
-const token = Config.option(Config.String("SF_POV_TEST_TOKEN"))
-  .parse(ConfigProvider.fromEnv({ preserveEmptyStrings: true }))
-  .pipe(Effect.runSync, Option.getOrUndefined);
-assert.ok(token);
+let token: string | undefined;
 const transport = createGrpcWebTransport({
   baseUrl: url,
   interceptors: [
-    (next) => async (request) => {
+    (next) => (request) => {
       request.header.set("Authorization", `Bearer ${token}`);
       return next(request);
     },
@@ -48,347 +65,385 @@ const transport = createGrpcWebTransport({
 const bots = createClient(BotService, transport);
 const pov = createClient(PovService, transport);
 const sessionId = SecureRandom.uuidV4Unsafe();
-const abort = new AbortController();
 let latest: PovFrame | undefined;
 let latestKey: PovFrame | undefined;
 let frameCount = 0;
 let encodedBytes = 0;
 let keyFrames = 0;
-let streamError: Error | undefined;
+let streamError: unknown;
 let sequence = 0n;
 let captured = false;
 let height = 360,
   width = 640;
+// The heartbeat skips its input while another input is running.
 let busy = false;
-// Concurrent input calls wait here until the running call clears `busy`.
-const isBusy = () => busy;
 let deliveryDelayMs = 0;
-const sleep = (ms: number) => Effect.runPromise(Effect.sleep(ms));
-async function until(check: () => boolean, message: string) {
-  const deadline = performance.now() + 15_000;
+const inputs = Semaphore.makeUnsafe(1);
+
+const rpc = <A>(call: () => Promise<A>) =>
+  Effect.tryPromise({
+    try: call,
+    catch: (cause) =>
+      PovSessionFailed.make({
+        message: cause instanceof Error ? cause.message : String(cause),
+        cause,
+      }),
+  });
+
+const until = Effect.fn("until")(function* (check: () => boolean, message: string) {
+  const deadline = (yield* Clock.currentTimeMillis) + 15_000;
   while (!check()) {
-    if (streamError) throw streamError;
-    assert.ok(performance.now() < deadline, message);
-    await sleep(50);
-  }
-}
-// oxlint-disable-next-line unicorn/prefer-top-level-await -- the frame stream runs in the background while the checks below drive it
-const watching = (async () => {
-  try {
-    for await (const frame of pov.watch(
-      { instanceId, botId, sessionId, width, height },
-      { signal: abort.signal },
-    )) {
-      assert.ok(frame.data.length > 0, "Encoded access unit must not be empty");
-      if (!latest || frame.width !== latest.width || frame.height !== latest.height)
-        assert.ok(frame.keyFrame, "New dimensions must start with a keyframe");
-      if (latest)
-        assert.ok(
-          frame.timestampUs > latest.timestampUs,
-          "Video timestamps must increase across resize",
-        );
-      latest = frame;
-      frameCount++;
-      encodedBytes += frame.data.length;
-      if (frame.keyFrame) {
-        keyFrames++;
-        latestKey = frame;
-      }
+    if (streamError !== undefined) {
+      return yield* PovSessionFailed.make({
+        message: streamError instanceof Error ? streamError.message : "The POV stream failed",
+        cause: streamError,
+      });
     }
-  } catch (error) {
-    if (!abort.signal.aborted)
-      streamError = error instanceof Error ? error : new Error(String(error));
+    assert.ok((yield* Clock.currentTimeMillis) < deadline, message);
+    yield* Effect.sleep(50);
   }
-})();
-async function input(
+  return undefined;
+});
+
+const watch = (signal: AbortSignal) =>
+  Stream.fromAsyncIterable(
+    pov.watch({ instanceId, botId, sessionId, width, height }, { signal }),
+    (cause) => cause,
+  ).pipe(
+    Stream.runForEach((frame) =>
+      Effect.sync(() => {
+        assert.ok(frame.data.length > 0, "Encoded access unit must not be empty");
+        if (!latest || frame.width !== latest.width || frame.height !== latest.height)
+          assert.ok(frame.keyFrame, "New dimensions must start with a keyframe");
+        if (latest)
+          assert.ok(
+            frame.timestampUs > latest.timestampUs,
+            "Video timestamps must increase across resize",
+          );
+        latest = frame;
+        frameCount++;
+        encodedBytes += frame.data.length;
+        if (frame.keyFrame) {
+          keyFrames++;
+          latestKey = frame;
+        }
+      }),
+    ),
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        if (!signal.aborted) streamError = Cause.squash(cause);
+      }),
+    ),
+  );
+
+const input = (
   events: Parameters<typeof create<typeof PovInputEventSchema>>[1][] = [],
   requestKeyFrame = false,
-) {
-  while (isBusy()) await sleep(5);
-  busy = true;
-  try {
-    await pov.input({
-      sessionId,
-      sequence: ++sequence,
-      captured,
-      feedback:
-        mode === "adaptive"
-          ? {
-              receivedSequence: latest?.sequence ?? 0n,
-              deliveryDelayMs,
-              decoderQueueSize: 0,
-              decoderRecoveries: 0,
-            }
-          : undefined,
-      requestKeyFrame,
-      width,
-      height,
-      events: events.map((event) => create(PovInputEventSchema, event)),
-    });
-  } finally {
-    busy = false;
-  }
-}
-async function liveState(id = botId) {
-  const { liveState: state } = await bots.getBotInfo({ instanceId, botId: id });
+) =>
+  inputs.withPermit(
+    Effect.suspend(() => {
+      busy = true;
+      return rpc(() =>
+        pov.input({
+          sessionId,
+          sequence: ++sequence,
+          captured,
+          feedback:
+            mode === "adaptive"
+              ? {
+                  receivedSequence: latest?.sequence ?? 0n,
+                  deliveryDelayMs,
+                  decoderQueueSize: 0,
+                  decoderRecoveries: 0,
+                }
+              : undefined,
+          requestKeyFrame,
+          width,
+          height,
+          events: events.map((event) => create(PovInputEventSchema, event)),
+        }),
+      );
+    }).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          busy = false;
+        }),
+      ),
+    ),
+  );
+
+const liveState = Effect.fn("liveState")(function* (id: string = botId) {
+  const { liveState: state } = yield* rpc(() => bots.getBotInfo({ instanceId, botId: id }));
   assert.ok(state, "Bot info must include the live state");
   return state;
-}
+});
+
 function currentFrame() {
   assert.ok(latest, "A POV frame must have arrived");
   return latest;
 }
-async function saveFrame(name: string) {
+
+const saveFrame = Effect.fn("saveFrame")(function* (name: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const before = currentFrame().sequence;
-  await input([], true);
-  await until(
+  yield* input([], true);
+  yield* until(
     () => !!latestKey && latestKey.sequence > before,
     "Requested recovery keyframe must arrive",
   );
   const encodedPath = `${output}/${name}.h264`;
   assert.ok(latestKey, "A recovery keyframe must have arrived");
-  await writeFile(encodedPath, latestKey.data);
+  yield* fs.writeFile(encodedPath, latestKey.data);
   // Decode independently on the validation host. The container needs no FFmpeg packages.
-  execFileSync("ffmpeg", [
-    "-v",
-    "error",
-    "-y",
-    "-i",
-    encodedPath,
-    "-frames:v",
-    "1",
-    `${output}/${name}.jpg`,
-  ]);
-}
-let heartbeat: Fiber.Fiber<void> | undefined;
-try {
-  await until(() => !!latest, "No first frame");
-  heartbeat = Effect.runFork(
-    Effect.sleep(500).pipe(
-      Effect.andThen(
-        Effect.sync(() => {
-          if (!busy)
-            void input().catch((error: unknown) => {
-              streamError = error instanceof Error ? error : new Error(String(error));
-            });
-        }),
-      ),
-      Effect.forever,
+  const exitCode = yield* spawner.exitCode(
+    ChildProcess.make(
+      "ffmpeg",
+      ["-v", "error", "-y", "-i", encodedPath, "-frames:v", "1", `${output}/${name}.jpg`],
+      { stderr: "inherit" },
     ),
   );
+  if (exitCode !== 0) {
+    return yield* PovSessionFailed.make({ message: `ffmpeg exited with ${exitCode}` });
+  }
+  return undefined;
+});
+
+const program = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  yield* until(() => !!latest, "No first frame");
+  const heartbeat = yield* Effect.sleep(500).pipe(
+    Effect.andThen(
+      Effect.suspend(() =>
+        busy
+          ? Effect.void
+          : input().pipe(
+              Effect.catch((error) =>
+                Effect.sync(() => {
+                  streamError = error;
+                }),
+              ),
+            ),
+      ),
+    ),
+    Effect.forever,
+    Effect.forkScoped,
+  );
   if (mode === "transition") {
-    await writeFile(`${output}/transition-ready`, "");
-    const deadline = performance.now() + 60_000;
+    yield* fs.writeFileString(`${output}/transition-ready`, "");
+    const deadline = (yield* Clock.currentTimeMillis) + 60_000;
     while (
-      (await bots.getBotInfo({ instanceId, botId })).liveState?.dimension !== "minecraft:the_nether"
+      (yield* rpc(() => bots.getBotInfo({ instanceId, botId }))).liveState?.dimension !==
+      "minecraft:the_nether"
     ) {
       assert.equal(streamError, undefined, "World transfer must not end the stream");
-      assert.ok(performance.now() < deadline, "Dimension transfer did not complete");
-      await sleep(100);
+      assert.ok((yield* Clock.currentTimeMillis) < deadline, "Dimension transfer did not complete");
+      yield* Effect.sleep(100);
     }
     const framesAtTransfer = frameCount;
-    await until(
+    yield* until(
       () => frameCount > framesAtTransfer + 10,
       "Frames must continue in the new dimension",
     );
-    await saveFrame("interactive-nether");
+    yield* saveFrame("interactive-nether");
     assert.equal(streamError, undefined, "Dimension changes must preserve the session");
-    process.stdout.write(
-      `${encodeJson({
-        dimensionTransfer: true,
-        framesAfterTransfer: frameCount - framesAtTransfer,
-      })}\n`,
-    );
+    yield* printJson({
+      dimensionTransfer: true,
+      framesAfterTransfer: frameCount - framesAtTransfer,
+    });
   } else if (mode === "adaptive") {
     const initial = currentFrame().targetBitrate;
     assert.ok(initial > 0);
-    await until(
+    yield* until(
       () => currentFrame().targetBitrate > initial,
       "Healthy delivery must increase target bitrate",
     );
     const raised = currentFrame().targetBitrate;
     deliveryDelayMs = 250;
-    await until(
+    yield* until(
       () => currentFrame().targetBitrate < raised,
       "Delivery backlog must lower target bitrate",
     );
     const lowered = currentFrame().targetBitrate;
     deliveryDelayMs = 0;
-    await saveFrame("interactive-adaptive-bitrate");
-    await until(
+    yield* saveFrame("interactive-adaptive-bitrate");
+    yield* until(
       () => currentFrame().targetBitrate > lowered,
       "Healthy delivery must recover target bitrate",
     );
-    process.stdout.write(
-      `${encodeJson({
-        adaptiveBitrate: true,
-        initial,
-        raised,
-        lowered,
-        recovered: currentFrame().targetBitrate,
-      })}\n`,
-    );
+    yield* printJson({
+      adaptiveBitrate: true,
+      initial,
+      raised,
+      lowered,
+      recovered: currentFrame().targetBitrate,
+    });
   } else if (mode === "cursor") {
     captured = true;
-    await input([
+    yield* input([
       { kind: Kind.KEY, code: 256, action: 1 },
       { kind: Kind.KEY, code: 256, action: 0 },
     ]);
-    await until(() => !!latest?.screenOpen, "Escape must open the pause menu");
+    yield* until(() => !!latest?.screenOpen, "Escape must open the pause menu");
     for (let y = 0.2; y <= 0.8 && latest?.cursorShape !== CursorShape.POINTER; y += 0.05) {
       const before = currentFrame().sequence;
-      await input([{ kind: Kind.MOVE, x: 0.5, y }]);
-      await until(() => currentFrame().sequence > before + 2n, "Cursor hover must render");
+      yield* input([{ kind: Kind.MOVE, x: 0.5, y }]);
+      yield* until(() => currentFrame().sequence > before + 2n, "Cursor hover must render");
     }
     assert.equal(
       latest?.cursorShape,
       CursorShape.POINTER,
       "Pause buttons must request a pointing hand",
     );
-    await saveFrame("interactive-pointer-cursor");
-    await input([
+    yield* saveFrame("interactive-pointer-cursor");
+    yield* input([
       { kind: Kind.KEY, code: 256, action: 1 },
       { kind: Kind.KEY, code: 256, action: 0 },
     ]);
-    await until(() => latest?.screenOpen === false, "Escape must close the pause menu");
-    await input([
+    yield* until(() => latest?.screenOpen === false, "Escape must close the pause menu");
+    yield* input([
       { kind: Kind.KEY, code: 84, action: 1 },
       { kind: Kind.KEY, code: 84, action: 0 },
     ]);
-    await until(() => !!latest?.screenOpen, "Chat must open");
-    await input([{ kind: Kind.MOVE, x: 0.3, y: 0.975 }]);
-    await until(
+    yield* until(() => !!latest?.screenOpen, "Chat must open");
+    yield* input([{ kind: Kind.MOVE, x: 0.3, y: 0.975 }]);
+    yield* until(
       () => latest?.cursorShape === CursorShape.TEXT,
       "Chat input must request a text cursor",
     );
-    await saveFrame("interactive-text-cursor");
-    await pov.input({
-      sessionId,
-      sequence: ++sequence,
-      width,
-      height,
-      captured,
-      clipboard: "SoulFire clipboard validation",
-    });
-    await input([
+    yield* saveFrame("interactive-text-cursor");
+    yield* rpc(() =>
+      pov.input({
+        sessionId,
+        sequence: ++sequence,
+        width,
+        height,
+        captured,
+        clipboard: "SoulFire clipboard validation",
+      }),
+    );
+    yield* input([
       { kind: Kind.KEY, code: 257, action: 1 },
       { kind: Kind.KEY, code: 257, action: 0 },
     ]);
-    await until(() => latest?.screenOpen === false, "Closing chat must hide the cursor");
-    process.stdout.write(
-      `${encodeJson({ pointingCursor: true, textCursor: true, hiddenInWorld: true })}\n`,
-    );
+    yield* until(() => latest?.screenOpen === false, "Closing chat must hide the cursor");
+    yield* printJson({ pointingCursor: true, textCursor: true, hiddenInWorld: true });
   } else if (mode === "world") {
     captured = true;
-    await input([{ kind: Kind.SCROLL, y: 1 }]);
-    await sleep(200);
+    yield* input([{ kind: Kind.SCROLL, y: 1 }]);
+    yield* Effect.sleep(200);
     assert.equal(
-      (await liveState()).selectedHotbarSlot,
+      (yield* liveState()).selectedHotbarSlot,
       8,
       "Wheel must select the previous hotbar slot",
     );
-    await input([
+    yield* input([
       { kind: Kind.KEY, code: 49, action: 1 },
       { kind: Kind.KEY, code: 49, action: 0 },
     ]);
-    await sleep(100);
-    await input([
+    yield* Effect.sleep(100);
+    yield* input([
       { kind: Kind.BUTTON, code: 2, action: 1 },
       { kind: Kind.BUTTON, code: 2, action: 0 },
     ]);
-    await sleep(250);
-    const selected = (await liveState()).selectedHotbarSlot;
-    const inventory = await bots.getInventoryState({ instanceId, botId });
+    yield* Effect.sleep(250);
+    const selected = (yield* liveState()).selectedHotbarSlot;
+    const inventory = yield* rpc(() => bots.getInventoryState({ instanceId, botId }));
     assert.equal(
       inventory.slots.find((slot) => slot.slot === 36 + selected)?.itemId,
       "minecraft:chest",
       "Middle click must pick the target block",
     );
-    await input([
+    yield* input([
       { kind: Kind.BUTTON, code: 1, action: 1 },
       { kind: Kind.BUTTON, code: 1, action: 0 },
     ]);
-    await until(() => !!latest?.screenOpen, "Right click must open a chest");
-    await saveFrame("interactive-chest");
-    await input([
+    yield* until(() => !!latest?.screenOpen, "Right click must open a chest");
+    yield* saveFrame("interactive-chest");
+    yield* input([
       { kind: Kind.KEY, code: 256, action: 1 },
       { kind: Kind.KEY, code: 256, action: 0 },
     ]);
-    await until(() => latest?.screenOpen === false, "Escape must close the chest");
-    await input([
+    yield* until(() => latest?.screenOpen === false, "Escape must close the chest");
+    yield* input([
       { kind: Kind.BUTTON, code: 0, action: 1 },
       { kind: Kind.BUTTON, code: 0, action: 0 },
     ]);
-    await sleep(250);
+    yield* Effect.sleep(250);
     const world = createClient(WorldService, transport);
-    const block = await world.getWorldBlock({
-      instanceId,
-      botId,
-      position: { x: 0, y: -60, z: 4 },
-    });
+    const block = yield* rpc(() =>
+      world.getWorldBlock({
+        instanceId,
+        botId,
+        position: { x: 0, y: -60, z: 4 },
+      }),
+    );
     assert.equal(block.block?.blockId, "minecraft:air", "Left click must break the target block");
-    await pov.input({
-      sessionId,
-      sequence: ++sequence,
-      width,
-      height,
-      captured: false,
-      escape: true,
-    });
+    yield* rpc(() =>
+      pov.input({
+        sessionId,
+        sequence: ++sequence,
+        width,
+        height,
+        captured: false,
+        escape: true,
+      }),
+    );
     captured = false;
-    await until(() => !!latest?.screenOpen, "Escape must open the pause menu from the world");
-    await pov.input({
-      sessionId,
-      sequence: ++sequence,
-      width,
-      height,
-      captured: false,
-      escape: true,
-    });
-    await until(() => latest?.screenOpen === false, "Escape must close the pause menu");
+    yield* until(() => !!latest?.screenOpen, "Escape must open the pause menu from the world");
+    yield* rpc(() =>
+      pov.input({
+        sessionId,
+        sequence: ++sequence,
+        width,
+        height,
+        captured: false,
+        escape: true,
+      }),
+    );
+    yield* until(() => latest?.screenOpen === false, "Escape must close the pause menu");
     captured = true;
-    const tapJump = async () => {
-      await input([{ kind: Kind.KEY, code: 32, action: 1 }]);
-      await sleep(80);
-      await input([{ kind: Kind.KEY, code: 32, action: 0 }]);
-      await sleep(80);
-    };
-    await tapJump();
-    await tapJump();
-    await sleep(400);
-    await input([{ kind: Kind.KEY, code: 32, action: 1 }]);
-    await sleep(600);
-    await input([{ kind: Kind.KEY, code: 32, action: 0 }]);
-    await sleep(600);
-    const airborne = await liveState();
-    await sleep(600);
-    const hovering = await liveState();
+    const tapJump = () =>
+      Effect.gen(function* () {
+        yield* input([{ kind: Kind.KEY, code: 32, action: 1 }]);
+        yield* Effect.sleep(80);
+        yield* input([{ kind: Kind.KEY, code: 32, action: 0 }]);
+        yield* Effect.sleep(80);
+      });
+    yield* tapJump();
+    yield* tapJump();
+    yield* Effect.sleep(400);
+    yield* input([{ kind: Kind.KEY, code: 32, action: 1 }]);
+    yield* Effect.sleep(600);
+    yield* input([{ kind: Kind.KEY, code: 32, action: 0 }]);
+    yield* Effect.sleep(600);
+    const airborne = yield* liveState();
+    yield* Effect.sleep(600);
+    const hovering = yield* liveState();
     assert.ok(hovering.y > -58, "Double jump must enable flight and Space must ascend");
     assert.ok(Math.abs(hovering.y - airborne.y) < 0.1, "Flying must hover after releasing Space");
-    await tapJump();
-    await tapJump();
-    await sleep(1500);
-    const landed = await liveState();
+    yield* tapJump();
+    yield* tapJump();
+    yield* Effect.sleep(1500);
+    const landed = yield* liveState();
     assert.ok(landed.y < hovering.y - 1, "Double jump must disable flight");
-    process.stdout.write(
-      `${encodeJson({
-        escapeMenu: true,
-        doubleJumpFlight: true,
-        middleClick: true,
-        rightClick: true,
-        leftClick: true,
-        hotbarScroll: true,
-      })}\n`,
-    );
+    yield* printJson({
+      escapeMenu: true,
+      doubleJumpFlight: true,
+      middleClick: true,
+      rightClick: true,
+      leftClick: true,
+      hotbarScroll: true,
+    });
   } else {
-    const before = await liveState();
-    const otherBefore = await liveState(otherBotId);
+    const before = yield* liveState();
+    const otherBefore = yield* liveState(otherBotId);
     captured = true;
-    await input([{ kind: Kind.KEY, code: 87, action: 1 }]);
-    await sleep(1100);
-    await input([{ kind: Kind.KEY, code: 87, action: 0 }]);
-    const after = await liveState();
-    const otherAfter = await liveState(otherBotId);
+    yield* input([{ kind: Kind.KEY, code: 87, action: 1 }]);
+    yield* Effect.sleep(1100);
+    yield* input([{ kind: Kind.KEY, code: 87, action: 0 }]);
+    const after = yield* liveState();
+    const otherAfter = yield* liveState(otherBotId);
     assert.ok(
       Math.hypot(after.x - before.x, after.z - before.z) > 0.5,
       "W must move the controlled bot",
@@ -397,37 +452,37 @@ try {
       Math.hypot(otherAfter.x - otherBefore.x, otherAfter.z - otherBefore.z) < 0.05,
       "Input must not move another bot",
     );
-    await input([{ kind: Kind.MOVE, relative: true, x: 100, y: 30 }]);
-    await sleep(250);
-    const rotated = await liveState();
+    yield* input([{ kind: Kind.MOVE, relative: true, x: 100, y: 30 }]);
+    yield* Effect.sleep(250);
+    const rotated = yield* liveState();
     assert.notEqual(rotated.yRot, after.yRot, "Relative mouse movement must rotate the bot");
-    await input([
+    yield* input([
       { kind: Kind.KEY, code: 69, action: 1 },
       { kind: Kind.KEY, code: 69, action: 0 },
     ]);
-    await until(() => !!latest?.screenOpen, "E must open the inventory");
-    await saveFrame("interactive-inventory");
+    yield* until(() => !!latest?.screenOpen, "E must open the inventory");
+    yield* saveFrame("interactive-inventory");
     // At GUI scale 1, the first hotbar slot is at the inventory's (8, 142) offset.
-    await input([
+    yield* input([
       { kind: Kind.MOVE, x: 248 / 640, y: 247 / 360 },
       { kind: Kind.BUTTON, code: 0, action: 1 },
       { kind: Kind.BUTTON, code: 0, action: 0 },
     ]);
-    await sleep(200);
+    yield* Effect.sleep(200);
     assert.ok(
-      (await bots.getInventoryState({ instanceId, botId })).carriedItem,
+      (yield* rpc(() => bots.getInventoryState({ instanceId, botId }))).carriedItem,
       "Native inventory clicks must pick up an item",
     );
-    await input([
+    yield* input([
       { kind: Kind.BUTTON, code: 0, action: 1 },
       { kind: Kind.BUTTON, code: 0, action: 0 },
     ]);
-    await input([
+    yield* input([
       { kind: Kind.KEY, code: 69, action: 1 },
       { kind: Kind.KEY, code: 69, action: 0 },
     ]);
-    await until(() => latest?.screenOpen === false, "E must close the inventory");
-    const afterInventory = await liveState();
+    yield* until(() => latest?.screenOpen === false, "E must close the inventory");
+    const afterInventory = yield* liveState();
     assert.equal(
       afterInventory.yRot,
       rotated.yRot,
@@ -440,37 +495,37 @@ try {
     );
     width = 800;
     height = 450;
-    await input();
-    await until(
+    yield* input();
+    yield* until(
       () => latest?.width === 800 && latest.height === 450,
       "Live resize must change the encoded frame dimensions",
     );
-    await saveFrame("interactive-world");
+    yield* saveFrame("interactive-world");
     // Losing capture while W is held must release it even without a keyup event.
-    await input([{ kind: Kind.KEY, code: 87, action: 1 }]);
+    yield* input([{ kind: Kind.KEY, code: 87, action: 1 }]);
     captured = false;
-    await input();
-    await sleep(300);
-    const stopped = await liveState();
-    await sleep(500);
-    const still = await liveState();
+    yield* input();
+    yield* Effect.sleep(300);
+    const stopped = yield* liveState();
+    yield* Effect.sleep(500);
+    const still = yield* liveState();
     assert.ok(
       Math.hypot(still.x - stopped.x, still.z - stopped.z) < 0.05,
       "Release must stop held movement",
     );
     assert.ok(frameCount > 10, "Continuous frame delivery");
     // Keep the stream alive beyond the HTTP server's normal request timeout.
-    await sleep(11_000);
+    yield* Effect.sleep(11_000);
     assert.equal(streamError, undefined, "An active session must not hit the ordinary RPC timeout");
-    await saveFrame("interactive-world-settled");
-    await heartbeat.pipe(Fiber.interrupt, Effect.runPromise);
+    yield* saveFrame("interactive-world-settled");
+    yield* Fiber.interrupt(heartbeat);
     captured = true;
-    await input([{ kind: Kind.KEY, code: 87, action: 1 }]);
-    await until(() => !!streamError, "Missing heartbeats must terminate the stream");
-    await sleep(300);
-    const timedOut = await liveState();
-    await sleep(500);
-    const afterTimeout = await liveState();
+    yield* input([{ kind: Kind.KEY, code: 87, action: 1 }]);
+    yield* until(() => !!streamError, "Missing heartbeats must terminate the stream");
+    yield* Effect.sleep(300);
+    const timedOut = yield* liveState();
+    yield* Effect.sleep(500);
+    const afterTimeout = yield* liveState();
     assert.ok(
       timedOut.health > 0 && afterTimeout.health > 0,
       "The timeout probe must remain alive",
@@ -480,29 +535,37 @@ try {
       timedOut.health,
       "Damage must not interfere with the movement check",
     );
+    const positions = yield* encodeJson(
+      [timedOut, afterTimeout].map(({ x, y, z, health }) => ({ x, y, z, health })),
+    );
     assert.ok(
       Math.hypot(afterTimeout.x - timedOut.x, afterTimeout.z - timedOut.z) < 0.05,
-      `Heartbeat timeout must release held movement: ${encodeJson([timedOut, afterTimeout].map(({ x, y, z, health }) => ({ x, y, z, health })))}`,
+      `Heartbeat timeout must release held movement: ${positions}`,
     );
-    process.stdout.write(
-      `${encodeJson({
-        frameCount,
-        encodedBytes,
-        keyFrames,
-        bytesPerFrame: Math.round(encodedBytes / frameCount),
-        movement: true,
-        isolatedBots: true,
-        mouseLook: true,
-        inventoryClick: true,
-        liveResize: true,
-        releaseHeldKeys: true,
-        heartbeatTimeout: true,
-        longSession: true,
-      })}\n`,
-    );
+    yield* printJson({
+      frameCount,
+      encodedBytes,
+      keyFrames,
+      bytesPerFrame: Math.round(encodedBytes / frameCount),
+      movement: true,
+      isolatedBots: true,
+      mouseLook: true,
+      inventoryClick: true,
+      liveResize: true,
+      releaseHeldKeys: true,
+      heartbeatTimeout: true,
+      longSession: true,
+    });
   }
-} finally {
-  if (heartbeat !== undefined) await heartbeat.pipe(Fiber.interrupt, Effect.runPromise);
-  abort.abort();
-  await watching;
-}
+});
+
+const main = Effect.gen(function* () {
+  const configuredToken = yield* Config.option(Config.String("SF_POV_TEST_TOKEN"));
+  token = Option.getOrUndefined(configuredToken);
+  assert.ok(token);
+  const signal = yield* Effect.abortSignal;
+  yield* Effect.forkScoped(watch(signal));
+  yield* program;
+});
+
+NodeRuntime.runMain(main.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));

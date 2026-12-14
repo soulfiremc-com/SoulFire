@@ -1,30 +1,29 @@
 // The end-to-end harness: a real Minecraft server (Docker) with a void world, SoulFire started from
 // a local jar, and one bot on that server. Tests build their scene with server commands (RCON),
 // drive the bot through the SDK and check the result.
-import { execFile } from "node:child_process";
-import { accessSync, appendFileSync, constants, mkdirSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { promisify } from "node:util";
 import { create, type DescEnum } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import type { SoulFireBot, SoulFireClient, SoulFireOperationError } from "@soulfiremc/sdk";
 import { SoulFire } from "@soulfiremc/sdk/node";
 import {
+  type Cause,
   Config,
-  ConfigProvider,
   Console,
   Duration,
   Effect,
+  Fiber,
+  FileSystem,
   Option,
+  Path,
+  Queue,
   Record as EffectRecord,
   Schedule,
   Schema,
   Semaphore,
+  Stream,
 } from "effect";
 import { SecureRandom } from "effect/crypto";
-
-// oxlint-disable-next-line typescript/strict-void-return -- promisify uses execFile's custom promisified form; the ChildProcess return value is not used
-const execFileAsync = promisify(execFile);
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 const encodeJsonValue = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 export const encodeJson = (input: unknown): string | undefined =>
@@ -35,7 +34,7 @@ export function randomUuid(): string {
 }
 
 export const E2E_DIR = import.meta.dirname;
-const REPO_DIR = path.dirname(E2E_DIR);
+const repoDir = Path.Path.useSync((path) => path.dirname(E2E_DIR));
 
 // ---- errors ----------------------------------------------------------------------------------
 
@@ -59,6 +58,9 @@ export class CheckFailed extends Schema.TaggedError<
 }) {}
 
 export type TestError = CommandFailed | CheckFailed | SoulFireOperationError;
+
+/** The platform services tests may use: commands (`rcon`) and the file system. */
+export type E2EServices = ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem;
 
 /** Fails with `message` unless `condition` holds. */
 export const check = (condition: boolean, message: string): Effect.Effect<void, CheckFailed> =>
@@ -92,19 +94,59 @@ export const eventually = <A, E, R>(
   interval: Duration.Input = "250 millis",
 ) => Effect.retry(effect, Schedule.spaced(interval).pipe(Schedule.upTo({ duration: timeout })));
 
+/** Runs a command to completion. Fails when it can't start, exits non-zero, or outlives `timeout`. */
 const run = (
   command: string,
   args: readonly string[],
-  options: { maxBuffer?: number; timeout?: number } = {},
-) =>
-  Effect.tryPromise({
-    try: () => execFileAsync(command, [...args], options),
-    catch: (e) =>
-      CommandFailed.make({
-        command: `${command} ${args.join(" ")}`,
-        message: e instanceof Error ? e.message : String(e),
-      }),
-  });
+  options: { timeout?: Duration.Duration } = {},
+): Effect.Effect<
+  { stdout: string; stderr: string },
+  CommandFailed,
+  ChildProcessSpawner.ChildProcessSpawner
+> => {
+  const commandLine = `${command} ${args.join(" ")}`;
+  const completed = Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const handle = yield* spawner.spawn(ChildProcess.make(command, args));
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [
+          handle.stdout.pipe(Stream.decodeText, Stream.mkString),
+          handle.stderr.pipe(Stream.decodeText, Stream.mkString),
+          handle.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (exitCode !== 0) {
+        return yield* CommandFailed.make({
+          command: commandLine,
+          message: `Command failed: ${commandLine}\n${stderr}`,
+        });
+      }
+      return { stdout, stderr };
+    }),
+  ).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      Effect.fail(CommandFailed.make({ command: commandLine, message: error.message })),
+    ),
+  );
+  // Closing the scope on timeout kills the child process.
+  const { timeout } = options;
+  return timeout === undefined
+    ? completed
+    : completed.pipe(
+        Effect.timeoutOrElse({
+          duration: timeout,
+          orElse: () =>
+            Effect.fail(
+              CommandFailed.make({
+                command: commandLine,
+                message: `Command timed out after ${Duration.format(timeout)}: ${commandLine}`,
+              }),
+            ),
+        }),
+      );
+};
 
 // ---- Minecraft server ------------------------------------------------------------------------
 
@@ -114,14 +156,9 @@ const CONTAINER = "soulfire-e2e";
 const IMAGE = "itzg/minecraft-server:2026.3.2-java25";
 /** SoulFire's native version, so the bot needs no protocol translation. */
 export const MINECRAFT_VERSION = "26.3";
-function readEnvironment(name: string): string | undefined {
-  return Config.option(Config.String(name))
-    .parse(ConfigProvider.fromEnv({ preserveEmptyStrings: true }))
-    .pipe(Effect.runSync, Option.getOrUndefined);
-}
 
 /** Not 25565, so a server someone runs for play keeps its port. */
-const MINECRAFT_PORT = Number(readEnvironment("SOULFIRE_E2E_MINECRAFT_PORT") ?? 25_566);
+const minecraftPort = Config.Port("SOULFIRE_E2E_MINECRAFT_PORT").pipe(Config.withDefault(25_566));
 /** A flat world of one air layer: nothing exists that a test didn't build. */
 const VOID_WORLD = encodeJsonValue({
   layers: [{ block: "minecraft:air", height: 1 }],
@@ -144,9 +181,9 @@ const rconCommands = Semaphore.makeUnsafe(1);
 export const rcon = (
   command: string,
   { check: checkReply = true } = {},
-): Effect.Effect<string, CommandFailed> =>
+): Effect.Effect<string, CommandFailed, ChildProcessSpawner.ChildProcessSpawner> =>
   rconCommands.withPermit(
-    run("docker", ["exec", CONTAINER, "rcon-cli", command], { timeout: 10_000 }).pipe(
+    run("docker", ["exec", CONTAINER, "rcon-cli", command], { timeout: Duration.seconds(10) }).pipe(
       // Cancellation must not release the buffer while the child process is still running.
       Effect.uninterruptible,
       Effect.map(({ stdout }) => stdout.trim()),
@@ -176,11 +213,9 @@ const publishedAddress = run("docker", ["port", CONTAINER, "25565/tcp"]).pipe(
 export const stopMinecraft = run("docker", ["rm", "--force", CONTAINER]).pipe(Effect.ignore);
 
 export const saveMinecraftLog = (file: string) =>
-  run("docker", ["logs", CONTAINER], { maxBuffer: 64 * 1024 * 1024 }).pipe(
+  run("docker", ["logs", CONTAINER]).pipe(
     Effect.flatMap(({ stdout, stderr }) =>
-      Effect.sync(() => {
-        appendFileSync(file, stdout + stderr);
-      }),
+      FileSystem.FileSystem.use((fs) => fs.writeFileString(file, stdout + stderr, { flag: "a" })),
     ),
     Effect.ignore,
   );
@@ -191,10 +226,8 @@ export const startMinecraft = Effect.fn("startMinecraft")(function* ({
 }: {
   fresh: boolean;
 }) {
-  if (
-    fresh ||
-    ((yield* containerRunning) && (yield* publishedAddress) !== `127.0.0.1:${MINECRAFT_PORT}`)
-  ) {
+  const port = yield* minecraftPort;
+  if (fresh || ((yield* containerRunning) && (yield* publishedAddress) !== `127.0.0.1:${port}`)) {
     yield* stopMinecraft;
   }
   if (yield* containerRunning) {
@@ -210,7 +243,7 @@ export const startMinecraft = Effect.fn("startMinecraft")(function* ({
       "--name",
       CONTAINER,
       "--publish",
-      `127.0.0.1:${MINECRAFT_PORT}:25565`,
+      `127.0.0.1:${port}:25565`,
       ...env({
         EULA: "TRUE",
         TYPE: "VANILLA",
@@ -243,7 +276,7 @@ export const startMinecraft = Effect.fn("startMinecraft")(function* ({
   const [took] = yield* Effect.timed(ready);
   yield* Console.log(`[minecraft] ready in ${seconds(took)}`);
   yield* prepareWorld;
-  return { host: "127.0.0.1", port: MINECRAFT_PORT };
+  return { host: "127.0.0.1", port };
 });
 
 /** A world where nothing changes on its own, and a pad to spawn on (the void kills). */
@@ -274,36 +307,34 @@ function env(vars: Record<string, string>) {
 // ---- SoulFire --------------------------------------------------------------------------------
 
 /** The jar `./gradlew :dedicated-launcher:uberJar` builds, unless SOULFIRE_E2E_JAR names another. */
-export function soulfireJar() {
-  const configuredJar = readEnvironment("SOULFIRE_E2E_JAR");
-  if (configuredJar) return path.resolve(configuredJar);
-  const version = /^maven_version=(.+)$/mu.exec(
-    readFileSync(path.join(REPO_DIR, "gradle.properties"), "utf8"),
-  )?.[1];
-  return path.join(
-    REPO_DIR,
-    "dedicated-launcher",
-    "build",
-    "libs",
-    `SoulFireDedicated-${version}.jar`,
-  );
-}
+export const soulfireJar = Effect.fn("soulfireJar")(function* () {
+  const path = yield* Path.Path;
+  const configuredJar = yield* Config.option(Config.String("SOULFIRE_E2E_JAR"));
+  if (Option.isSome(configuredJar)) return path.resolve(configuredJar.value);
+  const fs = yield* FileSystem.FileSystem;
+  const root = yield* repoDir;
+  const properties = yield* fs.readFileString(path.join(root, "gradle.properties"));
+  const version = /^maven_version=(.+)$/mu.exec(properties)?.[1];
+  return path.join(root, "dedicated-launcher", "build", "libs", `SoulFireDedicated-${version}.jar`);
+});
 
 /** Java 25: SOULFIRE_E2E_JAVA, else the `java` on PATH. */
-function javaPath() {
-  const configuredJava = readEnvironment("SOULFIRE_E2E_JAVA");
-  if (configuredJava) return configuredJava;
-  for (const dir of (readEnvironment("PATH") ?? "").split(path.delimiter)) {
+const javaPath = Effect.fn("javaPath")(function* () {
+  const configuredJava = yield* Config.option(Config.String("SOULFIRE_E2E_JAVA"));
+  if (Option.isSome(configuredJava)) return configuredJava.value;
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const searchPath = yield* Config.String("PATH").pipe(Config.withDefault(""));
+  for (const dir of searchPath.split(path.sep === "\\" ? ";" : ":")) {
     const candidate = path.join(dir, "java");
-    try {
-      accessSync(candidate, constants.X_OK);
-      return candidate;
-    } catch {
-      // Not executable here. Try the next PATH entry.
-    }
+    const executable = yield* fs.stat(candidate).pipe(
+      Effect.map((info) => info.type === "File" && (info.mode & 0o111) !== 0),
+      Effect.orElseSucceed(() => false),
+    );
+    if (executable) return candidate;
   }
-  throw new Error("no java on PATH; set SOULFIRE_E2E_JAVA");
-}
+  return yield* CheckFailed.make({ message: "no java on PATH; set SOULFIRE_E2E_JAVA" });
+});
 
 const INSTANCE_NAME = "e2e";
 export const BOT_NAME = "E2EBot";
@@ -330,18 +361,40 @@ export const startSoulFire = Effect.fn("startSoulFire")(function* (
   minecraft: { host: string; port: number },
   logFile: string,
 ) {
-  yield* Console.log(`[soulfire] starting ${path.relative(REPO_DIR, jarPath)}...`);
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* repoDir;
+  yield* Console.log(`[soulfire] starting ${path.relative(root, jarPath)}...`);
   const directory = path.join(E2E_DIR, ".soulfire");
-  yield* Effect.sync(() => mkdirSync(directory, { recursive: true }));
+  yield* fs.makeDirectory(directory, { recursive: true });
+  const java = yield* javaPath();
+  // SoulFire reports log lines through a synchronous callback. The queue keeps their order, and
+  // the writer appends them to the log until the scope closes, after SoulFire has stopped.
+  const logLines = yield* Queue.unbounded<string, Cause.Done>();
+  const logWriter = yield* Stream.fromQueue(logLines).pipe(
+    Stream.runForEachArray((lines) =>
+      fs
+        .writeFileString(logFile, lines.join(""), { flag: "a" })
+        .pipe(
+          Effect.catch((error) =>
+            Console.error(`[soulfire] could not write the log: ${error.message}`),
+          ),
+        ),
+    ),
+    Effect.forkScoped,
+  );
+  yield* Effect.addFinalizer(() =>
+    Queue.end(logLines).pipe(Effect.andThen(Fiber.await(logWriter))),
+  );
   const [took, soulfire] = yield* Effect.timed(
     SoulFire.install({
       directory,
       jarPath,
-      javaPath: javaPath(),
+      javaPath: java,
       javaArgs: ["-Xms1G", "-Xmx4G"],
       startupTimeoutMs: 180_000,
       onLog: (line) => {
-        appendFileSync(logFile, `${line}\n`);
+        Queue.offerUnsafe(logLines, `${line}\n`);
       },
     }),
   );
@@ -390,7 +443,7 @@ export interface TestContext {
 /** A test: `run` builds its scene with `rcon`, drives the bot, and fails when a check fails. */
 export interface E2ETest {
   name: string;
-  run: (t: TestContext) => Effect.Effect<void, TestError>;
+  run: (t: TestContext) => Effect.Effect<void, TestError, E2EServices>;
 }
 
 /**
@@ -418,15 +471,16 @@ export const placeBot = Effect.fn("placeBot")(function* (bot: SoulFireBot, at: P
 });
 
 /** The bot's position as the server has it (not as SoulFire believes it is). */
-export const serverPosition: Effect.Effect<Pos, CommandFailed | CheckFailed> = Effect.flatMap(
-  rcon(`data get entity ${BOT_NAME} Pos`),
-  (out) => {
-    const m = /\[(-?[\d.]+)d, (-?[\d.]+)d, (-?[\d.]+)d\]/u.exec(out);
-    return m
-      ? Effect.succeed({ x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) })
-      : Effect.fail(CheckFailed.make({ message: `unexpected Pos output: ${out}` }));
-  },
-);
+export const serverPosition: Effect.Effect<
+  Pos,
+  CommandFailed | CheckFailed,
+  ChildProcessSpawner.ChildProcessSpawner
+> = Effect.flatMap(rcon(`data get entity ${BOT_NAME} Pos`), (out) => {
+  const m = /\[(-?[\d.]+)d, (-?[\d.]+)d, (-?[\d.]+)d\]/u.exec(out);
+  return m
+    ? Effect.succeed({ x: Number(m[1]), y: Number(m[2]), z: Number(m[3]) })
+    : Effect.fail(CheckFailed.make({ message: `unexpected Pos output: ${out}` }));
+});
 
 /** The block a position is in. */
 export const blockOf = (p: Pos): Pos => ({

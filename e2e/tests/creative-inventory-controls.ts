@@ -17,19 +17,17 @@ export default {
   name: "creative-inventory-controls",
   run: ({ bot, client }) =>
     Effect.gen(function* () {
-      const effectContext = yield* Effect.context();
-      const run = Effect.runPromiseWith(effectContext);
       yield* rcon("forceload add 1776 -16 1808 16");
       yield* rcon("fill 1782 63 -2 1788 63 2 stone");
       yield* rcon("fill 1782 64 -2 1788 67 2 air");
       yield* placeBot(bot, { x: 1784.5, y: 64, z: 0.5 });
       yield* rcon(`gamemode creative ${BOT_NAME}`);
       yield* bot.openInventory();
-      yield* nativeInput(client, bot, async (input) => {
-        await input.click(298, 36);
-        await input.type("diamond sword");
-        await run(
-          eventually(
+      yield* nativeInput(client, bot, (input) =>
+        Effect.gen(function* () {
+          yield* input.click(298, 36);
+          yield* input.type("diamond sword");
+          yield* eventually(
             bot.inventoryState().pipe(
               Effect.flatMap((state) =>
                 check(
@@ -41,9 +39,9 @@ export default {
               ),
             ),
             "5 seconds",
-          ),
-        );
-      });
+          );
+        }),
+      );
       yield* bot.clickInventory(0).pipe(
         Effect.retry({
           schedule: Schedule.spaced("50 millis").pipe(Schedule.upTo({ duration: "2 seconds" })),

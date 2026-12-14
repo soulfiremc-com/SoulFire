@@ -16,6 +16,7 @@ import {
   eventually,
   rcon,
   required,
+  type E2EServices,
 } from "../harness.ts";
 
 type PovInputEventInit = MessageInitShape<typeof PovInputEventSchema>;
@@ -117,7 +118,7 @@ export default {
   name: "dialog-text-limits",
   run: ({ bot, client }) =>
     Effect.gen(function* () {
-      const effectContext = yield* Effect.context();
+      const effectContext = yield* Effect.context<E2EServices>();
       const runPromise = Effect.runPromiseWith(effectContext);
       const scope = { instanceId: bot.instanceId, botId: bot.id };
       const service = client.service(BotService);

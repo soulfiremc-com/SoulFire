@@ -6,11 +6,10 @@
 //   bun run test --stop               remove the Minecraft server at the end
 //
 // SOULFIRE_E2E_JAR runs another SoulFire jar (e.g. one built from upstream, to compare).
-import { existsSync, mkdirSync, readdirSync } from "node:fs";
-import path from "node:path";
 import { parseArgs } from "node:util";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import { Schema, Cause, Console, DateTime, Effect, Result } from "effect";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Schema, Cause, Console, DateTime, Effect, FileSystem, Path, Result } from "effect";
 import {
   E2E_DIR,
   type E2ETest,
@@ -25,6 +24,14 @@ import {
 // oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
 class TestsFailed extends Schema.TaggedError<TestsFailed, { readonly brand: unique symbol }>()(
   "TestsFailed",
+  {
+    message: Schema.String,
+  },
+) {}
+
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class SetupFailed extends Schema.TaggedError<SetupFailed, { readonly brand: unique symbol }>()(
+  "SetupFailed",
   {
     message: Schema.String,
   },
@@ -46,39 +53,55 @@ const isE2ETest = (value: unknown): value is E2ETest =>
   "run" in value &&
   typeof value.run === "function";
 
-const tests: E2ETest[] = [];
-for (const file of readdirSync(path.join(E2E_DIR, "tests"))
-  .filter((f) => f.endsWith(".ts"))
-  .toSorted()) {
-  const module: unknown = await import(path.join(E2E_DIR, "tests", file));
-  if (typeof module !== "object" || module === null || !("default" in module)) {
-    throw new Error(`tests/${file} has no default export`);
+const loadTests = Effect.fn("loadTests")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const tests: E2ETest[] = [];
+  const files = (yield* fs.readDirectory(path.join(E2E_DIR, "tests")))
+    .filter((f) => f.endsWith(".ts"))
+    .toSorted();
+  for (const file of files) {
+    const module: unknown = yield* Effect.tryPromise({
+      try: () => import(path.join(E2E_DIR, "tests", file)),
+      catch: (cause) =>
+        SetupFailed.make({ message: `tests/${file} could not be loaded: ${String(cause)}` }),
+    });
+    if (typeof module !== "object" || module === null || !("default" in module)) {
+      return yield* SetupFailed.make({ message: `tests/${file} has no default export` });
+    }
+    if (!isE2ETest(module.default)) {
+      return yield* SetupFailed.make({ message: `tests/${file} does not export an E2E test` });
+    }
+    tests.push(module.default);
   }
-  if (!isE2ETest(module.default)) throw new Error(`tests/${file} does not export an E2E test`);
-  tests.push(module.default);
-}
-if (tests.length === 0) throw new Error("no tests in tests/");
-const selected = names.length > 0 ? tests.filter((t) => names.includes(t.name)) : tests;
-const unknown = names.filter((n) => !tests.some((t) => t.name === n));
-if (unknown.length > 0)
-  throw new Error(
-    `no such test: ${unknown.join(", ")} (have: ${tests.map((t) => t.name).join(", ")})`,
-  );
-
-const jar = soulfireJar();
-if (!existsSync(jar))
-  throw new Error(
-    `no SoulFire jar at ${jar}: run ./gradlew :dedicated-launcher:uberJar, or set SOULFIRE_E2E_JAR`,
-  );
+  return tests;
+});
 
 const program = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const tests = yield* loadTests();
+  if (tests.length === 0) return yield* SetupFailed.make({ message: "no tests in tests/" });
+  const selected = names.length > 0 ? tests.filter((t) => names.includes(t.name)) : tests;
+  const unknown = names.filter((n) => !tests.some((t) => t.name === n));
+  if (unknown.length > 0)
+    return yield* SetupFailed.make({
+      message: `no such test: ${unknown.join(", ")} (have: ${tests.map((t) => t.name).join(", ")})`,
+    });
+
+  const jar = yield* soulfireJar();
+  if (!(yield* fs.exists(jar)))
+    return yield* SetupFailed.make({
+      message: `no SoulFire jar at ${jar}: run ./gradlew :dedicated-launcher:uberJar, or set SOULFIRE_E2E_JAR`,
+    });
+
   const startedAt = yield* DateTime.now;
   const runDir = path.join(
     E2E_DIR,
     "runs",
     DateTime.formatIso(startedAt).replaceAll(/[:.]/gu, "-"),
   );
-  mkdirSync(runDir, { recursive: true });
+  yield* fs.makeDirectory(runDir, { recursive: true });
   yield* Console.log(`[e2e] logs in ${path.relative(process.cwd(), runDir)}`);
   // Added first, so it runs last: after the bot and SoulFire have stopped.
   yield* Effect.addFinalizer(() =>
@@ -117,4 +140,4 @@ const program = Effect.gen(function* () {
   return undefined;
 });
 
-NodeRuntime.runMain(Effect.scoped(program));
+NodeRuntime.runMain(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));

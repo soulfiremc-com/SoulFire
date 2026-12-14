@@ -29,8 +29,6 @@ export default {
     Effect.scoped(
       Effect.gen(function* () {
         const service = client.service(BotService);
-        const effectContext = yield* Effect.context();
-        const run = Effect.runPromiseWith(effectContext);
         const scope = { instanceId: bot.instanceId, botId: bot.id };
         const setText = (menuId: string, fieldId: string, text: string) =>
           Effect.tryPromise({
@@ -82,11 +80,13 @@ export default {
           "The creative search tab is missing",
         );
         yield* bot.clickContainerButton(searchTab.buttonId);
-        yield* nativeInput(client, bot, async (input) => {
-          await input.click(298, 36);
-          await input.type("§diamond sword");
-          await run(expectField(creative.menuId, "search", "diamond sword"));
-        });
+        yield* nativeInput(client, bot, (input) =>
+          Effect.gen(function* () {
+            yield* input.click(298, 36);
+            yield* input.type("§diamond sword");
+            yield* expectField(creative.menuId, "search", "diamond sword");
+          }),
+        );
         yield* Effect.sleep("2 seconds");
         for (const { input, expected } of cases) {
           yield* setText(creative.menuId, "search", input);

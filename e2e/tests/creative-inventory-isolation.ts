@@ -23,8 +23,6 @@ export default {
   name: "creative-inventory-isolation",
   run: ({ bot, client }) =>
     Effect.gen(function* () {
-      const effectContext = yield* Effect.context();
-      const run = Effect.runPromiseWith(effectContext);
       const instance = client.instance(bot.instanceId);
       const cleanup: { otherId?: string } = {};
       yield* Effect.addFinalizer(() =>
@@ -43,24 +41,30 @@ export default {
       yield* rcon(`gamemode creative ${BOT_NAME}`);
       yield* rcon(`gamemode creative ${OTHER}`);
       yield* bot.openInventory();
-      yield* nativeInput(client, bot, async (input) => {
-        await input.click(298, 36);
-        await input.type("diamond sword");
-        await run(firstItem(bot, "minecraft:diamond_sword"));
-      });
+      yield* nativeInput(client, bot, (input) =>
+        Effect.gen(function* () {
+          yield* input.click(298, 36);
+          yield* input.type("diamond sword");
+          yield* firstItem(bot, "minecraft:diamond_sword");
+        }),
+      );
       yield* other.openInventory();
-      yield* nativeInput(client, other, async (input) => {
-        await input.click(298, 36);
-        await input.type("nether star");
-        await run(firstItem(other, "minecraft:nether_star"));
-        await input.click(298, 204);
-      });
+      yield* nativeInput(client, other, (input) =>
+        Effect.gen(function* () {
+          yield* input.click(298, 36);
+          yield* input.type("nether star");
+          yield* firstItem(other, "minecraft:nether_star");
+          yield* input.click(298, 204);
+        }),
+      );
       yield* firstItem(bot, "minecraft:diamond_sword");
-      yield* nativeInput(client, bot, async (input) => {
-        await input.click(133, 78);
-        await input.click(133, 172);
-        await input.escape();
-      });
+      yield* nativeInput(client, bot, (input) =>
+        Effect.gen(function* () {
+          yield* input.click(133, 78);
+          yield* input.click(133, 172);
+          yield* input.escape;
+        }),
+      );
       yield* eventually(
         rcon(`data get entity ${BOT_NAME} Inventory`).pipe(
           Effect.flatMap((data) =>
@@ -72,14 +76,16 @@ export default {
         ),
         "5 seconds",
       );
-      yield* nativeInput(client, other, async (input) => {
-        await input.click(298, 36);
-        await input.type("nether star");
-        await run(firstItem(other, "minecraft:nether_star"));
-        await input.click(133, 78);
-        await input.click(133, 172);
-        await input.escape();
-      });
+      yield* nativeInput(client, other, (input) =>
+        Effect.gen(function* () {
+          yield* input.click(298, 36);
+          yield* input.type("nether star");
+          yield* firstItem(other, "minecraft:nether_star");
+          yield* input.click(133, 78);
+          yield* input.click(133, 172);
+          yield* input.escape;
+        }),
+      );
       yield* eventually(
         rcon(`data get entity ${OTHER} Inventory`).pipe(
           Effect.flatMap((data) =>

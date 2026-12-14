@@ -1,46 +1,35 @@
-import { readdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
-import process from "node:process";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Effect, FileSystem, Path, Record as EffectRecord, Schema } from "effect";
 
-import { Record as EffectRecord, Schema } from "effect";
+const encodePrettyJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
 
-const encodePrettyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
+const decodeJsrConfig = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
+);
 
-const JsrConfig = Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown));
-
-const repositoryRoot = process.cwd();
-const generatedDirectories = [
-  path.join(repositoryRoot, "sdk/typescript/src/generated"),
-  path.join(repositoryRoot, "sdk/python/src/soulfire"),
-];
-
-for (const directory of generatedDirectories) {
-  await formatGeneratedDirectory(directory);
-}
-await updateJsrExports();
-
-async function formatGeneratedDirectory(directory: string): Promise<void> {
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const filePath = path.join(directory, entry.name);
-    if (entry.isDirectory()) {
-      await formatGeneratedDirectory(filePath);
-      continue;
-    }
-    if (!isGeneratedSource(entry.name)) {
+const formatGeneratedDirectory = Effect.fn("formatGeneratedDirectory")(function* (
+  directory: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  for (const entry of yield* fs.readDirectory(directory, { recursive: true })) {
+    if (!isGeneratedSource(path.basename(entry))) {
       continue;
     }
 
-    const source = await readFile(filePath, "utf8");
+    const filePath = path.join(directory, entry);
+    const source = yield* fs.readFileString(filePath);
     const formatted = `${source
       .split(/\r?\n/u)
       .map((line) => line.trimEnd())
       .join("\n")
       .trimEnd()}\n`;
     if (formatted !== source) {
-      await writeFile(filePath, formatted);
+      yield* fs.writeFileString(filePath, formatted);
     }
   }
-}
+});
 
 function isGeneratedSource(fileName: string): boolean {
   return (
@@ -51,11 +40,17 @@ function isGeneratedSource(fileName: string): boolean {
   );
 }
 
-async function updateJsrExports(): Promise<void> {
+const updateJsrExports = Effect.fn("updateJsrExports")(function* (repositoryRoot: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const jsrPath = path.join(repositoryRoot, "sdk/typescript/jsr.json");
-  const jsr = Schema.decodeSync(JsrConfig)(await readFile(jsrPath, "utf8"));
+  const jsrSource = yield* fs.readFileString(jsrPath);
+  const jsr = yield* decodeJsrConfig(jsrSource);
   const generatedRoot = path.join(repositoryRoot, "sdk/typescript/src/generated");
-  const generated = await generatedTypeScriptModules(generatedRoot);
+  const generated = (yield* fs.readDirectory(generatedRoot, { recursive: true }))
+    .map((modulePath) => modulePath.split(path.sep).join("/"))
+    .filter((modulePath) => modulePath.endsWith("_pb.ts"))
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const updated = {
     ...jsr,
     exports: {
@@ -69,20 +64,15 @@ async function updateJsrExports(): Promise<void> {
       ),
     },
   };
-  await writeFile(jsrPath, `${encodePrettyJson(updated)}\n`);
-}
+  yield* fs.writeFileString(jsrPath, `${yield* encodePrettyJson(updated)}\n`);
+});
 
-async function generatedTypeScriptModules(directory: string, relative = ""): Promise<string[]> {
-  const modules: string[] = [];
-  for (const entry of await readdir(directory, { withFileTypes: true })) {
-    const entryRelative = path.posix.join(relative, entry.name);
-    if (entry.isDirectory()) {
-      modules.push(
-        ...(await generatedTypeScriptModules(path.join(directory, entry.name), entryRelative)),
-      );
-    } else if (entry.name.endsWith("_pb.ts")) {
-      modules.push(entryRelative);
-    }
-  }
-  return modules.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-}
+const program = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const repositoryRoot = process.cwd();
+  yield* formatGeneratedDirectory(path.join(repositoryRoot, "sdk/typescript/src/generated"));
+  yield* formatGeneratedDirectory(path.join(repositoryRoot, "sdk/python/src/soulfire"));
+  yield* updateJsrExports(repositoryRoot);
+});
+
+NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)));

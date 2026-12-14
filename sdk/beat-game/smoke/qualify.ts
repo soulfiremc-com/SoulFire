@@ -1,7 +1,6 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SecureRandom } from "effect/crypto";
-import path from "node:path";
 import process from "node:process";
 import {
   Console,
@@ -10,6 +9,7 @@ import {
   FileSystem,
   Number as EffectNumber,
   Option,
+  Path,
   Schema,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -23,8 +23,6 @@ class QualificationCommandFailed extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("QualificationCommandFailed", { message: Schema.String }) {}
 
-const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
-const packageDirectory = path.resolve(import.meta.dirname, "..");
 const runCount = positiveIntegerEnvironment("SOULFIRE_QUALIFICATION_RUNS", 5);
 const seed = environment("SOULFIRE_QUALIFICATION_SEED", "SoulFire beat-game qualification v1");
 const controlled = booleanEnvironment("SOULFIRE_QUALIFICATION_CONTROLLED", false);
@@ -36,12 +34,6 @@ const skipBuild = booleanEnvironment("SOULFIRE_QUALIFICATION_SKIP_BUILD", false)
 const qualificationId = environment(
   "SOULFIRE_QUALIFICATION_ID",
   `${DateTime.formatIso(DateTime.nowUnsafe()).replaceAll(/[:.]/gu, "-")}-${SecureRandom.uuidV4Unsafe()}`,
-);
-const artifactRoot = path.resolve(
-  environment(
-    "SOULFIRE_QUALIFICATION_ARTIFACT_DIR",
-    path.join(repositoryRoot, "temp", "beat-game-qualification", qualificationId),
-  ),
 );
 
 const QualificationMetrics = Schema.Struct({
@@ -75,6 +67,15 @@ interface QualificationRunResult {
 
 const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
+  const packageDirectory = path.resolve(import.meta.dirname, "..");
+  const artifactRoot = path.resolve(
+    environment(
+      "SOULFIRE_QUALIFICATION_ARTIFACT_DIR",
+      path.join(repositoryRoot, "temp", "beat-game-qualification", qualificationId),
+    ),
+  );
   yield* fs.makeDirectory(artifactRoot, { recursive: true });
   if (!skipBuild) {
     yield* runCommand("bun", ["run", "--filter", "@soulfiremc/sdk", "build"], {
@@ -112,13 +113,13 @@ const program = Effect.gen(function* () {
     );
     const result = yield* readRunResult(index, runId, artifactDirectory, exitCode);
     results.push(result);
-    yield* writeReport(results);
+    yield* writeReport(artifactRoot, results);
     if (exitCode !== 0 && !continueAfterFailure) {
       break;
     }
   }
 
-  const report = yield* writeReport(results);
+  const report = yield* writeReport(artifactRoot, results);
   const encodedReport = yield* encodePrettyJson(report);
   yield* Console.log(encodedReport);
   if (!report.qualified) {
@@ -137,6 +138,7 @@ const readRunResult = Effect.fn("readRunResult")(function* (
   exitCode: number,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   return yield* fs.readFileString(path.join(artifactDirectory, "qualification.json")).pipe(
     Effect.flatMap(decodeQualificationMetrics),
     Effect.map((metrics): QualificationRunResult => ({
@@ -159,9 +161,11 @@ const readRunResult = Effect.fn("readRunResult")(function* (
 });
 
 const writeReport = Effect.fn("writeReport")(function* (
+  artifactRoot: string,
   runResults: readonly QualificationRunResult[],
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const completed = runResults.flatMap(({ metrics }) =>
     metrics?.completed === true ? [metrics] : [],
   );

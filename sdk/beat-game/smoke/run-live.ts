@@ -7,7 +7,7 @@ import { SoulFire } from "@soulfiremc/sdk/node";
 import { Effect, Fiber, Schema, Stream } from "effect";
 import { readEnvironment } from "./environment.ts";
 
-const jsonLine = Schema.encodeSync(
+const jsonLine = Schema.encodeEffect(
   Schema.fromJsonString(Schema.Unknown, {
     replacer: (_: string, value: unknown) => (typeof value === "bigint" ? value.toString() : value),
   }),
@@ -64,14 +64,13 @@ await Effect.gen(function* () {
       Effect.forkScoped(
         memberRun.events.pipe(
           Stream.runForEach((event) =>
-            Effect.sync(() => {
-              process.stdout.write(
-                `${jsonLine({
-                  kind: "beat-game-event",
-                  memberRunId: memberRun.id,
-                  event,
-                })}\n`,
-              );
+            Effect.gen(function* () {
+              const line = yield* jsonLine({
+                kind: "beat-game-event",
+                memberRunId: memberRun.id,
+                event,
+              });
+              process.stdout.write(`${line}\n`);
               if (event.type !== "checkpoint-saved") {
                 return;
               }
@@ -80,12 +79,11 @@ await Effect.gen(function* () {
                 configuration.crashAfterCheckpoints !== undefined &&
                 savedCheckpoints >= configuration.crashAfterCheckpoints
               ) {
-                process.stderr.write(
-                  `${jsonLine({
-                    kind: "intentional-hard-crash",
-                    savedCheckpoints,
-                  })}\n`,
-                );
+                const crash = yield* jsonLine({
+                  kind: "intentional-hard-crash",
+                  savedCheckpoints,
+                });
+                process.stderr.write(`${crash}\n`);
                 process.exit(75);
               }
             }),
@@ -99,12 +97,11 @@ await Effect.gen(function* () {
     concurrency: "unbounded",
     discard: true,
   });
-  process.stdout.write(
-    `${jsonLine({
-      kind: "beat-game-completed",
-      result,
-    })}\n`,
-  );
+  const completed = yield* jsonLine({
+    kind: "beat-game-completed",
+    result,
+  });
+  process.stdout.write(`${completed}\n`);
 }).pipe(Effect.scoped, Effect.runPromise);
 
 function requiredEnvironment(name: string): string {

@@ -1,7 +1,13 @@
-import { readFile, readdir } from "node:fs/promises";
-import { extname, join, relative } from "node:path";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Effect, FileSystem, Path, Schema } from "effect";
 
-const sourceRoot = new URL("../src/", import.meta.url);
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class PublicSdkBoundaryViolation extends Schema.TaggedError<
+  PublicSdkBoundaryViolation,
+  { readonly brand: unique symbol }
+>()("PublicSdkBoundaryViolation", { message: Schema.String }) {}
+
 const forbidden = [
   /@soulfiremc\/sdk\/generated\//u,
   /sdk\/typescript\/src/u,
@@ -10,33 +16,31 @@ const forbidden = [
   /AutomationService/u,
 ];
 
-const files = await collect(sourceRoot);
-const violations: string[] = [];
+const program = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const sourceRoot = yield* path.fromFileUrl(new URL("../src/", import.meta.url));
+  const packageRoot = path.dirname(sourceRoot);
+  const files = (yield* fs.readDirectory(sourceRoot, { recursive: true }))
+    .filter((file) => path.extname(file) === ".ts")
+    .map((file) => path.join(sourceRoot, file));
 
-for (const file of files) {
-  const source = await readFile(file, "utf8");
-  for (const pattern of forbidden) {
-    if (pattern.test(source)) {
-      violations.push(`${relative(new URL("..", sourceRoot).pathname, file)}: ${pattern}`);
+  const violations: string[] = [];
+  for (const file of files) {
+    const source = yield* fs.readFileString(file);
+    for (const pattern of forbidden) {
+      if (pattern.test(source)) {
+        violations.push(`${path.relative(packageRoot, file)}: ${pattern}`);
+      }
     }
   }
-}
 
-if (violations.length > 0) {
-  throw new Error(`Beat-game package crossed the public SDK boundary:\n${violations.join("\n")}`);
-}
-
-async function collect(directoryUrl: URL): Promise<string[]> {
-  const directory = directoryUrl.pathname;
-  const entries = await readdir(directory, { withFileTypes: true });
-  const results: string[] = [];
-  for (const entry of entries) {
-    const path = join(directory, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...(await collect(new URL(`${entry.name}/`, directoryUrl))));
-    } else if (extname(entry.name) === ".ts") {
-      results.push(path);
-    }
+  if (violations.length > 0) {
+    return yield* PublicSdkBoundaryViolation.make({
+      message: `Beat-game package crossed the public SDK boundary:\n${violations.join("\n")}`,
+    });
   }
-  return results;
-}
+  return undefined;
+});
+
+NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)));

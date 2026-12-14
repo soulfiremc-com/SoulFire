@@ -11,6 +11,7 @@ import {
   eventually,
   placeBot,
   rcon,
+  type E2EServices,
 } from "../harness.ts";
 
 const OBJECTIVE = "sf_scroll";
@@ -46,7 +47,7 @@ export default {
   name: "dialog-scroll-capture",
   run: ({ bot, client }) =>
     Effect.gen(function* () {
-      const effectContext = yield* Effect.context();
+      const effectContext = yield* Effect.context<E2EServices>();
       const runPromise = Effect.runPromiseWith(effectContext);
       yield* rcon("forceload add 2496 0 2511 15");
       yield* rcon("fill 2496 63 0 2511 63 15 stone");
