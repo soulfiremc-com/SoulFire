@@ -1,11 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
-import { once } from "node:events";
 import { createReadStream } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import net from "node:net";
+import { Effect, Stream } from "effect";
 
-import { extractTarGz, extractZip } from "./archive.js";
+import { extractTarGz, extractZip, ioOperations, type IoOperations } from "./archive.js";
+
+// Each install step takes `onError`, which receives the original validation,
+// network, or Node.js error of every failure.
 
 const RELEASES_API = "https://api.github.com/repos/soulfiremc-com/SoulFire/releases";
 
@@ -20,18 +23,35 @@ interface GitHubRelease {
   tag_name?: string;
 }
 
-export async function requireLocalFile(value: string, description: string): Promise<string> {
+/// Runs `use`, then `cleanup`, even when `use` fails or is interrupted. Like a
+/// `finally` block, a failed cleanup fails the result.
+function withCleanup<A, E>(
+  use: Effect.Effect<A, E>,
+  cleanup: Effect.Effect<unknown, E>,
+): Effect.Effect<A, E> {
+  return Effect.acquireUseRelease(
+    Effect.void,
+    () => use,
+    () => Effect.asVoid(cleanup),
+  );
+}
+
+export function requireLocalFile<E>(
+  value: string,
+  description: string,
+  onError: (cause: unknown) => E,
+): Effect.Effect<string, E> {
   const resolved = path.resolve(value);
-  let metadata;
-  try {
-    metadata = await stat(resolved);
-  } catch (cause) {
-    throw new Error(`${description} does not exist: ${resolved}`, { cause });
-  }
-  if (!metadata.isFile()) {
-    throw new Error(`${description} is not a file: ${resolved}`);
-  }
-  return resolved;
+  return Effect.tryPromise({
+    try: () => stat(resolved),
+    catch: (cause) => onError(new Error(`${description} does not exist: ${resolved}`, { cause })),
+  }).pipe(
+    Effect.flatMap((metadata) =>
+      metadata.isFile()
+        ? Effect.succeed(resolved)
+        : Effect.fail(onError(new Error(`${description} is not a file: ${resolved}`))),
+    ),
+  );
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -66,38 +86,48 @@ function parseGitHubAsset(asset: Readonly<Record<string, unknown>>): GitHubAsset
   };
 }
 
-export async function resolveRelease(
+export function resolveRelease<E>(
   version: string | undefined,
   fetchImplementation: typeof globalThis.fetch,
-): Promise<Required<Pick<GitHubRelease, "assets" | "tag_name">>> {
-  const requestedVersion = version?.trim();
-  if (version !== undefined && !requestedVersion) {
-    throw new TypeError("SoulFire version must not be empty");
-  }
+  onError: (cause: unknown) => E,
+): Effect.Effect<Required<Pick<GitHubRelease, "assets" | "tag_name">>, E> {
+  const io = ioOperations(onError);
+  return Effect.gen(function* () {
+    const requestedVersion = version?.trim();
+    if (version !== undefined && !requestedVersion) {
+      return yield* io.fail(new TypeError("SoulFire version must not be empty"));
+    }
 
-  const endpoint =
-    requestedVersion === undefined
-      ? `${RELEASES_API}/latest`
-      : `${RELEASES_API}/tags/${encodeURIComponent(requestedVersion)}`;
-  const response = await fetchImplementation(endpoint, {
-    headers: {
-      Accept: "application/vnd.github+json",
-      "User-Agent": "@soulfiremc/sdk",
-      "X-GitHub-Api-Version": "2022-11-28",
-    },
+    const endpoint =
+      requestedVersion === undefined
+        ? `${RELEASES_API}/latest`
+        : `${RELEASES_API}/tags/${encodeURIComponent(requestedVersion)}`;
+    const response = yield* io.promise((signal) =>
+      fetchImplementation(endpoint, {
+        headers: {
+          Accept: "application/vnd.github+json",
+          "User-Agent": "@soulfiremc/sdk",
+          "X-GitHub-Api-Version": "2022-11-28",
+        },
+        signal,
+      }),
+    );
+    if (!response.ok) {
+      return yield* io.fail(
+        new Error(`Failed to fetch SoulFire release metadata (${response.status})`),
+      );
+    }
+
+    const body: unknown = yield* io.promise(() => response.json());
+    const release = parseGitHubRelease(body);
+    if (!release.tag_name || !Array.isArray(release.assets)) {
+      return yield* io.fail(new Error("SoulFire release metadata was incomplete"));
+    }
+    return {
+      assets: release.assets,
+      tag_name: release.tag_name,
+    };
   });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch SoulFire release metadata (${response.status})`);
-  }
-
-  const release = parseGitHubRelease(await response.json());
-  if (!release.tag_name || !Array.isArray(release.assets)) {
-    throw new Error("SoulFire release metadata was incomplete");
-  }
-  return {
-    assets: release.assets,
-    tag_name: release.tag_name,
-  };
 }
 
 export function resolveDedicatedAsset(
@@ -118,127 +148,181 @@ export function resolveDedicatedAsset(
   };
 }
 
-export async function ensureJvm(
+export function ensureJvm<E>(
   jvmDirectory: string,
   fetchImplementation: typeof globalThis.fetch,
-): Promise<string> {
-  const javaPath = path.join(
-    getJavaHome(jvmDirectory),
-    "bin",
-    process.platform === "win32" ? "java.exe" : "java",
-  );
-  if (await exists(javaPath)) {
-    return javaPath;
-  }
-
-  const os = detectOs();
-  const architecture = detectArchitecture();
-  const metadataUrl =
-    "https://api.adoptium.net/v3/assets/latest/25/hotspot" +
-    `?architecture=${architecture}&image_type=jre&os=${os}&vendor=eclipse`;
-  const response = await fetchImplementation(metadataUrl);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch JVM metadata (${response.status})`);
-  }
-
-  const releases: unknown = await response.json();
-  const latest = Array.isArray(releases) && isRecord(releases[0]) ? releases[0] : undefined;
-  const binary = isRecord(latest?.["binary"]) ? latest["binary"] : undefined;
-  const packageMetadata = isRecord(binary?.["package"]) ? binary["package"] : undefined;
-  const checksum = optionalString(packageMetadata?.["checksum"]);
-  const downloadUrl = optionalString(packageMetadata?.["link"]);
-  const releaseName = optionalString(latest?.["release_name"]);
-  if (!checksum || !downloadUrl || !releaseName) {
-    throw new Error("JVM metadata was incomplete");
-  }
-
-  const temporaryRoot = path.join(path.dirname(jvmDirectory), `.jvm-25-${randomUUID()}`);
-  const archivePath = `${temporaryRoot}.download`;
-  await mkdir(temporaryRoot, { recursive: true });
-
-  try {
-    await downloadFile(downloadUrl, archivePath, checksum, fetchImplementation);
-    if (downloadUrl.endsWith(".zip")) {
-      await extractZip(archivePath, temporaryRoot);
-    } else if (downloadUrl.endsWith(".tar.gz")) {
-      await extractTarGz(archivePath, temporaryRoot);
-    } else {
-      throw new Error("Unsupported JVM archive type");
+  onError: (cause: unknown) => E,
+): Effect.Effect<string, E> {
+  const io = ioOperations(onError);
+  return Effect.gen(function* () {
+    const javaPath = path.join(
+      getJavaHome(jvmDirectory),
+      "bin",
+      process.platform === "win32" ? "java.exe" : "java",
+    );
+    if (yield* exists(javaPath)) {
+      return javaPath;
     }
 
-    const extractedJvm = path.join(temporaryRoot, `${releaseName}-jre`);
+    const os = yield* io.attempt(detectOs);
+    const architecture = yield* io.attempt(detectArchitecture);
+    const metadataUrl =
+      "https://api.adoptium.net/v3/assets/latest/25/hotspot" +
+      `?architecture=${architecture}&image_type=jre&os=${os}&vendor=eclipse`;
+    const response = yield* io.promise((signal) => fetchImplementation(metadataUrl, { signal }));
+    if (!response.ok) {
+      return yield* io.fail(new Error(`Failed to fetch JVM metadata (${response.status})`));
+    }
+
+    const releases: unknown = yield* io.promise(() => response.json());
+    const latest = Array.isArray(releases) && isRecord(releases[0]) ? releases[0] : undefined;
+    const binary = isRecord(latest?.["binary"]) ? latest["binary"] : undefined;
+    const packageMetadata = isRecord(binary?.["package"]) ? binary["package"] : undefined;
+    const checksum = optionalString(packageMetadata?.["checksum"]);
+    const downloadUrl = optionalString(packageMetadata?.["link"]);
+    const releaseName = optionalString(latest?.["release_name"]);
+    if (!checksum || !downloadUrl || !releaseName) {
+      return yield* io.fail(new Error("JVM metadata was incomplete"));
+    }
+
+    const temporaryRoot = path.join(path.dirname(jvmDirectory), `.jvm-25-${randomUUID()}`);
+    const archivePath = `${temporaryRoot}.download`;
+    yield* io.promise(() => mkdir(temporaryRoot, { recursive: true }));
+
+    yield* withCleanup(
+      installJvm(io, {
+        archivePath,
+        checksum,
+        downloadUrl,
+        extractedJvm: path.join(temporaryRoot, `${releaseName}-jre`),
+        fetchImplementation,
+        jvmDirectory,
+        onError,
+        temporaryRoot,
+      }),
+      io
+        .promise(() => rm(archivePath, { force: true }))
+        .pipe(
+          Effect.andThen(io.promise(() => rm(temporaryRoot, { force: true, recursive: true }))),
+        ),
+    );
+
+    return javaPath;
+  });
+}
+
+interface JvmInstall<E> {
+  readonly archivePath: string;
+  readonly checksum: string;
+  readonly downloadUrl: string;
+  readonly extractedJvm: string;
+  readonly fetchImplementation: typeof globalThis.fetch;
+  readonly jvmDirectory: string;
+  readonly onError: (cause: unknown) => E;
+  readonly temporaryRoot: string;
+}
+
+/// Downloads and extracts the JVM into the temporary root, then moves it to
+/// `jvmDirectory`. The caller removes the temporary files.
+function installJvm<E>(io: IoOperations<E>, install: JvmInstall<E>): Effect.Effect<void, E> {
+  const { archivePath, downloadUrl, extractedJvm, jvmDirectory, onError, temporaryRoot } = install;
+  return Effect.gen(function* () {
+    yield* downloadFile(
+      io,
+      downloadUrl,
+      archivePath,
+      install.checksum,
+      install.fetchImplementation,
+    );
+    yield* downloadUrl.endsWith(".zip")
+      ? extractZip(archivePath, temporaryRoot, onError)
+      : downloadUrl.endsWith(".tar.gz")
+        ? extractTarGz(archivePath, temporaryRoot, onError)
+        : io.fail(new Error("Unsupported JVM archive type"));
+
     const extractedJava = path.join(
       getJavaHome(extractedJvm),
       "bin",
       process.platform === "win32" ? "java.exe" : "java",
     );
-    if (!(await exists(extractedJava))) {
-      throw new Error("Extracted JVM is missing the Java executable");
-    }
+    yield* exists(extractedJava).pipe(
+      Effect.flatMap((found) =>
+        found ? Effect.void : io.fail(new Error("Extracted JVM is missing the Java executable")),
+      ),
+    );
 
-    await rm(jvmDirectory, { force: true, recursive: true });
-    await rename(extractedJvm, jvmDirectory);
-  } finally {
-    await rm(archivePath, { force: true });
-    await rm(temporaryRoot, { force: true, recursive: true });
-  }
-
-  return javaPath;
+    yield* io.promise(() => rm(jvmDirectory, { force: true, recursive: true }));
+    yield* io.promise(() => rename(extractedJvm, jvmDirectory));
+  });
 }
 
-export async function ensureDownload(
+export function ensureDownload<E>(
   url: string,
   destination: string,
   checksum: string,
   fetchImplementation: typeof globalThis.fetch,
-): Promise<void> {
-  if ((await exists(destination)) && (await sha256File(destination)) === checksum) {
-    return;
-  }
+  onError: (cause: unknown) => E,
+): Effect.Effect<void, E> {
+  const io = ioOperations(onError);
+  return Effect.gen(function* () {
+    if ((yield* exists(destination)) && (yield* sha256File(io, destination)) === checksum) {
+      return;
+    }
 
-  await mkdir(path.dirname(destination), { recursive: true });
-  const temporaryPath = `${destination}.${randomUUID()}.download`;
-  try {
-    await downloadFile(url, temporaryPath, checksum, fetchImplementation);
-    await rm(destination, { force: true });
-    await rename(temporaryPath, destination);
-  } finally {
-    await rm(temporaryPath, { force: true });
-  }
+    yield* io.promise(() => mkdir(path.dirname(destination), { recursive: true }));
+    const temporaryPath = `${destination}.${randomUUID()}.download`;
+    yield* withCleanup(
+      downloadFile(io, url, temporaryPath, checksum, fetchImplementation).pipe(
+        Effect.andThen(io.promise(() => rm(destination, { force: true }))),
+        Effect.andThen(io.promise(() => rename(temporaryPath, destination))),
+      ),
+      io.promise(() => rm(temporaryPath, { force: true })),
+    );
+  });
 }
 
-async function downloadFile(
+/// Streams `url` into a new file at `destination` and checks its SHA-256
+/// checksum. The file handle closes even when the download fails or is
+/// interrupted.
+function downloadFile<E>(
+  io: IoOperations<E>,
   url: string,
   destination: string,
   checksum: string,
   fetchImplementation: typeof globalThis.fetch,
-): Promise<void> {
-  const response = await fetchImplementation(url);
-  if (!response.ok || response.body === null) {
-    throw new Error(`Download failed for ${url} (${response.status})`);
-  }
+): Effect.Effect<void, E> {
+  return Effect.gen(function* () {
+    const response = yield* io.promise((signal) => fetchImplementation(url, { signal }));
+    const body =
+      response.ok && response.body !== null
+        ? response.body
+        : yield* io.fail(new Error(`Download failed for ${url} (${response.status})`));
 
-  const file = await import("node:fs/promises").then(({ open }) => open(destination, "wx"));
-  const hash = createHash("sha256");
-  try {
-    const reader = response.body.getReader();
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      await file.write(value);
-      hash.update(value);
-    }
-    await file.sync();
-  } finally {
-    await file.close();
-  }
+    const hash = createHash("sha256");
+    yield* Effect.acquireUseRelease(
+      io.promise(() => open(destination, "wx")),
+      (file) =>
+        Stream.fromReadableStream({ evaluate: () => body, onError: io.onError }).pipe(
+          Stream.runForEach((chunk) =>
+            io
+              .promise(() => file.write(chunk))
+              .pipe(
+                Effect.andThen(
+                  Effect.sync(() => {
+                    hash.update(chunk);
+                  }),
+                ),
+              ),
+          ),
+          Effect.andThen(io.promise(() => file.sync())),
+        ),
+      (file) => io.promise(() => file.close()),
+    );
 
-  const actualChecksum = hash.digest("hex");
-  if (actualChecksum !== checksum.toLowerCase()) {
-    throw new Error("Downloaded file checksum verification failed");
-  }
+    yield* hash.digest("hex") === checksum.toLowerCase()
+      ? Effect.void
+      : io.fail(new Error("Downloaded file checksum verification failed"));
+  });
 }
 
 export function requireSha256Digest(digest: string, label: string): string {
@@ -249,40 +333,47 @@ export function requireSha256Digest(digest: string, label: string): string {
   return match[1].toLowerCase();
 }
 
-async function sha256File(filePath: string): Promise<string> {
+function sha256File<E>(io: IoOperations<E>, filePath: string): Effect.Effect<string, E> {
   const hash = createHash("sha256");
-  const stream = createReadStream(filePath);
-  for await (const chunk of stream) {
-    const data: unknown = chunk;
-    if (!Buffer.isBuffer(data)) {
-      throw new TypeError(`Reading ${filePath} returned a non-binary chunk`);
-    }
-    hash.update(data);
-  }
-  return hash.digest("hex");
+  return Stream.fromAsyncIterable(createReadStream(filePath), io.onError).pipe(
+    Stream.runForEach((chunk: unknown) =>
+      Buffer.isBuffer(chunk)
+        ? Effect.sync(() => {
+            hash.update(chunk);
+          })
+        : io.fail(new TypeError(`Reading ${filePath} returned a non-binary chunk`)),
+    ),
+    Effect.map(() => hash.digest("hex")),
+  );
 }
 
-export async function findAvailablePort(): Promise<number> {
-  const server = net.createServer();
-  server.listen(0, "127.0.0.1");
-  // `once` rejects when the server emits "error" before it listens.
-  await once(server, "listening");
-  const address = server.address();
-  server.close();
-  if (!address || typeof address === "string") {
-    throw new Error("Failed to select an available port");
-  }
-  await once(server, "close");
-  return address.port;
+/// Asks the operating system for a free loopback port. The probe server
+/// closes also when the Effect is interrupted.
+export function findAvailablePort<E>(onError: (cause: unknown) => E): Effect.Effect<number, E> {
+  return Effect.callback((resume) => {
+    const server = net.createServer();
+    server.once("error", (cause) => {
+      resume(Effect.fail(onError(cause)));
+    });
+    server.once("listening", () => {
+      const address = server.address();
+      server.close(() => {
+        resume(
+          !address || typeof address === "string"
+            ? Effect.fail(onError(new Error("Failed to select an available port")))
+            : Effect.succeed(address.port),
+        );
+      });
+    });
+    server.listen(0, "127.0.0.1");
+    return Effect.sync(() => {
+      server.close();
+    });
+  });
 }
 
-async function exists(target: string): Promise<boolean> {
-  try {
-    await stat(target);
-    return true;
-  } catch {
-    return false;
-  }
+function exists(target: string): Effect.Effect<boolean> {
+  return Effect.isSuccess(ioOperations(() => undefined).promise(() => stat(target)));
 }
 
 function detectArchitecture(): string {

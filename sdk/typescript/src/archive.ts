@@ -1,8 +1,9 @@
 import { createReadStream } from "node:fs";
-import { link, mkdir, open, readFile, realpath, symlink } from "node:fs/promises";
+import { link, mkdir, open, readFile, realpath, symlink, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, createGunzip, inflateRaw } from "node:zlib";
+import { Effect } from "effect";
 
 const inflateRawAsync = promisify(inflateRaw);
 
@@ -11,6 +12,25 @@ const DEFAULT_FILE_MODE = 0o644;
 const S_IFMT = 0o17_0000;
 const S_IFLNK = 0o12_0000;
 
+/// Runs synchronous and Promise work as Effects. Every failure goes through
+/// `onError` with the original validation or Node.js error as its argument.
+export interface IoOperations<E> {
+  readonly attempt: <A>(evaluate: () => A) => Effect.Effect<A, E>;
+  /// Interrupting the Effect aborts `signal`.
+  readonly promise: <A>(evaluate: (signal: AbortSignal) => Promise<A>) => Effect.Effect<A, E>;
+  readonly fail: (cause: Error) => Effect.Effect<never, E>;
+  readonly onError: (cause: unknown) => E;
+}
+
+export function ioOperations<E>(onError: (cause: unknown) => E): IoOperations<E> {
+  return {
+    attempt: (evaluate) => Effect.try({ try: evaluate, catch: onError }),
+    promise: (evaluate) => Effect.tryPromise({ try: evaluate, catch: onError }),
+    fail: (cause) => Effect.fail(onError(cause)),
+    onError,
+  };
+}
+
 interface Link {
   readonly entryPath: string;
   readonly target: string;
@@ -18,222 +38,422 @@ interface Link {
 
 /// Collects links until every regular file exists, so no file write can follow
 /// a link that came from the archive.
-class PendingLinks {
+class PendingLinks<E> {
   readonly #hardLinks: Link[] = [];
   readonly #symbolicLinks: Link[] = [];
   readonly #destination: string;
+  readonly #io: IoOperations<E>;
 
-  public constructor(destination: string) {
+  public constructor(destination: string, io: IoOperations<E>) {
     this.#destination = destination;
+    this.#io = io;
   }
 
-  public addHardLink(name: string, target: string): void {
-    this.#hardLinks.push({
-      entryPath: resolveEntryPath(this.#destination, name),
-      target: resolveEntryPath(this.#destination, target),
+  public addHardLink(name: string, target: string): Effect.Effect<void, E> {
+    return this.#io.attempt(() => {
+      this.#hardLinks.push({
+        entryPath: resolveEntryPath(this.#destination, name),
+        target: resolveEntryPath(this.#destination, target),
+      });
     });
   }
 
-  public addSymbolicLink(name: string, target: string): void {
-    const entryPath = resolveEntryPath(this.#destination, name);
-    if (path.isAbsolute(target) || /^[A-Za-z]:/u.test(target)) {
-      throw new Error(`Archive link ${name} has an absolute target: ${target}`);
-    }
-    requireInside(this.#destination, path.resolve(path.dirname(entryPath), target), name);
-    this.#symbolicLinks.push({ entryPath, target });
+  public addSymbolicLink(name: string, target: string): Effect.Effect<void, E> {
+    return this.#io.attempt(() => {
+      const entryPath = resolveEntryPath(this.#destination, name);
+      if (path.isAbsolute(target) || /^[A-Za-z]:/u.test(target)) {
+        throw new Error(`Archive link ${name} has an absolute target: ${target}`);
+      }
+      requireInside(this.#destination, path.resolve(path.dirname(entryPath), target), name);
+      this.#symbolicLinks.push({ entryPath, target });
+    });
   }
 
-  public async create(): Promise<void> {
-    for (const { entryPath, target } of this.#hardLinks) {
-      await mkdir(path.dirname(entryPath), { recursive: true });
-      await link(target, entryPath);
-    }
+  public create(): Effect.Effect<void, E> {
+    const io = this.#io;
+    const destination = this.#destination;
+    const hardLinks = this.#hardLinks;
+    const symbolicLinks = this.#symbolicLinks;
+    return Effect.gen(function* () {
+      for (const { entryPath, target } of hardLinks) {
+        yield* makeParentDirectory(io, entryPath);
+        yield* io.promise(() => link(target, entryPath));
+      }
 
-    const realDestination = await realpath(this.#destination);
-    for (const { entryPath, target } of this.#symbolicLinks) {
-      await mkdir(path.dirname(entryPath), { recursive: true });
-      // An earlier link can redirect this link's parent directory.
-      requireInside(realDestination, await realpath(path.dirname(entryPath)), entryPath);
-      await symlink(target, entryPath);
-    }
+      const realDestination = yield* io.promise(() => realpath(destination));
+      for (const { entryPath, target } of symbolicLinks) {
+        yield* makeParentDirectory(io, entryPath);
+        // An earlier link can redirect this link's parent directory.
+        yield* requireRealParentInside(io, realDestination, entryPath);
+        yield* io.promise(() => symlink(target, entryPath));
+      }
+    });
   }
+}
+
+function makeParentDirectory<E>(io: IoOperations<E>, entryPath: string): Effect.Effect<void, E> {
+  return Effect.asVoid(io.promise(() => mkdir(path.dirname(entryPath), { recursive: true })));
+}
+
+function makeEntryDirectory<E>(
+  io: IoOperations<E>,
+  root: string,
+  name: string,
+): Effect.Effect<void, E> {
+  return io
+    .attempt(() => resolveEntryPath(root, name))
+    .pipe(
+      Effect.flatMap((directory) => io.promise(() => mkdir(directory, { recursive: true }))),
+      Effect.asVoid,
+    );
+}
+
+function requireRealParentInside<E>(
+  io: IoOperations<E>,
+  realDestination: string,
+  entryPath: string,
+): Effect.Effect<void, E> {
+  return io
+    .promise(() => realpath(path.dirname(entryPath)))
+    .pipe(
+      Effect.flatMap((realParent) =>
+        io.attempt(() => {
+          requireInside(realDestination, realParent, entryPath);
+        }),
+      ),
+    );
+}
+
+/// Creates the file for entry `name`, writes it with `write`, and closes it
+/// even when the write fails or is interrupted. A failed close fails the
+/// extraction, as it did in a `finally` block.
+function writeEntryFile<E>(
+  io: IoOperations<E>,
+  root: string,
+  name: string,
+  mode: number,
+  write: (file: FileHandle) => Effect.Effect<unknown, E>,
+): Effect.Effect<void, E> {
+  return Effect.gen(function* () {
+    const entryPath = yield* io.attempt(() => resolveEntryPath(root, name));
+    yield* makeParentDirectory(io, entryPath);
+    yield* Effect.acquireUseRelease(
+      // Like tar, apply the archive's mode on creation so the umask still applies.
+      io.promise(() => open(entryPath, "w", mode & 0o777 || DEFAULT_FILE_MODE)),
+      write,
+      (file) => io.promise(() => file.close()),
+    );
+  });
 }
 
 /// Extracts a ZIP archive into `destination`.
 ///
 /// Supports stored and deflated entries, and checks each entry's size and
 /// CRC-32. Rejects encrypted and ZIP64 archives and entries that escape
-/// `destination`.
-export async function extractZip(archivePath: string, destination: string): Promise<void> {
-  const root = path.resolve(destination);
-  const archive = await readFile(archivePath);
-  const end = findEndOfCentralDirectory(archive);
-  const entryCount = archive.readUInt16LE(end + 10);
-  const directoryOffset = archive.readUInt32LE(end + 16);
-  if (entryCount === 0xff_ff || directoryOffset === 0xff_ff_ff_ff) {
-    throw new Error("ZIP64 archives are not supported");
-  }
+/// `destination`. Each failure goes through `onError` with the original error.
+export function extractZip<E>(
+  archivePath: string,
+  destination: string,
+  onError: (cause: unknown) => E,
+): Effect.Effect<void, E> {
+  const io = ioOperations(onError);
+  return Effect.gen(function* () {
+    const root = path.resolve(destination);
+    const archive = yield* io.promise(() => readFile(archivePath));
+    const { entryCount, directoryOffset } = yield* io.attempt(() => readCentralDirectory(archive));
 
-  const links = new PendingLinks(root);
-  let offset = directoryOffset;
-  for (let index = 0; index < entryCount; index++) {
-    if (archive.readUInt32LE(offset) !== 0x02_01_4b_50) {
-      throw new Error("ZIP central directory is corrupt");
-    }
-    const madeBy = archive.readUInt16LE(offset + 4) >> 8;
-    const flags = archive.readUInt16LE(offset + 8);
-    const method = archive.readUInt16LE(offset + 10);
-    const checksum = archive.readUInt32LE(offset + 16);
-    const compressedSize = archive.readUInt32LE(offset + 20);
-    const size = archive.readUInt32LE(offset + 24);
-    const nameLength = archive.readUInt16LE(offset + 28);
-    const extraLength = archive.readUInt16LE(offset + 30);
-    const commentLength = archive.readUInt16LE(offset + 32);
-    const externalAttributes = archive.readUInt32LE(offset + 38);
-    const localOffset = archive.readUInt32LE(offset + 42);
-    const name = archive.toString("utf8", offset + 46, offset + 46 + nameLength);
-    offset += 46 + nameLength + extraLength + commentLength;
-
-    if ((flags & 0x1) !== 0) {
-      throw new Error(`ZIP entry is encrypted: ${name}`);
-    }
-    if (name.endsWith("/")) {
-      await mkdir(resolveEntryPath(root, name), { recursive: true });
-      continue;
+    const links = new PendingLinks(root, io);
+    let offset = directoryOffset;
+    for (let index = 0; index < entryCount; index++) {
+      const entry = yield* readZipEntryAt(io, archive, offset);
+      offset = entry.nextOffset;
+      if (entry.name.endsWith("/")) {
+        yield* makeEntryDirectory(io, root, entry.name);
+      } else {
+        yield* extractZipFile(io, archive, entry, root, links);
+      }
     }
 
-    if (archive.readUInt32LE(localOffset) !== 0x04_03_4b_50) {
-      throw new Error(`ZIP local header is corrupt: ${name}`);
-    }
-    const dataStart =
-      localOffset +
-      30 +
-      archive.readUInt16LE(localOffset + 26) +
-      archive.readUInt16LE(localOffset + 28);
-    const compressed = archive.subarray(dataStart, dataStart + compressedSize);
-    if (compressed.length !== compressedSize) {
-      throw new Error(`ZIP entry is truncated: ${name}`);
-    }
+    yield* links.create();
+  });
+}
 
-    let content: Buffer;
-    if (method === 0) {
-      content = compressed;
-    } else if (method === 8) {
-      content = await inflateRawAsync(compressed);
-    } else {
-      throw new Error(`ZIP entry ${name} uses unsupported compression method ${method}`);
-    }
-    if (content.length !== size || crc32(content) !== checksum) {
-      throw new Error(`ZIP entry failed verification: ${name}`);
-    }
+function readZipEntryAt<E>(
+  io: IoOperations<E>,
+  archive: Buffer,
+  offset: number,
+): Effect.Effect<ZipEntry, E> {
+  return io.attempt(() => readZipEntry(archive, offset));
+}
+
+function extractZipFile<E>(
+  io: IoOperations<E>,
+  archive: Buffer,
+  entry: ZipEntry,
+  root: string,
+  links: PendingLinks<E>,
+): Effect.Effect<void, E> {
+  return Effect.gen(function* () {
+    const { name } = entry;
+    const compressed = yield* io.attempt(() => readZipEntryData(archive, entry));
+    const content = yield* inflateZipEntry(io, entry, compressed);
+    yield* io.attempt(() => {
+      if (content.length !== entry.size || crc32(content) !== entry.checksum) {
+        throw new Error(`ZIP entry failed verification: ${name}`);
+      }
+    });
 
     // Unix tools store the file mode in the upper half of the attributes.
-    const mode = madeBy === 3 ? externalAttributes >>> 16 : 0;
-    if ((mode & S_IFMT) === S_IFLNK) {
-      links.addSymbolicLink(name, content.toString("utf8"));
-      continue;
-    }
-    const entryPath = resolveEntryPath(root, name);
-    await mkdir(path.dirname(entryPath), { recursive: true });
-    // Like tar, apply the archive's mode on creation so the umask still applies.
-    const file = await open(entryPath, "w", mode & 0o777 || DEFAULT_FILE_MODE);
-    try {
-      await file.writeFile(content);
-    } finally {
-      await file.close();
-    }
-  }
+    const mode = entry.madeBy === 3 ? entry.externalAttributes >>> 16 : 0;
+    yield* (mode & S_IFMT) === S_IFLNK
+      ? links.addSymbolicLink(name, content.toString("utf8"))
+      : writeEntryFile(io, root, name, mode, (file) => io.promise(() => file.writeFile(content)));
+  });
+}
 
-  await links.create();
+function inflateZipEntry<E>(
+  io: IoOperations<E>,
+  entry: ZipEntry,
+  compressed: Buffer,
+): Effect.Effect<Buffer, E> {
+  if (entry.method === 0) {
+    return Effect.succeed(compressed);
+  }
+  if (entry.method === 8) {
+    return io.promise(() => inflateRawAsync(compressed));
+  }
+  return io.fail(
+    new Error(`ZIP entry ${entry.name} uses unsupported compression method ${entry.method}`),
+  );
 }
 
 /// Extracts a gzip-compressed tar archive into `destination`.
 ///
 /// Supports ustar, PAX, and GNU long-name entries, including directories,
 /// symbolic links, and hard links. Rejects entries that escape `destination`.
-export async function extractTarGz(archivePath: string, destination: string): Promise<void> {
+/// Each failure goes through `onError` with the original error.
+export function extractTarGz<E>(
+  archivePath: string,
+  destination: string,
+  onError: (cause: unknown) => E,
+): Effect.Effect<void, E> {
+  const io = ioOperations(onError);
   const root = path.resolve(destination);
-  const reader = new ByteReader(createReadStream(archivePath).pipe(createGunzip()));
-  const links = new PendingLinks(root);
-  let overrides: { path?: string; linkPath?: string; size?: number } = {};
+  const links = new PendingLinks(root, io);
+  return Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const source = createReadStream(archivePath);
+      const gunzip = createGunzip();
+      // `pipe` does not forward read errors. Destroy the gunzip stream with
+      // them, so the reader fails instead of waiting for data that never comes.
+      source.once("error", (error) => {
+        gunzip.destroy(error);
+      });
+      return { source, reader: new ByteReader(source.pipe(gunzip), io) };
+    }),
+    ({ reader }) => extractTarEntries(reader, root, links, io),
+    ({ source, reader }) =>
+      reader.close().pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            source.destroy();
+          }),
+        ),
+      ),
+  ).pipe(Effect.andThen(links.create()));
+}
 
-  try {
+interface TarOverrides {
+  path?: string;
+  linkPath?: string;
+  size?: number;
+}
+
+function extractTarEntries<E>(
+  reader: ByteReader<E>,
+  root: string,
+  links: PendingLinks<E>,
+  io: IoOperations<E>,
+): Effect.Effect<void, E> {
+  return Effect.gen(function* () {
+    let overrides: TarOverrides = {};
     for (;;) {
-      const header = await reader.read(BLOCK_SIZE);
+      const header = yield* reader.read(BLOCK_SIZE);
       if (header === undefined || header.every((byte) => byte === 0)) {
         break;
       }
-      verifyTarChecksum(header);
-
-      const type = String.fromCodePoint(header[156] ?? 0);
-      const size = overrides.size ?? parseTarNumber(header.subarray(124, 136));
-      const padding = (BLOCK_SIZE - (size % BLOCK_SIZE)) % BLOCK_SIZE;
-      const prefix = readTarString(header.subarray(345, 500));
-      const headerName = readTarString(header.subarray(0, 100));
-      const name = overrides.path ?? (prefix ? `${prefix}/${headerName}` : headerName);
-      const linkName = overrides.linkPath ?? readTarString(header.subarray(157, 257));
-      const mode = parseTarNumber(header.subarray(100, 108));
-
-      switch (type) {
-        case "x": {
-          overrides = parsePaxHeaders(await reader.readExactly(size));
-          await reader.skip(padding);
-          continue;
-        }
-        case "L": {
-          overrides = { ...overrides, path: readTarString(await reader.readExactly(size)) };
-          await reader.skip(padding);
-          continue;
-        }
-        case "K": {
-          overrides = { ...overrides, linkPath: readTarString(await reader.readExactly(size)) };
-          await reader.skip(padding);
-          continue;
-        }
-        case "0":
-        case "\0":
-        case "7": {
-          const entryPath = resolveEntryPath(root, name);
-          await mkdir(path.dirname(entryPath), { recursive: true });
-          const file = await open(entryPath, "w", mode & 0o777 || DEFAULT_FILE_MODE);
-          try {
-            await reader.consume(size, async (chunk) => {
-              await file.write(chunk);
-            });
-          } finally {
-            await file.close();
-          }
-          break;
-        }
-        case "5": {
-          await mkdir(resolveEntryPath(root, name), { recursive: true });
-          await reader.skip(size);
-          break;
-        }
-        case "2": {
-          links.addSymbolicLink(name, linkName);
-          await reader.skip(size);
-          break;
-        }
-        case "1": {
-          links.addHardLink(name, linkName);
-          await reader.skip(size);
-          break;
-        }
-        default: {
-          // Global PAX headers, devices, and FIFOs have nothing to extract.
-          await reader.skip(size);
-          break;
-        }
-      }
-      await reader.skip(padding);
-      overrides = {};
+      const entry = yield* readTarHeaderWith(io, header, overrides);
+      overrides = yield* extractTarEntry(reader, entry, overrides, root, links, io);
     }
-  } finally {
-    await reader.close();
-  }
+  });
+}
 
-  await links.create();
+function readTarHeaderWith<E>(
+  io: IoOperations<E>,
+  header: Buffer,
+  overrides: TarOverrides,
+): Effect.Effect<TarHeader, E> {
+  return io.attempt(() => readTarHeader(header, overrides));
+}
+
+/// Extracts one entry and returns the overrides for the next header.
+function extractTarEntry<E>(
+  reader: ByteReader<E>,
+  entry: TarHeader,
+  overrides: TarOverrides,
+  root: string,
+  links: PendingLinks<E>,
+  io: IoOperations<E>,
+): Effect.Effect<TarOverrides, E> {
+  return Effect.gen(function* () {
+    const { name, size, padding } = entry;
+    switch (entry.type) {
+      case "x": {
+        const data = yield* reader.readExactly(size);
+        const next = yield* io.attempt(() => parsePaxHeaders(data));
+        yield* reader.skip(padding);
+        return next;
+      }
+      case "L": {
+        const data = yield* reader.readExactly(size);
+        yield* reader.skip(padding);
+        return { ...overrides, path: readTarString(data) };
+      }
+      case "K": {
+        const data = yield* reader.readExactly(size);
+        yield* reader.skip(padding);
+        return { ...overrides, linkPath: readTarString(data) };
+      }
+      case "0":
+      case "\0":
+      case "7": {
+        yield* writeEntryFile(io, root, name, entry.mode, (file) =>
+          reader.consume(size, (chunk) => io.promise(() => file.write(chunk))),
+        );
+        break;
+      }
+      case "5": {
+        yield* makeEntryDirectory(io, root, name);
+        yield* reader.skip(size);
+        break;
+      }
+      case "2": {
+        yield* links.addSymbolicLink(name, entry.linkName);
+        yield* reader.skip(size);
+        break;
+      }
+      case "1": {
+        yield* links.addHardLink(name, entry.linkName);
+        yield* reader.skip(size);
+        break;
+      }
+      default: {
+        // Global PAX headers, devices, and FIFOs have nothing to extract.
+        yield* reader.skip(size);
+        break;
+      }
+    }
+    yield* reader.skip(padding);
+    return {};
+  });
+}
+
+interface ZipEntry {
+  readonly name: string;
+  readonly madeBy: number;
+  readonly method: number;
+  readonly checksum: number;
+  readonly compressedSize: number;
+  readonly size: number;
+  readonly externalAttributes: number;
+  readonly localOffset: number;
+  readonly nextOffset: number;
+}
+
+function readCentralDirectory(archive: Buffer): { entryCount: number; directoryOffset: number } {
+  const end = findEndOfCentralDirectory(archive);
+  const entryCount = archive.readUInt16LE(end + 10);
+  const directoryOffset = archive.readUInt32LE(end + 16);
+  if (entryCount === 0xff_ff || directoryOffset === 0xff_ff_ff_ff) {
+    throw new Error("ZIP64 archives are not supported");
+  }
+  return { entryCount, directoryOffset };
+}
+
+function readZipEntry(archive: Buffer, offset: number): ZipEntry {
+  if (archive.readUInt32LE(offset) !== 0x02_01_4b_50) {
+    throw new Error("ZIP central directory is corrupt");
+  }
+  const madeBy = archive.readUInt16LE(offset + 4) >> 8;
+  const flags = archive.readUInt16LE(offset + 8);
+  const method = archive.readUInt16LE(offset + 10);
+  const checksum = archive.readUInt32LE(offset + 16);
+  const compressedSize = archive.readUInt32LE(offset + 20);
+  const size = archive.readUInt32LE(offset + 24);
+  const nameLength = archive.readUInt16LE(offset + 28);
+  const extraLength = archive.readUInt16LE(offset + 30);
+  const commentLength = archive.readUInt16LE(offset + 32);
+  const externalAttributes = archive.readUInt32LE(offset + 38);
+  const localOffset = archive.readUInt32LE(offset + 42);
+  const name = archive.toString("utf8", offset + 46, offset + 46 + nameLength);
+  if ((flags & 0x1) !== 0) {
+    throw new Error(`ZIP entry is encrypted: ${name}`);
+  }
+  return {
+    name,
+    madeBy,
+    method,
+    checksum,
+    compressedSize,
+    size,
+    externalAttributes,
+    localOffset,
+    nextOffset: offset + 46 + nameLength + extraLength + commentLength,
+  };
+}
+
+function readZipEntryData(archive: Buffer, entry: ZipEntry): Buffer {
+  const { localOffset, compressedSize, name } = entry;
+  if (archive.readUInt32LE(localOffset) !== 0x04_03_4b_50) {
+    throw new Error(`ZIP local header is corrupt: ${name}`);
+  }
+  const dataStart =
+    localOffset +
+    30 +
+    archive.readUInt16LE(localOffset + 26) +
+    archive.readUInt16LE(localOffset + 28);
+  const compressed = archive.subarray(dataStart, dataStart + compressedSize);
+  if (compressed.length !== compressedSize) {
+    throw new Error(`ZIP entry is truncated: ${name}`);
+  }
+  return compressed;
+}
+
+interface TarHeader {
+  readonly type: string;
+  readonly name: string;
+  readonly linkName: string;
+  readonly mode: number;
+  readonly size: number;
+  readonly padding: number;
+}
+
+function readTarHeader(
+  header: Buffer,
+  overrides: { path?: string; linkPath?: string; size?: number },
+): TarHeader {
+  verifyTarChecksum(header);
+  const size = overrides.size ?? parseTarNumber(header.subarray(124, 136));
+  const prefix = readTarString(header.subarray(345, 500));
+  const headerName = readTarString(header.subarray(0, 100));
+  return {
+    type: String.fromCodePoint(header[156] ?? 0),
+    name: overrides.path ?? (prefix ? `${prefix}/${headerName}` : headerName),
+    linkName: overrides.linkPath ?? readTarString(header.subarray(157, 257)),
+    mode: parseTarNumber(header.subarray(100, 108)),
+    size,
+    padding: (BLOCK_SIZE - (size % BLOCK_SIZE)) % BLOCK_SIZE,
+  };
 }
 
 function findEndOfCentralDirectory(archive: Buffer): number {
@@ -331,69 +551,95 @@ function parsePaxHeaders(data: Buffer): { path?: string; linkPath?: string; size
 }
 
 /// Reads exact byte counts from a stream of chunks.
-class ByteReader {
+class ByteReader<E> {
   readonly #iterator: AsyncIterator<unknown>;
+  readonly #io: IoOperations<E>;
   #pending: Buffer = Buffer.alloc(0);
 
-  public constructor(stream: AsyncIterable<unknown>) {
+  public constructor(stream: AsyncIterable<unknown>, io: IoOperations<E>) {
     this.#iterator = stream[Symbol.asyncIterator]();
+    this.#io = io;
   }
 
-  /// Returns `undefined` when the stream ends before the first byte.
-  public async read(length: number): Promise<Buffer | undefined> {
-    while (this.#pending.length < length) {
-      if (!(await this.#fill())) {
-        if (this.#pending.length === 0) {
-          return undefined;
+  /// Succeeds with `undefined` when the stream ends before the first byte.
+  public read(length: number): Effect.Effect<Buffer | undefined, E> {
+    return Effect.gen({ self: this }, function* () {
+      while (this.#pending.length < length) {
+        if (!(yield* this.#fill())) {
+          if (this.#pending.length === 0) {
+            return undefined;
+          }
+          return yield* this.#io.fail(new Error("Archive ended unexpectedly"));
         }
-        throw new Error("Archive ended unexpectedly");
       }
-    }
-    const result = this.#pending.subarray(0, length);
-    this.#pending = this.#pending.subarray(length);
-    return result;
-  }
-
-  public async readExactly(length: number): Promise<Buffer> {
-    const chunks: Buffer[] = [];
-    await this.consume(length, (chunk) => {
-      chunks.push(chunk);
-      return Promise.resolve();
+      const result = this.#pending.subarray(0, length);
+      this.#pending = this.#pending.subarray(length);
+      return result;
     });
-    return Buffer.concat(chunks);
   }
 
-  public async consume(length: number, handle: (chunk: Buffer) => Promise<void>): Promise<void> {
-    let remaining = length;
-    while (remaining > 0) {
-      if (this.#pending.length === 0 && !(await this.#fill())) {
-        throw new Error("Archive ended unexpectedly");
+  public readExactly(length: number): Effect.Effect<Buffer, E> {
+    const chunks: Buffer[] = [];
+    return this.consume(length, (chunk) =>
+      Effect.sync(() => {
+        chunks.push(chunk);
+      }),
+    ).pipe(Effect.map(() => Buffer.concat(chunks)));
+  }
+
+  public consume(
+    length: number,
+    handle: (chunk: Buffer) => Effect.Effect<unknown, E>,
+  ): Effect.Effect<void, E> {
+    return Effect.gen({ self: this }, function* () {
+      let remaining = length;
+      while (remaining > 0) {
+        const chunk = yield* this.#take(remaining);
+        remaining -= chunk.length;
+        yield* handle(chunk);
       }
-      const chunk = this.#pending.subarray(0, Math.min(remaining, this.#pending.length));
+    });
+  }
+
+  /// Takes at most `length` pending bytes, reading more when none are pending.
+  #take(length: number): Effect.Effect<Buffer, E> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.#pending.length === 0 && !(yield* this.#fill())) {
+        return yield* this.#io.fail(new Error("Archive ended unexpectedly"));
+      }
+      const chunk = this.#pending.subarray(0, Math.min(length, this.#pending.length));
       this.#pending = this.#pending.subarray(chunk.length);
-      remaining -= chunk.length;
-      await handle(chunk);
-    }
+      return chunk;
+    });
   }
 
-  public skip(length: number): Promise<void> {
-    return this.consume(length, () => Promise.resolve());
+  public skip(length: number): Effect.Effect<void, E> {
+    return this.consume(length, () => Effect.void);
   }
 
-  public async close(): Promise<void> {
-    await this.#iterator.return?.();
+  /// Ends the iterator, which destroys the gunzip stream.
+  public close(): Effect.Effect<void, E> {
+    return Effect.asVoid(
+      this.#io.promise(() => this.#iterator.return?.() ?? Promise.resolve(undefined)),
+    );
   }
 
-  async #fill(): Promise<boolean> {
-    const next = await this.#iterator.next();
-    if (next.done === true) {
-      return false;
-    }
-    const value: unknown = next.value;
-    if (!Buffer.isBuffer(value)) {
-      throw new TypeError("Archive stream returned a non-binary chunk");
-    }
-    this.#pending = this.#pending.length === 0 ? value : Buffer.concat([this.#pending, value]);
-    return true;
+  #fill(): Effect.Effect<boolean, E> {
+    return this.#io
+      .promise(() => this.#iterator.next())
+      .pipe(
+        Effect.flatMap((next) => {
+          if (next.done === true) {
+            return Effect.succeed(false);
+          }
+          const value: unknown = next.value;
+          if (!Buffer.isBuffer(value)) {
+            return this.#io.fail(new TypeError("Archive stream returned a non-binary chunk"));
+          }
+          this.#pending =
+            this.#pending.length === 0 ? value : Buffer.concat([this.#pending, value]);
+          return Effect.succeed(true);
+        }),
+      );
   }
 }

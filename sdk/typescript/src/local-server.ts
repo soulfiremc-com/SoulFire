@@ -51,12 +51,10 @@ export function installLocalServer(
     const directory = path.resolve(options.directory ?? ".soulfire");
     yield* installIO("install.mkdir", () => mkdir(directory, { recursive: true }));
     const managedJvmDirectory = path.join(directory, "jvm-25");
-    const javaPath = yield* installIO("install.java", (signal) =>
+    const javaPath = yield* installStep("install.java", (onError) =>
       options.javaPath === undefined
-        ? ensureJvm(managedJvmDirectory, (input, init) =>
-            fetchImplementation(input, { ...init, signal }),
-          )
-        : requireLocalFile(options.javaPath, "Java executable"),
+        ? ensureJvm(managedJvmDirectory, fetchImplementation, onError)
+        : requireLocalFile(options.javaPath, "Java executable", onError),
     );
     const javaHome =
       options.javaPath === undefined
@@ -66,10 +64,8 @@ export function installLocalServer(
     let installedVersion = "local";
     const localJarPath = options.jarPath;
     if (localJarPath === undefined) {
-      const release = yield* installIO("install.release", (signal) =>
-        resolveRelease(options.version, (input, init) =>
-          fetchImplementation(input, { ...init, signal }),
-        ),
+      const release = yield* installStep("install.release", (onError) =>
+        resolveRelease(options.version, fetchImplementation, onError),
       );
       const jar = yield* Effect.try({
         try: () => resolveDedicatedAsset(release, options.version),
@@ -80,19 +76,17 @@ export function installLocalServer(
         try: () => requireSha256Digest(jar.digest, "SoulFire release"),
         catch: (cause) => operationError("install.release", cause),
       });
-      yield* installIO("install.download", (signal) =>
-        ensureDownload(jar.browser_download_url, jarPath, digest, (input, init) =>
-          fetchImplementation(input, { ...init, signal }),
-        ),
+      yield* installStep("install.download", (onError) =>
+        ensureDownload(jar.browser_download_url, jarPath, digest, fetchImplementation, onError),
       );
       installedVersion = release.tag_name;
     } else
-      jarPath = yield* installIO("install.jar", () =>
-        requireLocalFile(localJarPath, "SoulFire JAR"),
+      jarPath = yield* installStep("install.jar", (onError) =>
+        requireLocalFile(localJarPath, "SoulFire JAR", onError),
       );
     const runDirectory = path.join(directory, "server");
     yield* installIO("install.mkdir", () => mkdir(runDirectory, { recursive: true }));
-    const port = options.port ?? (yield* installIO("install.port", () => findAvailablePort()));
+    const port = options.port ?? (yield* installStep("install.port", findAvailablePort));
     if (!Number.isSafeInteger(port) || port < 1 || port > 65_535)
       return yield* Effect.fail(
         operationError(
@@ -288,4 +282,15 @@ function installIO<A>(
   return Effect.tryPromise({ try: call, catch: (cause) => operationError(operation, cause) }).pipe(
     Effect.withSpan(operation),
   );
+}
+
+/// Runs one install step. Its failures become `operation` errors with the
+/// original error as the cause.
+function installStep<A>(
+  operation: string,
+  step: (
+    onError: (cause: unknown) => SoulFireOperationError,
+  ) => Effect.Effect<A, SoulFireOperationError>,
+): Effect.Effect<A, SoulFireOperationError> {
+  return step((cause) => operationError(operation, cause)).pipe(Effect.withSpan(operation));
 }

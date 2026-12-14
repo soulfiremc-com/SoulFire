@@ -42,6 +42,7 @@ import {
   GoToTaskSchema,
 } from "../src/generated/soulfire/task_pb.js";
 import { SoulFire } from "../src/index.js";
+import { operationError } from "../src/errors.js";
 import { resolveRelease } from "../src/local-server.js";
 import { goals } from "../src/pathfinding.js";
 import { makeEffectHttpClientFetch } from "../src/platform.js";
@@ -760,6 +761,8 @@ function registerExamplePlugin(
   });
 }
 
+const installReleaseError = (cause: unknown) => operationError("install.release", cause);
+
 describe("release resolution", () => {
   effectTest("uses the latest official SoulFire release by default", () =>
     Effect.gen(function* () {
@@ -771,7 +774,7 @@ describe("release resolution", () => {
           }),
         ),
       );
-      const release = yield* Effect.promise(() => resolveRelease(undefined, fetch));
+      const release = yield* resolveRelease(undefined, fetch, installReleaseError);
       expect(release.tag_name).toBe("2.9.1");
       expect(fetch).toHaveBeenCalledWith(
         "https://api.github.com/repos/soulfiremc-com/SoulFire/releases/latest",
@@ -794,7 +797,7 @@ describe("release resolution", () => {
           }),
         ),
       );
-      yield* Effect.promise(() => resolveRelease("release/candidate", fetch));
+      yield* resolveRelease("release/candidate", fetch, installReleaseError);
       expect(fetch).toHaveBeenCalledWith(
         "https://api.github.com/repos/soulfiremc-com/SoulFire/releases/tags/release%2Fcandidate",
         expect.anything(),
