@@ -350,7 +350,9 @@
     "typescript/parameter-properties": "error",
     "import/extensions": "error",
     "import/newline-after-import": "error",
-    // Unstable Effect modules such as effect/http are allowed. HTTP goes through HttpClient.
+    // Keep this off for application code. The rule protects published libraries whose users would
+    // inherit unstable Effect modules, so .oxlint-effect.json turns it back on for the published
+    // packages only.
     "effecttsgo/unstable-api-usage": "off"
   },
   "overrides": [

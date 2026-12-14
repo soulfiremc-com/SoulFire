@@ -42,6 +42,10 @@
     "**/*.cjs"
   ],
   "rules": {
+    // Keep this off for application code. The rule protects published libraries whose users would
+    // inherit unstable Effect modules, so the override below turns it back on for the
+    // published packages only.
+    "effecttsgo/unstable-api-usage": "off",
     // Start collection and string rules in services. Existing project rules remain in force elsewhere.
     "effecttsgo/prefer-effect-array": "off",
     "effecttsgo/prefer-effect-string": "off",
@@ -107,6 +111,11 @@
     ]
   },
   "overrides": [
+    {
+      // Published packages expose their Effect usage to downstream users, so they track unstable APIs.
+      "files": ["sdk/typescript/src/**", "sdk/beat-game/src/**"],
+      "rules": { "effecttsgo/unstable-api-usage": "error" }
+    },
     {
       // Service code is the first target for Effect collection and string APIs.
       "files": ["**/services/**/*.ts", "**/effect/**/*.ts"],
