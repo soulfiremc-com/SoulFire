@@ -6,6 +6,7 @@ import {
   type BeatGamePortalWorkspace,
 } from "./model.js";
 import type { BeatGamePlannerDecision } from "./planner.js";
+import { randomUuid } from "./uuid.js";
 
 const SKILL_HISTORY_LIMIT = 64;
 const PORTAL_WORKSPACE_HISTORY_LIMIT = 16;
@@ -52,7 +53,7 @@ export function startOrResumeDurableSkill(
   checkpoint: BeatGameCheckpoint,
   decision: ActionDecision,
   now: string,
-  createId: () => string = () => crypto.randomUUID(),
+  createId: () => string = randomUuid,
 ): BeatGameCheckpoint {
   const kind = durableSkillKindForDecision(decision);
   if (kind === undefined) {
@@ -99,7 +100,7 @@ export function startDurableSkillIfIdle(
   kind: BeatGameDurableSkillKind,
   action: string,
   now: string,
-  createId: () => string = () => crypto.randomUUID(),
+  createId: () => string = randomUuid,
 ): BeatGameCheckpoint {
   const current = checkpoint.activeSkill;
   if (current !== undefined) {

@@ -151,6 +151,7 @@ import {
   InMemoryBeatGameCheckpointStore,
   type BeatGameCheckpointStore,
 } from "./stores.js";
+import { randomUuid } from "./uuid.js";
 
 type EventInput<T extends BeatGameEvent = BeatGameEvent> = T extends BeatGameEvent
   ? Omit<T, "sequence" | "timestamp" | "runId" | "instanceId" | "botId" | "phase">
@@ -1376,8 +1377,7 @@ export function beatGameWithDriver(
   options: BeatGameOptions = {},
 ): Effect.Effect<BeatGameRun, BeatGameError, Scope.Scope> {
   return Effect.gen(function* () {
-    // oxlint-disable-next-line effecttsgo/crypto-random-uuid-in-effect -- Keep cryptographically generated identifiers across supported runtimes.
-    const runId = options.runId ?? crypto.randomUUID();
+    const runId = options.runId ?? randomUuid();
     const teamId = options.team?.teamId ?? runId;
     const store = options.checkpointStore ?? new InMemoryBeatGameCheckpointStore();
     const coordinator = options.coordinator ?? new InMemoryBeatGameCoordinator();
@@ -1635,8 +1635,7 @@ export function beatGameTeamWithDrivers(
     return Effect.die(new RangeError("beatGameTeamWithDrivers needs at least one driver"));
   }
   return Effect.gen(function* () {
-    // oxlint-disable-next-line effecttsgo/crypto-random-uuid-in-effect -- Keep cryptographically generated identifiers across supported runtimes.
-    const teamId = options.teamId ?? crypto.randomUUID();
+    const teamId = options.teamId ?? randomUuid();
     const store = options.checkpointStore ?? new InMemoryBeatGameCheckpointStore();
     const coordinator = options.coordinator ?? new InMemoryBeatGameCoordinator();
     const runs = yield* Effect.forEach(
@@ -1859,7 +1858,7 @@ function runNightShelterAction(
         planner: {
           ...withSkill.planner,
           currentAction: NIGHT_SHELTER_ACTION,
-          currentActionId: crypto.randomUUID(),
+          currentActionId: randomUuid(),
           retryCount: 0,
           updatedAt: now,
         },
@@ -3743,7 +3742,7 @@ function runDecisionWithRetry(
               checkpoint.planner.currentAction === action &&
               checkpoint.planner.currentActionId !== undefined
                 ? checkpoint.planner.currentActionId
-                : crypto.randomUUID(),
+                : randomUuid(),
             retryCount: number - 1,
             updatedAt: now,
           },
@@ -3952,7 +3951,7 @@ function executeDecision(
     ...originalState,
     driver: withTaskIdempotency(
       originalState.driver,
-      actionCheckpoint.planner.currentActionId ?? crypto.randomUUID(),
+      actionCheckpoint.planner.currentActionId ?? randomUuid(),
       DateTime.toDateUtc(DateTime.makeUnsafe(startedAtMs + originalState.strategy.actionTimeoutMs)),
       observationFingerprint,
     ),
@@ -20666,8 +20665,7 @@ function reservePortalWorkspace(
     const frame = yield* resolvePortalBuildFrame(state.driver, current);
     const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const workspace: BeatGamePortalWorkspace = {
-      // oxlint-disable-next-line effecttsgo/crypto-random-uuid-in-effect -- Keep cryptographically generated identifiers across supported runtimes.
-      workspaceId: `${checkpoint.activeSkill?.skillId ?? crypto.randomUUID()}:portal`,
+      workspaceId: `${checkpoint.activeSkill?.skillId ?? randomUuid()}:portal`,
       origin: frame.origin,
       axis: frame.axis,
       method: preferCasting ? "CAST" : "OBSIDIAN",
