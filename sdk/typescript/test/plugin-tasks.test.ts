@@ -2,8 +2,8 @@ import { create, createRegistry, type Registry } from "@bufbuild/protobuf";
 import { anyPack, anyUnpack } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect } from "effect";
-import { describe, expect, it } from "bun:test";
-import { effectTest, runEffectTest } from "./effect-test.js";
+import { describe, expect } from "bun:test";
+import { effectTest } from "./effect-test.js";
 import { SoulFireStateError } from "../src/errors.js";
 import {
   EchoRequestSchema,
@@ -85,20 +85,18 @@ describe("reflective plugin tasks", () => {
     }),
   );
 
-  it.each([
+  effectTest.each([
     { name: "input", registry: () => createRegistry() },
     { name: "result", registry: () => createRegistry(EchoRequestSchema) },
   ])("returns a missing $name descriptor through the typed error channel", ({ registry }) =>
-    runEffectTest(() =>
-      Effect.gen(function* () {
-        const { plugin, tasks, inputs } = fixture(registry());
-        const error = yield* Effect.flip(plugin.startTask(tasks, inputTypeUrl, {}));
-        expect(error).toBeInstanceOf(SoulFireStateError);
-        if (!(error instanceof SoulFireStateError)) throw error;
-        expect(error.cause).toBeInstanceOf(SoulFirePluginDescriptorError);
-        expect(inputs).toHaveLength(0);
-      }),
-    ),
+    Effect.gen(function* () {
+      const { plugin, tasks, inputs } = fixture(registry());
+      const error = yield* Effect.flip(plugin.startTask(tasks, inputTypeUrl, {}));
+      expect(error).toBeInstanceOf(SoulFireStateError);
+      if (!(error instanceof SoulFireStateError)) throw error;
+      expect(error.cause).toBeInstanceOf(SoulFirePluginDescriptorError);
+      expect(inputs).toHaveLength(0);
+    }),
   );
 
   effectTest("rejects unadvertised tasks before transport work", () =>

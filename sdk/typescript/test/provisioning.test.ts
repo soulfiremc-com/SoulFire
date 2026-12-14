@@ -2,8 +2,8 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import { Cause, Deferred, Effect, Exit, Fiber, FiberSet, Scope } from "effect";
 import assert from "node:assert/strict";
-import { describe, expect, it, vi } from "bun:test";
-import { effectTest, runEffectTest } from "./effect-test.js";
+import { describe, expect, vi } from "bun:test";
+import { effectTest } from "./effect-test.js";
 import { SoulFire as NodeSoulFire } from "../src/node.js";
 import { SoulFire as BunSoulFire } from "../src/bun.js";
 import * as LocalServer from "../src/local-server.js";
@@ -179,72 +179,68 @@ function server(
 }
 
 describe("named bot setup", () => {
-  it.each([NodeSoulFire, BunSoulFire])(
+  effectTest.each([NodeSoulFire, BunSoulFire])(
     "installs automatically and releases the managed server",
     (entry) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const fixture = server();
-          let closed = false;
-          const close = Effect.sync(() => {
-            closed = true;
-          });
-          const controller: LocalServer.LocalServerHandle = {
-            info: {
-              baseUrl: "http://localhost",
-              directory: ".soulfire",
-              jarPath: "server.jar",
-              javaPath: "java",
-              pid: 1,
-              runDirectory: ".soulfire/server",
-              version: "test",
-            },
-            token: "token",
-            isRunning: () => !closed,
-            logs: () => [],
-            restart: () => Effect.void,
-            stop: () => close,
-            close: () => close,
-          };
-          // Restore the spies when the test scope closes, also after a failure.
-          const install = yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              vi
-                .spyOn(LocalServer, "installLocalServer")
-                .mockReturnValue(
-                  Effect.acquireRelease(Effect.succeed(controller), (handle) => handle.close()),
-                ),
-            ),
-            (spy) =>
-              Effect.sync(() => {
-                spy.mockRestore();
-              }),
-          );
-          yield* Effect.acquireRelease(
-            Effect.sync(() =>
-              vi.spyOn(SoulFire, "connectManaged").mockReturnValue(fixture.connect),
-            ),
-            (spy) =>
-              Effect.sync(() => {
-                spy.mockRestore();
-              }),
-          );
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const bot = yield* entry.createBot({
-                server: "localhost:25565",
-                username: "Builder",
-              });
-              expect(bot.state.player?.health).toBe(20);
-              yield* bot.connect();
-              expect(fixture.subscriptions).toBe(1);
+      Effect.gen(function* () {
+        const fixture = server();
+        let closed = false;
+        const close = Effect.sync(() => {
+          closed = true;
+        });
+        const controller: LocalServer.LocalServerHandle = {
+          info: {
+            baseUrl: "http://localhost",
+            directory: ".soulfire",
+            jarPath: "server.jar",
+            javaPath: "java",
+            pid: 1,
+            runDirectory: ".soulfire/server",
+            version: "test",
+          },
+          token: "token",
+          isRunning: () => !closed,
+          logs: () => [],
+          restart: () => Effect.void,
+          stop: () => close,
+          close: () => close,
+        };
+        // Restore the spies when the test scope closes, also after a failure.
+        const install = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            vi
+              .spyOn(LocalServer, "installLocalServer")
+              .mockReturnValue(
+                Effect.acquireRelease(Effect.succeed(controller), (handle) => handle.close()),
+              ),
+          ),
+          (spy) =>
+            Effect.sync(() => {
+              spy.mockRestore();
             }),
-          );
-          expect(install).toHaveBeenCalledTimes(1);
-          expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-          expect(closed).toBe(true);
-        }),
-      ),
+        );
+        yield* Effect.acquireRelease(
+          Effect.sync(() => vi.spyOn(SoulFire, "connectManaged").mockReturnValue(fixture.connect)),
+          (spy) =>
+            Effect.sync(() => {
+              spy.mockRestore();
+            }),
+        );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const bot = yield* entry.createBot({
+              server: "localhost:25565",
+              username: "Builder",
+            });
+            expect(bot.state.player?.health).toBe(20);
+            yield* bot.connect();
+            expect(fixture.subscriptions).toBe(1);
+          }),
+        );
+        expect(install).toHaveBeenCalledTimes(1);
+        expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+        expect(closed).toBe(true);
+      }),
   );
 
   effectTest("configures an offline bot and owns its start and observation", () =>
@@ -289,29 +285,27 @@ describe("named bot setup", () => {
     }),
   );
 
-  it.each([Code.NotFound, Code.PermissionDenied, Code.Unavailable])(
+  effectTest.each([Code.NotFound, Code.PermissionDenied, Code.Unavailable])(
     "releases owned startup after confirmed deletion without hiding explicit stop errors (%s)",
     (code) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const fixture = server({ cleanupError: code });
-          const exit = yield* Effect.exit(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const client = yield* fixture.connect;
-                const instance = yield* client.getOrCreateInstance("farm");
-                const bot = yield* instance.getOrCreateBot("Builder");
-                yield* client.instance(instance.id).delete();
-                const error = yield* bot.stop().pipe(Effect.flip);
-                expect(error).toMatchObject({ _tag: "SoulFireRpcError", code });
-              }),
-            ),
-          );
-          expect(Exit.isSuccess(exit)).toBe(true);
-          expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
-          expect(fixture.subscriptions).toBe(0);
-        }),
-      ),
+      Effect.gen(function* () {
+        const fixture = server({ cleanupError: code });
+        const exit = yield* Effect.exit(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const client = yield* fixture.connect;
+              const instance = yield* client.getOrCreateInstance("farm");
+              const bot = yield* instance.getOrCreateBot("Builder");
+              yield* client.instance(instance.id).delete();
+              const error = yield* bot.stop().pipe(Effect.flip);
+              expect(error).toMatchObject({ _tag: "SoulFireRpcError", code });
+            }),
+          ),
+        );
+        expect(Exit.isSuccess(exit)).toBe(true);
+        expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+        expect(fixture.subscriptions).toBe(0);
+      }),
   );
 
   effectTest("still reports cleanup permission errors when no deletion succeeded", () =>
@@ -370,56 +364,54 @@ describe("named bot setup", () => {
     }),
   );
 
-  it.each([undefined, Code.Unavailable])(
+  effectTest.each([undefined, Code.Unavailable])(
     "settles pending deletion before cleanup (%s)",
     (deleteError) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const entered = Deferred.makeUnsafe<undefined>();
-          const proceed = Deferred.makeUnsafe<undefined>();
-          const runPromise = yield* FiberSet.makeRuntimePromise();
-          const fixture = server({
-            ...(deleteError === undefined ? {} : { deleteError }),
-            beforeDelete: () =>
-              runPromise(
-                Effect.gen(function* () {
-                  yield* Deferred.succeed(entered, undefined);
-                  yield* Deferred.await(proceed);
-                }),
-              ),
-          });
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const client = yield* fixture.connect;
-              const instance = yield* client.getOrCreateInstance("farm");
-              const scope = yield* Effect.acquireRelease(Scope.make(), (value) =>
-                Scope.close(value, Exit.void),
+      Effect.gen(function* () {
+        const entered = Deferred.makeUnsafe<undefined>();
+        const proceed = Deferred.makeUnsafe<undefined>();
+        const runPromise = yield* FiberSet.makeRuntimePromise();
+        const fixture = server({
+          ...(deleteError === undefined ? {} : { deleteError }),
+          beforeDelete: () =>
+            runPromise(
+              Effect.gen(function* () {
+                yield* Deferred.succeed(entered, undefined);
+                yield* Deferred.await(proceed);
+              }),
+            ),
+        });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const client = yield* fixture.connect;
+            const instance = yield* client.getOrCreateInstance("farm");
+            const scope = yield* Effect.acquireRelease(Scope.make(), (value) =>
+              Scope.close(value, Exit.void),
+            );
+            yield* instance.getOrCreateBot("Builder").pipe(Scope.provide(scope));
+            yield* Effect.gen(function* () {
+              const deleting = yield* Effect.forkChild(
+                client.instance(instance.id).delete().pipe(Effect.exit),
               );
-              yield* instance.getOrCreateBot("Builder").pipe(Scope.provide(scope));
-              yield* Effect.gen(function* () {
-                const deleting = yield* Effect.forkChild(
-                  client.instance(instance.id).delete().pipe(Effect.exit),
-                );
-                yield* Deferred.await(entered);
-                const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
-                yield* Effect.sleep("20 millis");
-                expect(closing.pollUnsafe()).toBeUndefined();
-                expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING]);
-                yield* Deferred.succeed(proceed, undefined);
-                const deleted = yield* Fiber.join(deleting);
-                expect(Exit.isSuccess(deleted)).toBe(deleteError === undefined);
-                yield* Fiber.join(closing);
-              }).pipe(Effect.ensuring(Deferred.succeed(proceed, undefined)));
-            }),
-          );
-          expect(fixture.states).toStrictEqual(
-            deleteError === undefined
-              ? [BotDesiredState.RUNNING]
-              : [BotDesiredState.RUNNING, BotDesiredState.STOPPED],
-          );
-          expect(fixture.subscriptions).toBe(0);
-        }),
-      ),
+              yield* Deferred.await(entered);
+              const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
+              yield* Effect.sleep("20 millis");
+              expect(closing.pollUnsafe()).toBeUndefined();
+              expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING]);
+              yield* Deferred.succeed(proceed, undefined);
+              const deleted = yield* Fiber.join(deleting);
+              expect(Exit.isSuccess(deleted)).toBe(deleteError === undefined);
+              yield* Fiber.join(closing);
+            }).pipe(Effect.ensuring(Deferred.succeed(proceed, undefined)));
+          }),
+        );
+        expect(fixture.states).toStrictEqual(
+          deleteError === undefined
+            ? [BotDesiredState.RUNNING]
+            : [BotDesiredState.RUNNING, BotDesiredState.STOPPED],
+        );
+        expect(fixture.subscriptions).toBe(0);
+      }),
   );
 
   effectTest("keeps cleanup ownership when instance deletion is interrupted", () =>

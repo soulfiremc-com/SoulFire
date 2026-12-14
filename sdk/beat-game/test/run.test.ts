@@ -15,7 +15,7 @@ import {
 import { TestClock } from "effect/testing";
 import assert from "node:assert/strict";
 import { describe, expect, it } from "bun:test";
-import { effectTest, runEffectTest } from "./effect-test.js";
+import { effectTest } from "./effect-test.js";
 
 import {
   BeatGamePhase,
@@ -2154,7 +2154,7 @@ describe("beat-game run lifecycle", () => {
     { timeout: 10_000 },
   );
 
-  it.each([
+  effectTest.each([
     {
       name: "fights a hoglin too close to outbuild behind a shield",
       shields: 1,
@@ -2168,81 +2168,79 @@ describe("beat-game run lifecycle", () => {
   ] as const)(
     "$name",
     ({ shields, climb }) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const driver = new FakeBeatGameDriver();
-          const nether = "minecraft:the_nether";
-          const counts = {
-            "minecraft:golden_boots": 1,
-            "minecraft:cooked_beef": 16,
-            "minecraft:netherrack": 64,
-            "minecraft:shield": shields,
-            "minecraft:stone_sword": 1,
-            "minecraft:iron_pickaxe": 1,
-          };
-          driver.currentObservation = observation({
-            dimension: nether,
-            position: { x: 0.5, y: 64, z: 0.5, dimension: nether },
-            pathBuildingBlockCount: 64,
-            counts,
-          });
-          const hoglin = {
-            connectionEpoch: "epoch-1",
-            networkId: 41,
-            entityType: "minecraft:hoglin",
-            position: { x: 1.5, y: 64, z: 0.5, dimension: nether },
-            velocity: { x: 0, y: 0, z: 0 },
-            alive: true,
-            aggressive: true,
-            health: 40,
-            target: { connectionEpoch: "epoch-1", networkId: 99 },
-            observedAt: "2026-01-01T00:00:00.000Z",
-          };
-          driver.entityQueryResolver = ({ selector }) =>
-            (selector.networkId === undefined || selector.networkId === hoglin.networkId) &&
-            (selector.entityTypes === undefined || selector.entityTypes.includes(hoglin.entityType))
-              ? [hoglin]
-              : [];
-          driver.pathResolver = (position, radius, policy) =>
-            climb === "stalls" && position.y > 64
-              ? Effect.sync(() => driver.paths.push({ position, radius, policy })).pipe(
-                  Effect.andThen(Effect.never),
-                )
-              : Effect.sync(() => {
-                  driver.paths.push({ position, radius, policy });
-                });
-          const store = new InMemoryBeatGameCheckpointStore();
-          yield* store.save(
-            checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, {
-              runId: "hoglin-shield-run",
-              teamId: "hoglin-shield-team",
-            }),
-            undefined,
-          );
-
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const run = yield* beatGameWithDriver(driver, {
-                runId: "hoglin-shield-run",
-                team: { teamId: "hoglin-shield-team" },
-                checkpointStore: store,
-                strategy: { observationPollMs: 1 },
+      Effect.gen(function* () {
+        const driver = new FakeBeatGameDriver();
+        const nether = "minecraft:the_nether";
+        const counts = {
+          "minecraft:golden_boots": 1,
+          "minecraft:cooked_beef": 16,
+          "minecraft:netherrack": 64,
+          "minecraft:shield": shields,
+          "minecraft:stone_sword": 1,
+          "minecraft:iron_pickaxe": 1,
+        };
+        driver.currentObservation = observation({
+          dimension: nether,
+          position: { x: 0.5, y: 64, z: 0.5, dimension: nether },
+          pathBuildingBlockCount: 64,
+          counts,
+        });
+        const hoglin = {
+          connectionEpoch: "epoch-1",
+          networkId: 41,
+          entityType: "minecraft:hoglin",
+          position: { x: 1.5, y: 64, z: 0.5, dimension: nether },
+          velocity: { x: 0, y: 0, z: 0 },
+          alive: true,
+          aggressive: true,
+          health: 40,
+          target: { connectionEpoch: "epoch-1", networkId: 99 },
+          observedAt: "2026-01-01T00:00:00.000Z",
+        };
+        driver.entityQueryResolver = ({ selector }) =>
+          (selector.networkId === undefined || selector.networkId === hoglin.networkId) &&
+          (selector.entityTypes === undefined || selector.entityTypes.includes(hoglin.entityType))
+            ? [hoglin]
+            : [];
+        driver.pathResolver = (position, radius, policy) =>
+          climb === "stalls" && position.y > 64
+            ? Effect.sync(() => driver.paths.push({ position, radius, policy })).pipe(
+                Effect.andThen(Effect.never),
+              )
+            : Effect.sync(() => {
+                driver.paths.push({ position, radius, policy });
               });
-              yield* Effect.gen(function* () {
-                while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
-                  yield* Effect.sleep(5);
-                }
-              }).pipe(Effect.timeout("12 seconds"), Effect.ignore);
-              yield* run.stop;
-            }),
-          );
+        const store = new InMemoryBeatGameCheckpointStore();
+        yield* store.save(
+          checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, {
+            runId: "hoglin-shield-run",
+            teamId: "hoglin-shield-team",
+          }),
+          undefined,
+        );
 
-          expect(driver.tasks).toContainEqual(
-            objectContaining({ type: "attack-entity", useOffhandShield: shields > 0 }),
-          );
-        }),
-      ),
-    20_000,
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const run = yield* beatGameWithDriver(driver, {
+              runId: "hoglin-shield-run",
+              team: { teamId: "hoglin-shield-team" },
+              checkpointStore: store,
+              strategy: { observationPollMs: 1 },
+            });
+            yield* Effect.gen(function* () {
+              while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
+                yield* Effect.sleep(5);
+              }
+            }).pipe(Effect.timeout("12 seconds"), Effect.ignore);
+            yield* run.stop;
+          }),
+        );
+
+        expect(driver.tasks).toContainEqual(
+          objectContaining({ type: "attack-entity", useOffhandShield: shields > 0 }),
+        );
+      }),
+    { timeout: 20_000 },
   );
 
   effectTest("heads for a remembered fortress beyond its scan", () =>
@@ -8306,101 +8304,97 @@ describe("beat-game run lifecycle", () => {
     }),
   );
 
-  it.each([
+  effectTest.each([
     ["FAST", true],
     ["SAFE", true],
   ] as const)(
     "with the %s profile, an armed and fed bot without a shield shelters at night: %s",
     (riskProfile, shelters) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const driver = new FakeBeatGameDriver();
-          driver.currentEnvironment = { gameTime: 14_000n };
-          driver.currentObservation = observation({
-            counts: { "minecraft:stone_sword": 1, "minecraft:cooked_beef": 1 },
-          });
-          const startedActions: string[] = [];
+      Effect.gen(function* () {
+        const driver = new FakeBeatGameDriver();
+        driver.currentEnvironment = { gameTime: 14_000n };
+        driver.currentObservation = observation({
+          counts: { "minecraft:stone_sword": 1, "minecraft:cooked_beef": 1 },
+        });
+        const startedActions: string[] = [];
 
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const run = yield* beatGameWithDriver(driver, {
-                strategy: { observationPollMs: 1, riskProfile },
-                hooks: { satisfyRequirement: () => Effect.never },
-              });
-              yield* run.events.pipe(
-                Stream.runForEach((event) =>
-                  event.type === "action-started"
-                    ? Effect.sync(() => {
-                        startedActions.push(event.action);
-                      })
-                    : Effect.void,
-                ),
-                Effect.forkScoped,
-              );
-              while (startedActions.length === 0) {
-                yield* Effect.sleep(1);
-              }
-              yield* run.stop;
-              yield* run.awaitCompletion.pipe(Effect.result);
-            }).pipe(Effect.timeout("5 seconds")),
-          );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const run = yield* beatGameWithDriver(driver, {
+              strategy: { observationPollMs: 1, riskProfile },
+              hooks: { satisfyRequirement: () => Effect.never },
+            });
+            yield* run.events.pipe(
+              Stream.runForEach((event) =>
+                event.type === "action-started"
+                  ? Effect.sync(() => {
+                      startedActions.push(event.action);
+                    })
+                  : Effect.void,
+              ),
+              Effect.forkScoped,
+            );
+            while (startedActions.length === 0) {
+              yield* Effect.sleep(1);
+            }
+            yield* run.stop;
+            yield* run.awaitCompletion.pipe(Effect.result);
+          }).pipe(Effect.timeout("5 seconds")),
+        );
 
-          expect(startedActions[0] === "survive:night-shelter").toBe(shelters);
-        }),
-      ),
+        expect(startedActions[0] === "survive:night-shelter").toBe(shelters);
+      }),
   );
 
-  it.each([
+  effectTest.each([
     { shield: true, expected: "satisfy:" },
     { shield: false, expected: "survive:night-shelter" },
   ])(
     "lets a fast run work through the night only with a shield ($shield)",
     ({ shield, expected }) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const driver = new FakeBeatGameDriver();
-          driver.currentEnvironment = { gameTime: 14_000n };
-          driver.currentObservation = observation({
-            position: { x: 0.5, y: 64, z: 0.5, dimension: "minecraft:overworld" },
-            counts: {
-              "minecraft:stone_sword": 1,
-              "minecraft:cooked_beef": 2,
-              ...(shield ? { "minecraft:shield": 1 } : {}),
-            },
-          });
-          driver.surfaceColumns = [
-            {
-              x: 0,
-              z: 0,
-              loaded: true,
-              surfaceY: 63,
-              blockId: "minecraft:grass_block",
-              biomeId: "minecraft:plains",
-              skyLight: 15,
-              blockLight: 0,
-            },
-          ];
+      Effect.gen(function* () {
+        const driver = new FakeBeatGameDriver();
+        driver.currentEnvironment = { gameTime: 14_000n };
+        driver.currentObservation = observation({
+          position: { x: 0.5, y: 64, z: 0.5, dimension: "minecraft:overworld" },
+          counts: {
+            "minecraft:stone_sword": 1,
+            "minecraft:cooked_beef": 2,
+            ...(shield ? { "minecraft:shield": 1 } : {}),
+          },
+        });
+        driver.surfaceColumns = [
+          {
+            x: 0,
+            z: 0,
+            loaded: true,
+            surfaceY: 63,
+            blockId: "minecraft:grass_block",
+            biomeId: "minecraft:plains",
+            skyLight: 15,
+            blockLight: 0,
+          },
+        ];
 
-          const firstAction = yield* Effect.scoped(
-            beatGameWithDriver(driver, {
-              strategy: { observationPollMs: 1, riskProfile: BeatGameRiskProfile.FAST },
-              hooks: { satisfyRequirement: () => Effect.never },
-            }).pipe(
-              Effect.flatMap((run) =>
-                run.events.pipe(
-                  Stream.filter((event) => event.type === "action-started"),
-                  Stream.runHead,
-                  Effect.timeout("5 seconds"),
-                ),
+        const firstAction = yield* Effect.scoped(
+          beatGameWithDriver(driver, {
+            strategy: { observationPollMs: 1, riskProfile: BeatGameRiskProfile.FAST },
+            hooks: { satisfyRequirement: () => Effect.never },
+          }).pipe(
+            Effect.flatMap((run) =>
+              run.events.pipe(
+                Stream.filter((event) => event.type === "action-started"),
+                Stream.runHead,
+                Effect.timeout("5 seconds"),
               ),
             ),
-          );
+          ),
+        );
 
-          expect(Option.getOrUndefined(firstAction)).toMatchObject({
-            action: stringMatching(new RegExp(`^${expected}`, "u")),
-          });
-        }),
-      ),
+        expect(Option.getOrUndefined(firstAction)).toMatchObject({
+          action: stringMatching(new RegExp(`^${expected}`, "u")),
+        });
+      }),
   );
 
   effectTest("keeps traveling at night beneath a shallow solid roof", () =>
@@ -18832,7 +18826,7 @@ describe("beat-game run lifecycle", () => {
     }),
   );
 
-  it.each([
+  effectTest.each([
     ["failed_precondition", "Block placement is not ready (FACE_OCCLUDED)"],
     ["out_of_range", "Target block is outside the bot's interaction reach"],
   ])("replans an action the world refuses with %s before failing the run", (code, message) => {
@@ -18843,51 +18837,49 @@ describe("beat-game run lifecycle", () => {
         retryable: false,
         message,
       });
-    return runEffectTest(() =>
-      Effect.gen(function* () {
-        const driver = new FakeBeatGameDriver();
-        let attempts = 0;
+    return Effect.gen(function* () {
+      const driver = new FakeBeatGameDriver();
+      let attempts = 0;
 
-        const outcome = yield* Effect.scoped(
-          Effect.gen(function* () {
-            const run = yield* beatGameWithDriver(driver, {
-              strategy: { observationPollMs: 1 },
-              hooks: {
-                satisfyRequirement: () =>
-                  Effect.suspend(() => {
-                    attempts += 1;
-                    return Effect.fail(refusal());
-                  }),
-              },
-            });
-            const abandoned: string[] = [];
-            yield* run.events.pipe(
-              Stream.runForEach((event) =>
-                Effect.sync(() => {
-                  if (
-                    event.type === "action-failed" &&
-                    event.detail?.startsWith("Abandoned after exhausting retries") === true
-                  ) {
-                    abandoned.push(event.action);
-                  }
+      const outcome = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            strategy: { observationPollMs: 1 },
+            hooks: {
+              satisfyRequirement: () =>
+                Effect.suspend(() => {
+                  attempts += 1;
+                  return Effect.fail(refusal());
                 }),
-              ),
-              Effect.forkScoped,
-            );
-            const completion = yield* run.awaitCompletion.pipe(
-              Effect.result,
-              Effect.timeout("5 seconds"),
-            );
-            return { completion, abandoned };
-          }),
-        );
+            },
+          });
+          const abandoned: string[] = [];
+          yield* run.events.pipe(
+            Stream.runForEach((event) =>
+              Effect.sync(() => {
+                if (
+                  event.type === "action-failed" &&
+                  event.detail?.startsWith("Abandoned after exhausting retries") === true
+                ) {
+                  abandoned.push(event.action);
+                }
+              }),
+            ),
+            Effect.forkScoped,
+          );
+          const completion = yield* run.awaitCompletion.pipe(
+            Effect.result,
+            Effect.timeout("5 seconds"),
+          );
+          return { completion, abandoned };
+        }),
+      );
 
-        // Two refusals replan; the third ends the run.
-        expect(attempts).toBe(3);
-        expect(outcome.abandoned).toHaveLength(2);
-        expect(outcome.completion._tag).toBe("Failure");
-      }),
-    );
+      // Two refusals replan; the third ends the run.
+      expect(attempts).toBe(3);
+      expect(outcome.abandoned).toHaveLength(2);
+      expect(outcome.completion._tag).toBe("Failure");
+    });
   });
 
   effectTest(
@@ -43838,7 +43830,7 @@ describe("beat-game run lifecycle", () => {
     { timeout: 10_000 },
   );
 
-  it.each([
+  effectTest.each([
     { label: "within", missesQualityBound: false },
     // As in a live run whose descent leg found a route just above the
     // preferred quality bound.
@@ -43846,110 +43838,108 @@ describe("beat-game run lifecycle", () => {
   ])(
     "descends to a remembered portal far below in short legs $label the quality bound",
     ({ missesQualityBound }) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const driver = new FakeBeatGameDriver();
-          const store = new InMemoryBeatGameCheckpointStore();
-          const runId = "deep-remembered-portal-run";
-          const teamId = "deep-remembered-portal-team";
-          const observedAt = "2026-01-01T00:00:00.000Z";
-          const portalPosition = { x: 0, y: -53, z: 0, dimension: "minecraft:overworld" };
-          const portal = blockObservation(portalPosition, {
-            blockId: "minecraft:nether_portal",
-            diggable: false,
-            solid: false,
-            observedAt,
-          });
-          const initial = checkpoint(BeatGamePhase.ENTER_NETHER, { runId, teamId });
-          yield* store.save(
-            {
-              ...initial,
-              memory: {
-                ...initial.memory,
-                portals: [
-                  {
-                    key: "portal:minecraft:overworld:0:-53:0",
-                    value: portal,
-                    observedAt,
-                    confidence: 1,
-                  },
-                ],
-              },
+      Effect.gen(function* () {
+        const driver = new FakeBeatGameDriver();
+        const store = new InMemoryBeatGameCheckpointStore();
+        const runId = "deep-remembered-portal-run";
+        const teamId = "deep-remembered-portal-team";
+        const observedAt = "2026-01-01T00:00:00.000Z";
+        const portalPosition = { x: 0, y: -53, z: 0, dimension: "minecraft:overworld" };
+        const portal = blockObservation(portalPosition, {
+          blockId: "minecraft:nether_portal",
+          diggable: false,
+          solid: false,
+          observedAt,
+        });
+        const initial = checkpoint(BeatGamePhase.ENTER_NETHER, { runId, teamId });
+        yield* store.save(
+          {
+            ...initial,
+            memory: {
+              ...initial.memory,
+              portals: [
+                {
+                  key: "portal:minecraft:overworld:0:-53:0",
+                  value: portal,
+                  observedAt,
+                  confidence: 1,
+                },
+              ],
             },
-            undefined,
-          );
-          const counts = {
-            "minecraft:cooked_beef": 8,
-            "minecraft:oak_log": 4,
-            "minecraft:cobblestone": 20,
-            "minecraft:stone_sword": 1,
-            "minecraft:stone_pickaxe": 1,
-            "minecraft:shield": 1,
-          };
-          // As in a live run: the bot respawned 124 blocks above its portal.
-          driver.currentObservation = observation({
-            position: { x: 3, y: 71, z: 2, dimension: "minecraft:overworld" },
-            counts,
+          },
+          undefined,
+        );
+        const counts = {
+          "minecraft:cooked_beef": 8,
+          "minecraft:oak_log": 4,
+          "minecraft:cobblestone": 20,
+          "minecraft:stone_sword": 1,
+          "minecraft:stone_pickaxe": 1,
+          "minecraft:shield": 1,
+        };
+        // As in a live run: the bot respawned 124 blocks above its portal.
+        driver.currentObservation = observation({
+          position: { x: 3, y: 71, z: 2, dimension: "minecraft:overworld" },
+          counts,
+        });
+        driver.blockQueryResolver = () => [];
+        let resolveReachedPortal!: () => void;
+        const reachedPortal = new Promise<void>((resolve) => {
+          resolveReachedPortal = resolve;
+        });
+        driver.pathResolver = (position, radius, policy) =>
+          Effect.suspend(() => {
+            driver.paths.push({ position, radius, policy });
+            if (missesQualityBound && policy.searchMode !== "URGENT") {
+              return Effect.fail(
+                new BeatGameDriverError({
+                  operation: "pathfind",
+                  code: "path_quality_bound_not_met",
+                  retryable: true,
+                  message:
+                    "Pathfinding found a route with certified bound 1.279 but the request requires 1.2",
+                }),
+              );
+            }
+            // One search covers at most thirty blocks of height.
+            if (Math.abs(position.y - driver.currentObservation.player.position.y) > 30) {
+              return Effect.fail(
+                new BeatGameDriverError({
+                  operation: "pathfind",
+                  code: "search_limit",
+                  retryable: true,
+                  message: "Pathfinding reached its search limit after 100000 expanded states",
+                }),
+              );
+            }
+            driver.currentObservation = observation({ position, counts });
+            if (position.y === portalPosition.y) {
+              resolveReachedPortal();
+              return Effect.never;
+            }
+            return Effect.void;
           });
-          driver.blockQueryResolver = () => [];
-          let resolveReachedPortal!: () => void;
-          const reachedPortal = new Promise<void>((resolve) => {
-            resolveReachedPortal = resolve;
-          });
-          driver.pathResolver = (position, radius, policy) =>
-            Effect.suspend(() => {
-              driver.paths.push({ position, radius, policy });
-              if (missesQualityBound && policy.searchMode !== "URGENT") {
-                return Effect.fail(
-                  new BeatGameDriverError({
-                    operation: "pathfind",
-                    code: "path_quality_bound_not_met",
-                    retryable: true,
-                    message:
-                      "Pathfinding found a route with certified bound 1.279 but the request requires 1.2",
-                  }),
-                );
-              }
-              // One search covers at most thirty blocks of height.
-              if (Math.abs(position.y - driver.currentObservation.player.position.y) > 30) {
-                return Effect.fail(
-                  new BeatGameDriverError({
-                    operation: "pathfind",
-                    code: "search_limit",
-                    retryable: true,
-                    message: "Pathfinding reached its search limit after 100000 expanded states",
-                  }),
-                );
-              }
-              driver.currentObservation = observation({ position, counts });
-              if (position.y === portalPosition.y) {
-                resolveReachedPortal();
-                return Effect.never;
-              }
-              return Effect.void;
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const run = yield* beatGameWithDriver(driver, {
+              runId,
+              team: { teamId },
+              checkpointStore: store,
+              strategy: { observationPollMs: 1 },
             });
+            yield* Effect.promise(() => reachedPortal).pipe(Effect.timeout("5 seconds"));
+            yield* run.stop;
+            yield* run.awaitCompletion.pipe(Effect.result);
+          }),
+        );
 
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const run = yield* beatGameWithDriver(driver, {
-                runId,
-                team: { teamId },
-                checkpointStore: store,
-                strategy: { observationPollMs: 1 },
-              });
-              yield* Effect.promise(() => reachedPortal).pipe(Effect.timeout("5 seconds"));
-              yield* run.stop;
-              yield* run.awaitCompletion.pipe(Effect.result);
-            }),
-          );
-
-          expect(
-            driver.paths
-              .filter(({ policy }) => !missesQualityBound || policy.searchMode === "URGENT")
-              .map(({ position }) => position.y),
-          ).toStrictEqual([47, 23, -1, -25, -49, -53]);
-        }),
-      ),
+        expect(
+          driver.paths
+            .filter(({ policy }) => !missesQualityBound || policy.searchMode === "URGENT")
+            .map(({ position }) => position.y),
+        ).toStrictEqual([47, 23, -1, -25, -49, -53]);
+      }),
   );
 
   effectTest("returns to the surface before a distant lower remembered portal", () =>
@@ -44177,7 +44167,7 @@ describe("beat-game run lifecycle", () => {
     }),
   );
 
-  it.each([
+  effectTest.each([
     { label: "forgets", previousX: 0, expectedConfidence: 0 },
     { label: "keeps", previousX: -100, expectedConfidence: 1 },
     {
@@ -44212,145 +44202,143 @@ describe("beat-game run lifecycle", () => {
       failureCode = "unreachable",
       failureMessage = "No route found to the goal!",
     }) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const driver = new FakeBeatGameDriver();
-          const store = new InMemoryBeatGameCheckpointStore();
-          const runId = `stalled-portal-route-${previousX}-${previousConfidence}-${failureCode}-${failureMessage.length}`;
-          const teamId = `stalled-portal-route-team-${previousX}-${previousConfidence}-${failureCode}-${failureMessage.length}`;
-          const observedAt = "2026-01-01T00:00:00.000Z";
-          const portalPosition = { x: 64, y: 64, z: 0, dimension: "minecraft:overworld" };
-          const portal = blockObservation(portalPosition, {
-            blockId: "minecraft:nether_portal",
-            diggable: false,
-            solid: false,
-            observedAt,
-          });
-          const initial = checkpoint(BeatGamePhase.ENTER_NETHER, { runId, teamId });
-          yield* store.save(
-            {
-              ...initial,
-              memory: {
-                ...initial.memory,
-                portals: [
-                  {
-                    key: "portal:minecraft:overworld:64:64:0",
-                    value: portal,
-                    observedAt,
-                    confidence: 1,
-                  },
-                ],
-                // An earlier route already failed once without progress.
-                unreachable: [
-                  {
-                    key: "portal-route-progress:minecraft:overworld:64:64:0",
-                    value: { x: previousX, y: 64, z: 0, dimension: "minecraft:overworld" },
-                    observedAt,
-                    confidence: previousConfidence,
-                  },
-                ],
-              },
+      Effect.gen(function* () {
+        const driver = new FakeBeatGameDriver();
+        const store = new InMemoryBeatGameCheckpointStore();
+        const runId = `stalled-portal-route-${previousX}-${previousConfidence}-${failureCode}-${failureMessage.length}`;
+        const teamId = `stalled-portal-route-team-${previousX}-${previousConfidence}-${failureCode}-${failureMessage.length}`;
+        const observedAt = "2026-01-01T00:00:00.000Z";
+        const portalPosition = { x: 64, y: 64, z: 0, dimension: "minecraft:overworld" };
+        const portal = blockObservation(portalPosition, {
+          blockId: "minecraft:nether_portal",
+          diggable: false,
+          solid: false,
+          observedAt,
+        });
+        const initial = checkpoint(BeatGamePhase.ENTER_NETHER, { runId, teamId });
+        yield* store.save(
+          {
+            ...initial,
+            memory: {
+              ...initial.memory,
+              portals: [
+                {
+                  key: "portal:minecraft:overworld:64:64:0",
+                  value: portal,
+                  observedAt,
+                  confidence: 1,
+                },
+              ],
+              // An earlier route already failed once without progress.
+              unreachable: [
+                {
+                  key: "portal-route-progress:minecraft:overworld:64:64:0",
+                  value: { x: previousX, y: 64, z: 0, dimension: "minecraft:overworld" },
+                  observedAt,
+                  confidence: previousConfidence,
+                },
+              ],
             },
-            undefined,
-          );
-          driver.currentObservation = observation({
-            position: { x: 0, y: 64, z: 0, dimension: "minecraft:overworld" },
-            counts: {
-              "minecraft:cooked_beef": 8,
-              "minecraft:oak_log": 4,
-              "minecraft:cobblestone": 20,
-              "minecraft:stone_sword": 1,
-              "minecraft:stone_pickaxe": 1,
-              "minecraft:shield": 1,
-            },
-          });
-          driver.blockQueryResolver = () => [];
-          driver.pathResolver = (position, radius, policy) =>
-            Effect.sync(() => {
-              driver.paths.push({ position, radius, policy });
-            }).pipe(
-              Effect.andThen(
-                Effect.fail(
-                  new BeatGameDriverError({
-                    operation: "pathfind",
-                    code: failureCode,
-                    retryable: true,
-                    message: failureMessage,
-                  }),
-                ),
-              ),
-            );
-          if (failureMessage.startsWith("Pathfinding stalled")) {
-            driver.xzPathResolver = () =>
+          },
+          undefined,
+        );
+        driver.currentObservation = observation({
+          position: { x: 0, y: 64, z: 0, dimension: "minecraft:overworld" },
+          counts: {
+            "minecraft:cooked_beef": 8,
+            "minecraft:oak_log": 4,
+            "minecraft:cobblestone": 20,
+            "minecraft:stone_sword": 1,
+            "minecraft:stone_pickaxe": 1,
+            "minecraft:shield": 1,
+          },
+        });
+        driver.blockQueryResolver = () => [];
+        driver.pathResolver = (position, radius, policy) =>
+          Effect.sync(() => {
+            driver.paths.push({ position, radius, policy });
+          }).pipe(
+            Effect.andThen(
               Effect.fail(
                 new BeatGameDriverError({
-                  operation: "pathfindXZ",
+                  operation: "pathfind",
                   code: failureCode,
                   retryable: true,
                   message: failureMessage,
                 }),
-              );
-          }
-          // The long route itself exists but misses the requested quality bound.
-          if (failureCode === "path_quality_bound_not_met") {
-            driver.xzPathResolver = () =>
-              Effect.fail(
-                new BeatGameDriverError({
-                  operation: "pathfindXZ",
-                  code: failureCode,
-                  retryable: true,
-                  message:
-                    "Pathfinding found a route with certified bound 4.1 but the request requires 3.0",
-                }),
-              );
-          }
-          const routeFailures: unknown[] = [];
-
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const run = yield* beatGameWithDriver(driver, {
-                runId,
-                team: { teamId },
-                checkpointStore: store,
-                strategy: { observationPollMs: 1 },
-              });
-              yield* run.events.pipe(
-                Stream.runForEach((event) =>
-                  event.type === "diagnostic" &&
-                  event.message === "Remembered portal route is temporarily unavailable"
-                    ? Effect.sync(() => {
-                        routeFailures.push(event.data);
-                      })
-                    : Effect.void,
-                ),
-                Effect.forkScoped,
-              );
-              yield* sleepWhile(() => routeFailures.length === 0);
-              for (let polls = 0; polls < 200; polls += 1) {
-                const saved = yield* store.load(runId);
-                if (
-                  expectedConfidence === 1 ||
-                  saved?.planner.requirements.some(({ key }) => key === "lava-bucket") === true
-                ) {
-                  break;
-                }
-                yield* Effect.sleep(5);
-              }
-              yield* run.stop;
-              yield* run.awaitCompletion.pipe(Effect.result);
-            }).pipe(Effect.timeout("5 seconds")),
-          );
-
-          const saved = yield* store.load(runId);
-          expect(saved?.memory.portals[0]?.confidence).toBe(expectedConfidence);
-          // Forgetting the portal restores the requirements for building one.
-          expect(
-            saved?.planner.requirements.some(
-              ({ key, satisfied }) => key === "lava-bucket" && !satisfied,
+              ),
             ),
-          ).toBe(expectedConfidence === 0);
-        }),
-      ),
+          );
+        if (failureMessage.startsWith("Pathfinding stalled")) {
+          driver.xzPathResolver = () =>
+            Effect.fail(
+              new BeatGameDriverError({
+                operation: "pathfindXZ",
+                code: failureCode,
+                retryable: true,
+                message: failureMessage,
+              }),
+            );
+        }
+        // The long route itself exists but misses the requested quality bound.
+        if (failureCode === "path_quality_bound_not_met") {
+          driver.xzPathResolver = () =>
+            Effect.fail(
+              new BeatGameDriverError({
+                operation: "pathfindXZ",
+                code: failureCode,
+                retryable: true,
+                message:
+                  "Pathfinding found a route with certified bound 4.1 but the request requires 3.0",
+              }),
+            );
+        }
+        const routeFailures: unknown[] = [];
+
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const run = yield* beatGameWithDriver(driver, {
+              runId,
+              team: { teamId },
+              checkpointStore: store,
+              strategy: { observationPollMs: 1 },
+            });
+            yield* run.events.pipe(
+              Stream.runForEach((event) =>
+                event.type === "diagnostic" &&
+                event.message === "Remembered portal route is temporarily unavailable"
+                  ? Effect.sync(() => {
+                      routeFailures.push(event.data);
+                    })
+                  : Effect.void,
+              ),
+              Effect.forkScoped,
+            );
+            yield* sleepWhile(() => routeFailures.length === 0);
+            for (let polls = 0; polls < 200; polls += 1) {
+              const saved = yield* store.load(runId);
+              if (
+                expectedConfidence === 1 ||
+                saved?.planner.requirements.some(({ key }) => key === "lava-bucket") === true
+              ) {
+                break;
+              }
+              yield* Effect.sleep(5);
+            }
+            yield* run.stop;
+            yield* run.awaitCompletion.pipe(Effect.result);
+          }).pipe(Effect.timeout("5 seconds")),
+        );
+
+        const saved = yield* store.load(runId);
+        expect(saved?.memory.portals[0]?.confidence).toBe(expectedConfidence);
+        // Forgetting the portal restores the requirements for building one.
+        expect(
+          saved?.planner.requirements.some(
+            ({ key, satisfied }) => key === "lava-bucket" && !satisfied,
+          ),
+        ).toBe(expectedConfidence === 0);
+      }),
   );
 
   effectTest("does not resume construction while a confirmed portal route cools down", () =>
@@ -60514,7 +60502,7 @@ describe("beat-game run lifecycle", () => {
     }),
   );
 
-  it.each([
+  effectTest.each([
     {
       name: "only raw food at the meal threshold",
       food: 14,
@@ -60536,107 +60524,105 @@ describe("beat-game run lifecycle", () => {
       foodItems: {},
     },
   ])("keeps walking back to a portal with $name", ({ food, health, foodItems }) =>
-    runEffectTest(() =>
-      Effect.gen(function* () {
-        const driver = new FakeBeatGameDriver();
-        const store = new InMemoryBeatGameCheckpointStore();
-        const runId = "raw-food-portal-trip-run";
-        const teamId = "raw-food-portal-trip-team";
-        const netherPortal = blockObservation(
-          { x: 55, y: 91, z: -6, dimension: "minecraft:the_nether" },
-          { blockId: "minecraft:nether_portal", diggable: false },
-        );
-        const counts = {
-          ...foodItems,
-          "minecraft:dark_oak_log": 12,
-          "minecraft:shield": 1,
-          "minecraft:stone_pickaxe": 1,
-          "minecraft:wooden_sword": 1,
-        };
-        driver.currentObservation = observation({
-          dimension: "minecraft:the_nether",
-          position: { x: 0.5, y: 64, z: 0.5 },
-          food: 15,
-          health,
-          counts,
-        });
-        let interruptedTrips = 0;
-        driver.xzPathResolver = (x, z, dimension, radius, policy) =>
-          Effect.sync(() => {
-            driver.xzPaths.push({ x, z, dimension, radius, policy });
-            driver.currentObservation = observation({
-              dimension: "minecraft:the_nether",
-              position: { x: 0.5, y: 64, z: 0.5 },
-              food,
-              health,
-              counts,
-            });
-          }).pipe(
-            Effect.andThen(Effect.never),
-            Effect.onInterrupt(() =>
-              Effect.sync(() => {
-                interruptedTrips += 1;
-              }),
-            ),
-          );
-        const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, { runId, teamId });
-        yield* store.save(
-          {
-            ...initial,
-            memory: {
-              ...initial.memory,
-              portals: [
-                {
-                  key: "portal:nether",
-                  value: netherPortal,
-                  observedAt: netherPortal.observedAt,
-                  confidence: 1,
-                },
-              ],
-            },
-          },
-          undefined,
-        );
-
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const run = yield* beatGameWithDriver(driver, {
-              runId,
-              team: { teamId },
-              checkpointStore: store,
-              strategy: { observationPollMs: 1 },
-            });
-            const startedActions: string[] = [];
-            yield* run.events.pipe(
-              Stream.runForEach((event) =>
-                Effect.sync(() => {
-                  if (event.type === "action-started") {
-                    startedActions.push(event.action);
-                  }
-                }),
-              ),
-              Effect.forkScoped,
-            );
-            while (driver.xzPaths.length === 0) {
-              yield* Effect.sleep(1);
-            }
-            yield* Effect.sleep(200);
-            expect(interruptedTrips).toBe(0);
-            expect(driver.xzPaths).toHaveLength(1);
-            expect(new Set(startedActions)).toStrictEqual(new Set(["return-through-portal"]));
-            yield* run.stop;
-          }).pipe(
-            Effect.timeoutOrElse({
-              duration: "5 seconds",
-              orElse: () =>
-                Effect.fail(
-                  ScenarioFailure.make({ message: "The bot never walked toward the portal" }),
-                ),
+    Effect.gen(function* () {
+      const driver = new FakeBeatGameDriver();
+      const store = new InMemoryBeatGameCheckpointStore();
+      const runId = "raw-food-portal-trip-run";
+      const teamId = "raw-food-portal-trip-team";
+      const netherPortal = blockObservation(
+        { x: 55, y: 91, z: -6, dimension: "minecraft:the_nether" },
+        { blockId: "minecraft:nether_portal", diggable: false },
+      );
+      const counts = {
+        ...foodItems,
+        "minecraft:dark_oak_log": 12,
+        "minecraft:shield": 1,
+        "minecraft:stone_pickaxe": 1,
+        "minecraft:wooden_sword": 1,
+      };
+      driver.currentObservation = observation({
+        dimension: "minecraft:the_nether",
+        position: { x: 0.5, y: 64, z: 0.5 },
+        food: 15,
+        health,
+        counts,
+      });
+      let interruptedTrips = 0;
+      driver.xzPathResolver = (x, z, dimension, radius, policy) =>
+        Effect.sync(() => {
+          driver.xzPaths.push({ x, z, dimension, radius, policy });
+          driver.currentObservation = observation({
+            dimension: "minecraft:the_nether",
+            position: { x: 0.5, y: 64, z: 0.5 },
+            food,
+            health,
+            counts,
+          });
+        }).pipe(
+          Effect.andThen(Effect.never),
+          Effect.onInterrupt(() =>
+            Effect.sync(() => {
+              interruptedTrips += 1;
             }),
           ),
         );
-      }),
-    ),
+      const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, { runId, teamId });
+      yield* store.save(
+        {
+          ...initial,
+          memory: {
+            ...initial.memory,
+            portals: [
+              {
+                key: "portal:nether",
+                value: netherPortal,
+                observedAt: netherPortal.observedAt,
+                confidence: 1,
+              },
+            ],
+          },
+        },
+        undefined,
+      );
+
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            runId,
+            team: { teamId },
+            checkpointStore: store,
+            strategy: { observationPollMs: 1 },
+          });
+          const startedActions: string[] = [];
+          yield* run.events.pipe(
+            Stream.runForEach((event) =>
+              Effect.sync(() => {
+                if (event.type === "action-started") {
+                  startedActions.push(event.action);
+                }
+              }),
+            ),
+            Effect.forkScoped,
+          );
+          while (driver.xzPaths.length === 0) {
+            yield* Effect.sleep(1);
+          }
+          yield* Effect.sleep(200);
+          expect(interruptedTrips).toBe(0);
+          expect(driver.xzPaths).toHaveLength(1);
+          expect(new Set(startedActions)).toStrictEqual(new Set(["return-through-portal"]));
+          yield* run.stop;
+        }).pipe(
+          Effect.timeoutOrElse({
+            duration: "5 seconds",
+            orElse: () =>
+              Effect.fail(
+                ScenarioFailure.make({ message: "The bot never walked toward the portal" }),
+              ),
+          }),
+        ),
+      );
+    }),
   );
 
   effectTest("keeps gathering wood with raw food above the emergency threshold", () =>

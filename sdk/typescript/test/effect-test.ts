@@ -1,52 +1,69 @@
-// Load only the `bun:test` declarations. The full Bun types would add Bun globals to the SDK
-// sources, which also run in browsers and Node.js.
-/// <reference types="bun-types/test.d.ts" />
-import { onTestFinished, test } from "bun:test";
+import { afterAll, beforeAll, describe, onTestFinished, test } from "bun:test";
 
-import { Cause, Effect, Exit, Layer, type Scope } from "effect";
+import { Cause, Context, Effect, Exit, Layer, Scope } from "effect";
 import { TestClock, TestConsole } from "effect/testing";
 
 type TestServices = TestClock.TestClock | TestConsole.TestConsole;
 
-interface EffectTestOptions<ROut, LE, T extends boolean> {
-  /** Built for each test and released when the test ends. */
-  readonly layer?: Layer.Layer<ROut, LE>;
-  /** Provides `TestClock` and `TestConsole`. Time then moves only through `TestClock.adjust`. */
-  readonly testServices?: T;
-  /** Overrides Bun's per-test timeout in milliseconds. */
-  readonly timeout?: number;
-}
+type Requirements<RS, ROut, T extends boolean> =
+  | Scope.Scope
+  | RS
+  | ROut
+  | (T extends true ? TestServices : never);
 
-type EffectTestBody<A, E, ROut, T extends boolean> = () => Effect.Effect<
+type EffectTestOptions<ROut, LE, RS, T extends boolean> = Readonly<{
+  /** Built for each test and released when it ends. It may use the services of `effectDescribe`. */
+  layer?: Layer.Layer<ROut, LE, RS>;
+  /** Provides `TestClock` and `TestConsole`. Time then moves only through `TestClock.adjust`. */
+  testServices?: T;
+  /** Overrides Bun's per-test timeout in milliseconds. */
+  timeout?: number;
+}>;
+
+type Register<RS, Args extends readonly unknown[]> = <
   A,
   E,
-  Scope.Scope | ROut | (T extends true ? TestServices : never)
->;
+  ROut = never,
+  LE = never,
+  T extends boolean = false,
+>(
+  name: string,
+  self: (...args: Args) => Effect.Effect<A, E, Requirements<RS, ROut, T>>,
+  options?: EffectTestOptions<ROut, LE, RS, T>,
+) => void;
+
+type Services<RS, ES> = Effect.Effect<Context.Context<RS>, ES>;
 
 const testServices = Layer.mergeAll(TestConsole.layer, TestClock.layer());
+const noServices: Services<never, never> = Effect.succeed(Context.empty());
 
 // Throw the original error when there is one, so Bun prints its message and stack.
-function toError(cause: Cause.Cause<unknown>) {
+function toError(cause: Cause.Cause<unknown>): Error {
   const error = Cause.squash(cause);
   if (cause.reasons.length === 1 && error instanceof Error) return error;
   return new Error(Cause.pretty(cause), { cause });
 }
 
-/** Runs an Effect test body in a scope. Bun's timeout or the test end interrupts it. */
-export async function runEffectTest<A, E, ROut = never, LE = never, T extends boolean = false>(
-  self: EffectTestBody<A, E, ROut, T>,
-  options: EffectTestOptions<ROut, LE, T> = {},
-) {
+async function run<A, E, RS, ES, ROut, LE, T extends boolean>(
+  services: Services<RS, ES>,
+  self: () => Effect.Effect<A, E, Requirements<RS, ROut, T>>,
+  options: EffectTestOptions<ROut, LE, RS, T>,
+): Promise<void> {
   const layer = Layer.merge(
     options.layer ?? Layer.empty,
     options.testServices === true ? testServices : Layer.empty,
   );
-  const program = Effect.suspend(self).pipe(Effect.scoped, Effect.provide(layer));
+  const program = Effect.gen(function* () {
+    const shared = yield* services;
+    const local = yield* Layer.build(layer).pipe(Effect.provideContext(shared));
+    // A per-test layer replaces a shared service with the same key.
+    return yield* Effect.suspend(self).pipe(Effect.provideContext(Context.merge(shared, local)));
+  }).pipe(Effect.scoped);
   const controller = new AbortController();
   const exit = Effect.runPromiseExit(
-    // The body type only allows services that the scope and the layers provide.
+    // The body type only allows services that the scope, the shared layer and the test layers provide.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, effecttsgo/unsafe-effect-type-assertion -- TypeScript cannot reduce the excluded generic services to never.
-    program as Effect.Effect<A, E | LE>,
+    program as Effect.Effect<A, E | ES | LE>,
     { signal: controller.signal },
   );
   // Bun stops waiting for a test that timed out. Interrupt it and wait for its finalizers.
@@ -59,18 +76,68 @@ export async function runEffectTest<A, E, ROut = never, LE = never, T extends bo
   if (Exit.isFailure(result) && !controller.signal.aborted) throw toError(result.cause);
 }
 
-function register(base: typeof test) {
-  return <A, E, ROut = never, LE = never, T extends boolean = false>(
-    name: string,
-    self: EffectTestBody<A, E, ROut, T>,
-    options: EffectTestOptions<ROut, LE, T> = {},
-  ) => {
-    base(name, () => runEffectTest(self, options), options.timeout);
+/** Runs an Effect test body in a scope. Bun's timeout or the test end interrupts it. */
+export function runEffectTest<A, E, ROut = never, LE = never, T extends boolean = false>(
+  self: () => Effect.Effect<A, E, Requirements<never, ROut, T>>,
+  options: EffectTestOptions<ROut, LE, never, T> = {},
+): Promise<void> {
+  return run(noServices, self, options);
+}
+
+function register<RS, ES, Args extends readonly unknown[]>(
+  services: Services<RS, ES>,
+  define: (name: string, fn: (...args: Args) => Promise<void>, timeout?: number) => void,
+): Register<RS, Args> {
+  return (name, self, options = {}) => {
+    define(name, (...args) => run(services, () => self(...args), options), options.timeout);
   };
 }
 
+function make<RS, ES>(services: Services<RS, ES>) {
+  // The same overloads as `test.each`: Bun passes the items of an array case as separate arguments.
+  function each<Case extends Readonly<[unknown, ...unknown[]]>>(
+    cases: readonly Case[],
+  ): Register<RS, [...Case]>;
+  function each<Case extends readonly unknown[]>(cases: readonly Case[]): Register<RS, [...Case]>;
+  function each<Case>(cases: readonly Case[]): Register<RS, [Case]>;
+  function each(cases: readonly unknown[]): Register<RS, readonly unknown[]> {
+    return register(services, test.each([...cases]));
+  }
+  return Object.assign(register<RS, ES, []>(services, test), {
+    // Bun throws when `test.only` is read in CI, so read it only when a test uses `.only`.
+    only: register<RS, ES, []>(services, (name, fn, timeout) => {
+      test.only(name, fn, timeout);
+    }),
+    skip: register<RS, ES, []>(services, test.skip),
+    /** Registers one test for each case, with names formatted like `test.each`. */
+    each,
+  });
+}
+
+type EffectTest<RS, ES = never> = ReturnType<typeof make<RS, ES>>;
+
 /** Registers a `bun:test` test whose body is an Effect. */
-export const effectTest = Object.assign(register(test), {
-  only: register(test.only),
-  skip: register(test.skip),
-});
+export const effectTest: EffectTest<never> = make(noServices);
+
+/**
+ * Groups tests that share one layer. The layer is built once before the first test and
+ * released after the last one. If it fails to build, each test fails with its error.
+ *
+ * Prefer the per-test `layer` option, which keeps tests isolated. Use this block only for
+ * expensive setup or for state that the tests share on purpose.
+ */
+export function effectDescribe<RS, E>(
+  name: string,
+  layer: Layer.Layer<RS, E>,
+  body: (it: EffectTest<RS, E>) => void,
+): void {
+  describe(name, () => {
+    const scope = Scope.makeUnsafe();
+    let services: Services<RS, E> = Effect.die(new Error(`The layer of "${name}" is not built.`));
+    beforeAll(async () => {
+      services = await layer.pipe(Layer.buildWithScope(scope), Effect.runPromiseExit);
+    });
+    afterAll(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+    body(make(Effect.suspend(() => services)));
+  });
+}

@@ -2,8 +2,8 @@ import { create } from "@bufbuild/protobuf";
 import { anyUnpack } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
-import { describe, expect, it } from "bun:test";
-import { effectTest, runEffectTest } from "./effect-test.js";
+import { describe, expect } from "bun:test";
+import { effectTest } from "./effect-test.js";
 
 import { SoulFireBot } from "../src/client.js";
 import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
@@ -88,15 +88,13 @@ describe("generated task validation", () => {
     ],
   ];
 
-  it.each(cases)("rejects input before sending it: %s", (message, start) =>
-    runEffectTest(() =>
-      Effect.gen(function* () {
-        const { bot, requests } = testBot();
-        const error = yield* Effect.flip(Effect.asVoid(start(bot)));
-        expect(error).toMatchObject({ _tag: "SoulFireValidationError", message });
-        expect(requests).toHaveLength(0);
-      }),
-    ),
+  effectTest.each(cases)("rejects input before sending it: %s", (message, start) =>
+    Effect.gen(function* () {
+      const { bot, requests } = testBot();
+      const error = yield* Effect.flip(Effect.asVoid(start(bot)));
+      expect(error).toMatchObject({ _tag: "SoulFireValidationError", message });
+      expect(requests).toHaveLength(0);
+    }),
   );
 
   effectTest("fails the stream of a run method instead of throwing", () =>

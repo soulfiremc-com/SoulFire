@@ -1,6 +1,6 @@
 import { Effect, Record as EffectRecord } from "effect";
 import { describe, expect, it } from "bun:test";
-import { effectTest, runEffectTest } from "./effect-test.js";
+import { effectTest } from "./effect-test.js";
 
 import {
   abandonActiveDurableSkill,
@@ -211,47 +211,45 @@ describe("durable beat-game skills", () => {
     expect(sheltered.activeSkill).toStrictEqual(portal.activeSkill);
   });
 
-  it.each(EffectRecord.values(BeatGameDurableSkillKind))(
+  effectTest.each(EffectRecord.values(BeatGameDurableSkillKind))(
     "round-trips %s state through the checkpoint store",
     (kind) =>
-      runEffectTest(() =>
-        Effect.gen(function* () {
-          const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD);
-          const activeSkill: BeatGameDurableSkillState = {
-            skillId: `skill-${kind}`,
-            kind,
-            phase: initial.planner.phase,
-            action: `exercise-${kind}`,
-            status: BeatGameDurableSkillStatus.ACTIVE,
-            substep: "observe",
-            targets: [
-              initial.memory.eyeSamples[0]?.origin ?? {
-                x: 0,
-                y: 64,
-                z: 0,
-                dimension: "minecraft:overworld",
-              },
-            ],
-            protectedBlocks: [],
-            protectedItemIds: [],
-            completedWorldChanges: [],
-            requiredResources: {},
-            retries: {},
-            startedAt: now,
-            updatedAt: now,
-          };
-          const store = new InMemoryBeatGameCheckpointStore();
-          const saved = yield* store.save(
-            {
-              ...initial,
-              activeSkill,
+      Effect.gen(function* () {
+        const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD);
+        const activeSkill: BeatGameDurableSkillState = {
+          skillId: `skill-${kind}`,
+          kind,
+          phase: initial.planner.phase,
+          action: `exercise-${kind}`,
+          status: BeatGameDurableSkillStatus.ACTIVE,
+          substep: "observe",
+          targets: [
+            initial.memory.eyeSamples[0]?.origin ?? {
+              x: 0,
+              y: 64,
+              z: 0,
+              dimension: "minecraft:overworld",
             },
-            undefined,
-          );
+          ],
+          protectedBlocks: [],
+          protectedItemIds: [],
+          completedWorldChanges: [],
+          requiredResources: {},
+          retries: {},
+          startedAt: now,
+          updatedAt: now,
+        };
+        const store = new InMemoryBeatGameCheckpointStore();
+        const saved = yield* store.save(
+          {
+            ...initial,
+            activeSkill,
+          },
+          undefined,
+        );
 
-          expect((yield* store.load(saved.runId))?.activeSkill).toStrictEqual(activeSkill);
-        }),
-      ),
+        expect((yield* store.load(saved.runId))?.activeSkill).toStrictEqual(activeSkill);
+      }),
   );
 });
 
