@@ -1,5 +1,5 @@
 import net from "node:net";
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- The fixture connects a transform to native sockets.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- the CONNECT proxy fixture pipes node:net sockets through a stream Transform that delays the first upstream chunk
 import { Transform } from "node:stream";
 import { create, fromJson } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
@@ -45,7 +45,7 @@ export default {
             transform(bytes: Buffer, _encoding, done) {
               if (first) {
                 first = false;
-                // oxlint-disable-next-line effecttsgo/global-timers -- A Node stream owns this timer and clears it when destroyed.
+                // oxlint-disable-next-line effecttsgo/global-timers -- the Transform callback runs outside Effect, and its destroy hook clears this timer
                 timer = setTimeout(() => {
                   timer = undefined;
                   done(null, bytes);

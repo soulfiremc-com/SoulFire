@@ -1,9 +1,11 @@
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect, Number as EffectNumber } from "effect";
+import { rpcStream } from "@soulfiremc/sdk";
+import { Effect, Number as EffectNumber, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
   check,
+  CheckFailed,
   type E2ETest,
   eventually,
   placeBot,
@@ -20,21 +22,22 @@ export default {
       yield* placeBot(bot, { x: 1222.5, y: 220, z: 0.5 });
       yield* rcon(`stopsound ${BOT_NAME}`);
       const service = client.service(PovService);
-      // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- the async watch loop and heartbeat run outside Effect, and cleanup must abort before awaiting them
-      const abort = new AbortController();
       const sessionId = randomUuid();
       let sequence = 0n;
-      let sending = false;
       let enabled = false;
       let frames = 0;
       let audioEnabled = false;
       let audioError = "";
-      let failure: unknown;
+      let failure: string | undefined;
       const sizes: number[] = [];
       const timestamps: bigint[] = [];
-      const watching = (async () => {
-        try {
-          for await (const frame of service.watch(
+      const recordFailure = (cause: { readonly message: string }) =>
+        Effect.sync(() => {
+          failure = cause.message;
+        });
+      const watching = Stream.runForEach(
+        rpcStream("pov.watch", (signal) =>
+          service.watch(
             {
               instanceId: bot.instanceId,
               botId: bot.id,
@@ -43,8 +46,11 @@ export default {
               height: 180,
               maxFps: 15,
             },
-            { signal: abort.signal },
-          )) {
+            { signal },
+          ),
+        ),
+        (frame) =>
+          Effect.sync(() => {
             frames++;
             audioEnabled = frame.audioEnabled === true;
             audioError = frame.audioError;
@@ -52,43 +58,44 @@ export default {
               sizes.push(packet.data.length);
               timestamps.push(packet.timestampUs);
             }
-          }
-        } catch (cause) {
-          if (!abort.signal.aborted) failure = cause;
-        }
-      })();
-      const heartbeat = setInterval(() => {
-        if (!frames || sending) return;
-        sending = true;
-        void service
-          .input(
-            {
-              sessionId,
-              sequence: ++sequence,
-              width: 320,
-              height: 180,
-              audioEnabled: enabled,
-            },
-            { signal: abort.signal },
-          )
-          .catch((cause: unknown) => {
-            if (!abort.signal.aborted) failure = cause;
-          })
-          .finally(() => {
-            sending = false;
-          });
-      }, 250);
+          }),
+      ).pipe(Effect.catch(recordFailure));
+      // Sends input every 250 milliseconds once frames arrive, one request at a time.
+      const heartbeat = Effect.suspend(() =>
+        frames === 0
+          ? Effect.void
+          : Effect.tryPromise({
+              try: (signal) =>
+                service.input(
+                  {
+                    sessionId,
+                    sequence: ++sequence,
+                    width: 320,
+                    height: 180,
+                    audioEnabled: enabled,
+                  },
+                  { signal },
+                ),
+              catch: (cause) =>
+                CheckFailed.make({
+                  message: cause instanceof Error ? cause.message : String(cause),
+                }),
+            }).pipe(Effect.catch(recordFailure)),
+      ).pipe(Effect.delay("250 millis"), Effect.forever);
       const ready = (condition: () => boolean, message: string) =>
         eventually(
           Effect.suspend(() =>
             check(
               failure === undefined && !audioError && condition(),
-              failure instanceof Error ? failure.message : audioError || message,
+              failure ?? (audioError || message),
             ),
           ),
           "15 seconds",
         );
       yield* Effect.gen(function* () {
+        // Closing the scope interrupts both fibers, which aborts their requests.
+        yield* Effect.forkScoped(watching);
+        yield* Effect.forkScoped(heartbeat);
         yield* ready(() => frames >= 5, "The POV video did not start");
         yield* check(!audioEnabled && sizes.length === 0, "POV audio starts without opt-in");
         enabled = true;
@@ -127,14 +134,6 @@ export default {
         sizes.length = 0;
         enabled = true;
         yield* ready(() => audioEnabled && sizes.length >= 3, "Audio could not restart after mute");
-      }).pipe(
-        Effect.ensuring(
-          Effect.promise(async () => {
-            clearInterval(heartbeat);
-            abort.abort();
-            await watching;
-          }),
-        ),
-      );
+      }).pipe(Effect.scoped);
     }),
 } satisfies E2ETest;
