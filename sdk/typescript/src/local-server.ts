@@ -1,13 +1,14 @@
 import { stripVTControlCharacters } from "node:util";
 import { Schema, DateTime, Effect, Semaphore, type Scope } from "effect";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the managed server process is spawned with node:child_process
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the server token is signed with node:crypto
 import { createHmac } from "node:crypto";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; install state is read with node:fs/promises
 import { mkdir, readFile } from "node:fs/promises";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; install paths use node:path
 import path from "node:path";
+import net from "node:net";
 import readline from "node:readline";
 
 import { operationError, type SoulFireOperationError } from "./errors.js";
@@ -25,6 +26,43 @@ import {
 
 const ROOT_USER_UUID = "00000000-0000-0000-0000-000000000000";
 const DEFAULT_STARTUP_TIMEOUT_MS = 120_000;
+/// How long SoulFire gets to exit after SIGTERM before it receives SIGKILL.
+const STOP_GRACE_MS = 5000;
+
+/// The script of the process that guards one SoulFire process. Scope
+/// finalizers stop SoulFire only while this process runs them. When this
+/// process dies first, for example from SIGKILL, from SIGHUP, or from a signal
+/// without a handler, the guard's stdin closes. The guard then stops SoulFire
+/// like `stopChild`. The guard ignores the terminal signals so that it outlives
+/// this process. This process kills the guard when SoulFire exits.
+const GUARD_SCRIPT = `
+const pid = Number(process.argv[1]);
+for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) process.on(signal, () => {});
+const alive = () => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const stop = () => {
+  if (!alive()) process.exit(0);
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {}
+  setInterval(() => {
+    if (!alive()) process.exit(0);
+  }, 100);
+  setTimeout(() => {
+    try {
+      process.kill(pid, "SIGKILL");
+    } catch {}
+    process.exit(0);
+  }, ${STOP_GRACE_MS});
+};
+process.stdin.once("end", stop).once("error", stop).resume();
+`;
 
 export { resolveRelease } from "./local-server-io.js";
 
@@ -126,6 +164,7 @@ export function installLocalServer(
         catch: (cause) => operationError("install.spawn", cause),
       });
       const current = child;
+      guardChild(current);
       const output = readline.createInterface({ input: current.stdout });
       const errors = readline.createInterface({ input: current.stderr });
       output.on("line", onLine);
@@ -224,6 +263,32 @@ function waitForServerReady(
   });
 }
 
+/// Starts the guard of `child`, see `GUARD_SCRIPT`. The guard uses the
+/// runtime that runs the SDK, so Node.js and Bun need no other program. It does
+/// not keep this process alive. A guard that fails to start leaves `child` to
+/// the scope finalizers.
+function guardChild(child: ChildProcess): void {
+  if (child.pid === undefined) return;
+  const guard = spawn(process.execPath, ["-e", GUARD_SCRIPT, String(child.pid)], {
+    stdio: ["pipe", "ignore", "ignore"],
+    windowsHide: true,
+  });
+  guard.on("error", () => {
+    /* The guard is a fallback. The scope finalizers still stop the child. */
+  });
+  guard.stdin.on("error", () => {
+    /* The guard exited, so its stdin pipe is closed. */
+  });
+  guard.unref();
+  // Node.js keeps this process alive while the pipe is open. Bun does not.
+  if (guard.stdin instanceof net.Socket) guard.stdin.unref();
+  const stopGuard = () => {
+    guard.kill("SIGKILL");
+  };
+  if (child.exitCode !== null || child.signalCode !== null) stopGuard();
+  else child.once("exit", stopGuard);
+}
+
 function stopChild(child: ChildProcessWithoutNullStreams): Effect.Effect<void> {
   return Effect.suspend(() => {
     if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null)
@@ -237,7 +302,7 @@ function stopChild(child: ChildProcessWithoutNullStreams): Effect.Effect<void> {
       return Effect.sync(() => child.off("exit", onExit));
     }).pipe(
       Effect.timeoutOrElse({
-        duration: 5000,
+        duration: STOP_GRACE_MS,
         orElse: () =>
           Effect.callback<undefined>((resume) => {
             if (child.exitCode !== null || child.signalCode !== null) {
