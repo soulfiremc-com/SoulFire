@@ -183,13 +183,14 @@ export default {
                     "Test passed",
                 );
               }
-              yield* Console.log(
+              yield* Effect.flatMap(
                 encodeJson({
                   mixed,
                   epochs,
                   result,
                   world,
                 }),
+                (json) => Console.log(json),
               );
               const placed = BuildBlockStatus.PLACED;
               const expectedOutcomes = mixed

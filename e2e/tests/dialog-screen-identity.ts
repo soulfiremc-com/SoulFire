@@ -28,7 +28,7 @@ export default {
       const show = (title: string, value: string) =>
         Effect.gen(function* () {
           yield* rcon(
-            `dialog show ${BOT_NAME} ${encodeJson({
+            `dialog show ${BOT_NAME} ${yield* encodeJson({
               type: "multi_action",
               title,
               pause: false,

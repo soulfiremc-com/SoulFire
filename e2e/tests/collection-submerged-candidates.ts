@@ -134,13 +134,14 @@ export default {
             ),
           "Collection disturbed the contained water",
         );
-        yield* Console.log(
+        yield* Effect.flatMap(
           encodeJson({
             result,
             dry,
             remaining: remaining.blocks.length,
             water: waterAfter.blocks.length,
           }),
+          (json) => Console.log(json),
         );
         yield* check(
           result.reason === CollectBlocksCompletionReason.TARGET_REACHED &&

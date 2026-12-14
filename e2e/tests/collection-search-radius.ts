@@ -114,7 +114,7 @@ export default {
                     : CollectBlocksCompletionReason.NO_MATCHING_BLOCKS) &&
                 physical === "Test passed";
               outcomes.push(passed);
-              yield* Console.log(
+              yield* Effect.flatMap(
                 encodeJson({
                   name: entry.name,
                   radius: entry.radius,
@@ -124,6 +124,7 @@ export default {
                   air,
                   passed,
                 }),
+                (json) => Console.log(json),
               );
             }),
           );

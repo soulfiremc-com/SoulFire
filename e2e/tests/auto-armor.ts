@@ -79,7 +79,7 @@ export default {
           const recommendation = yield* bot.inventory.bestArmor(upgrade.slot);
           yield* check(
             recommendation?.slot?.slot === 10,
-            `Inventory recommendations disagreed with ${upgrade.best}: ${encodeJson(recommendation)}`,
+            `Inventory recommendations disagreed with ${upgrade.best}: ${yield* encodeJson(recommendation)}`,
           );
           if (mode === "task") {
             const task = yield* bot.tasks.autoArmor({

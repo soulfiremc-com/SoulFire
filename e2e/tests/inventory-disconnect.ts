@@ -300,7 +300,7 @@ export default {
               } else {
                 yield* check(
                   held === expectedAmount,
-                  `Inventory return mismatch: ${encodeJson(spec)}; held ${held}, expected ${expectedAmount}`,
+                  `Inventory return mismatch: ${yield* encodeJson(spec)}; held ${held}, expected ${expectedAmount}`,
                 );
               }
             }),

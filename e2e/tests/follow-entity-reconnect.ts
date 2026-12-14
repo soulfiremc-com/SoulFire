@@ -23,10 +23,12 @@ const near = (x: number) =>
   eventually(
     serverPosition.pipe(
       Effect.tap((position) =>
-        check(
-          Math.hypot(position.x - x, position.z - 8.5) <= 3,
-          `The follower did not reach ${x}: ${encodeJson(position)}`,
-        ),
+        Effect.gen(function* () {
+          yield* check(
+            Math.hypot(position.x - x, position.z - 8.5) <= 3,
+            `The follower did not reach ${x}: ${yield* encodeJson(position)}`,
+          );
+        }),
       ),
     ),
     "20 seconds",

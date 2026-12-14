@@ -143,16 +143,21 @@ export default {
                   Effect.flatMap(
                     Effect.forEach(tasks, (task) => task.refresh(), { concurrency: 1 }),
                     (current) =>
-                      Effect.fail(
-                        CheckFailed.make({
-                          message: `Round ${round} brewing did not finish (${error.message}): ${current
-                            .map(
-                              (state) =>
-                                `${enumName(BotTaskStatusSchema, state.status)} ${encodeJson(state.failure ?? null)}`,
-                            )
-                            .join(", ")}`,
-                        }),
-                      ),
+                      Effect.gen(function* () {
+                        const summaries = yield* Effect.forEach(
+                          current,
+                          (state) =>
+                            Effect.map(
+                              encodeJson(state.failure ?? null),
+                              (failure) =>
+                                `${enumName(BotTaskStatusSchema, state.status)} ${failure}`,
+                            ),
+                          { concurrency: 1 },
+                        );
+                        return yield* CheckFailed.make({
+                          message: `Round ${round} brewing did not finish (${error.message}): ${summaries.join(", ")}`,
+                        });
+                      }),
                   ),
                 ),
               );

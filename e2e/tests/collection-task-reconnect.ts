@@ -216,13 +216,14 @@ export default {
                   })) === "Test passed",
                 );
               }
-              yield* Console.log(
+              yield* Effect.flatMap(
                 encodeJson({
                   partial,
                   epochs,
                   result,
                   world,
                 }),
+                (json) => Console.log(json),
               );
               yield* check(
                 result.blocksBroken === expectedCount &&
@@ -254,7 +255,9 @@ export default {
                 "5 seconds",
                 "100 millis",
               );
-              yield* Console.log(encodeJson({ partial, conservation }));
+              yield* Effect.flatMap(encodeJson({ partial, conservation }), (json) =>
+                Console.log(json),
+              );
               const replay = yield* bot.tasks.collectBlocks("minecraft:dirt", options);
               yield* check(
                 replay.id === collection.id &&

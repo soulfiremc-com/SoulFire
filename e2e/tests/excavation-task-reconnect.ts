@@ -178,13 +178,14 @@ export default {
                   })) === "Test passed",
                 );
               }
-              yield* Console.log(
+              yield* Effect.flatMap(
                 encodeJson({
                   maximumBlocks,
                   epochs,
                   result,
                   world,
                 }),
+                (json) => Console.log(json),
               );
               yield* check(
                 result.blocksBroken === expectedCount &&

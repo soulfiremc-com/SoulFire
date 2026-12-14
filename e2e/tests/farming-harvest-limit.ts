@@ -84,7 +84,7 @@ export default {
                     : FarmCompletionReason.HARVEST_LIMIT_REACHED) &&
                   result.cropsHarvested === maximumHarvests &&
                   result.cropsReplanted === (replants ? maximumHarvests : 0),
-                `${name} ended before its full crop cycle: ${encodeJson(result)}`,
+                `${name} ended before its full crop cycle: ${yield* encodeJson(result)}`,
               );
               for (const x of [4265, 4266]) {
                 const expected =

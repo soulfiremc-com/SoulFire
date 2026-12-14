@@ -45,7 +45,8 @@ export default {
       const service = client.service(BotService);
       const scope = { instanceId: bot.instanceId, botId: bot.id };
       const show = (dialog: object) =>
-        rcon(`dialog show ${BOT_NAME} ${encodeJson(dialog)}`).pipe(
+        encodeJson(dialog).pipe(
+          Effect.flatMap((json) => rcon(`dialog show ${BOT_NAME} ${json}`)),
           Effect.andThen(
             eventually(
               rpc(() => service.getDialog(scope)).pipe(

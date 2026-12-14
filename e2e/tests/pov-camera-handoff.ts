@@ -146,7 +146,7 @@ export default {
                     Math.abs(yawDelta(retained, moved)) > 1
                   )
                     throw new Error(
-                      `${mode} overrode manual POV rotation: ${encodeJson({ before, moved, retained })}`,
+                      `${mode} overrode manual POV rotation: ${await runPromise(encodeJson({ before, moved, retained }))}`,
                     );
                   await input([], false);
                   await input();

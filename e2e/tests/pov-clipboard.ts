@@ -51,8 +51,11 @@ export default {
       if (!sword) return yield* CheckFailed.make({ message: "Anvil sword is missing" });
       yield* bot.clickInventory(sword.slot);
       yield* bot.clickInventory(0);
-      yield* Effect.tryPromise({
-        try: async () => {
+      // The native editor loop returns the first mismatch, and the Effect below formats it.
+      const mismatch = yield* Effect.tryPromise({
+        try: async (): Promise<
+          { readonly name: string; readonly expected: string; readonly actual: unknown } | undefined
+        > => {
           const abort = new AbortController();
           const sessionId = randomUuid();
           const inventory = client.service(BotService);
@@ -138,11 +141,9 @@ export default {
                 await send(test.events, test.clipboard, test.captured ?? true);
                 const actual = await read();
                 if (actual !== test.expected)
-                  throw new Error(
-                    `${test.name}: expected ${encodeJson(test.expected)}, got ${encodeJson(actual)}`,
-                  );
+                  return { name: test.name, expected: test.expected, actual };
               }
-              return;
+              return undefined;
             }
             throw new Error("The native anvil screen never appeared");
           } finally {
@@ -152,6 +153,11 @@ export default {
         catch: (cause) =>
           CheckFailed.make({ message: `POV clipboard editing failed: ${String(cause)}` }),
       });
+      if (mismatch !== undefined) {
+        return yield* CheckFailed.make({
+          message: `POV clipboard editing failed: ${mismatch.name}: expected ${yield* encodeJson(mismatch.expected)}, got ${yield* encodeJson(mismatch.actual)}`,
+        });
+      }
       yield* eventually(bot.transferInventorySlot(2), "5 seconds");
       yield* eventually(
         rcon(`data get entity ${BOT_NAME} Inventory`).pipe(

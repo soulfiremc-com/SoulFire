@@ -181,7 +181,7 @@ export default {
                   const recovered = yield* task.refresh();
                   yield* check(
                     recovered.status !== BotTaskStatus.FAILED,
-                    `Recipe failed during recovery: ${encodeJson(recovered.failure)}`,
+                    `Recipe failed during recovery: ${yield* encodeJson(recovered.failure)}`,
                   );
                   yield* check(
                     (yield* start()).id === task.id,
@@ -326,7 +326,7 @@ export default {
                     (yield* rcon(`data get entity ${BOT_NAME} Score`)) === scoreBefore,
                   "The recipe fixture changed saved XP or score",
                 );
-                yield* Console.log(
+                yield* Effect.flatMap(
                   encodeJson({
                     kind,
                     phase,
@@ -334,6 +334,7 @@ export default {
                     result,
                     actual,
                   }),
+                  (json) => Console.log(json),
                 );
               }),
             );

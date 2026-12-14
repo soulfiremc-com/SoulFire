@@ -157,8 +157,8 @@ export default {
         );
         const item = yield* read;
         yield* check(
-          item.includes(`raw: ${encodeJson(test.expected)}`),
-          `${test.name}: expected ${encodeJson(test.expected)}, got ${item}`,
+          item.includes(`raw: ${yield* encodeJson(test.expected)}`),
+          `${test.name}: expected ${yield* encodeJson(test.expected)}, got ${item}`,
         );
       }
     }),

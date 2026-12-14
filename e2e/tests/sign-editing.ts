@@ -157,13 +157,15 @@ export default {
           });
           yield* eventually(
             rcon(`data get block 2481 ${y} 0 ${side}_text.messages`).pipe(
-              Effect.flatMap((response) => {
-                const expected = encodeJson([side, "1X4", "final", "last"]);
-                return check(
-                  response.slice(response.indexOf("[")).replaceAll(", ", ",") === expected,
-                  `Sign editing or resize changed the saved lines: ${response}`,
-                );
-              }),
+              Effect.flatMap((response) =>
+                Effect.gen(function* () {
+                  const expected = yield* encodeJson([side, "1X4", "final", "last"]);
+                  yield* check(
+                    response.slice(response.indexOf("[")).replaceAll(", ", ",") === expected,
+                    `Sign editing or resize changed the saved lines: ${response}`,
+                  );
+                }),
+              ),
             ),
             "5 seconds",
           );

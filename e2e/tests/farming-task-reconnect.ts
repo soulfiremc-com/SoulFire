@@ -187,7 +187,7 @@ export default {
                 result.reason === FarmCompletionReason.HARVEST_LIMIT_REACHED &&
                   result.cropsHarvested === maximumHarvests &&
                   result.cropsReplanted === maximumHarvests,
-                `Reconnect changed the finite farm result: ${encodeJson(result)}`,
+                `Reconnect changed the finite farm result: ${yield* encodeJson(result)}`,
               );
               const crops = [];
               for (const x of CROPS) {
@@ -197,13 +197,14 @@ export default {
                 });
                 crops.push({ x, expected, matches: actual === "Test passed" });
               }
-              yield* Console.log(
+              yield* Effect.flatMap(
                 encodeJson({
                   pendingReplant,
                   epochs,
                   result,
                   crops,
                 }),
+                (json) => Console.log(json),
               );
               yield* check(
                 crops.every((crop) => crop.matches),

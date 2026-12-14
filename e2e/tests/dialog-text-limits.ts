@@ -129,7 +129,7 @@ export default {
       const show = (title: string, initial: string, limit: number, multiline: boolean) =>
         Effect.gen(function* () {
           yield* rcon(
-            `dialog show ${BOT_NAME} ${encodeJson({
+            `dialog show ${BOT_NAME} ${yield* encodeJson({
               type: "multi_action",
               title,
               pause: false,
@@ -197,14 +197,16 @@ export default {
               await runPromise(
                 eventually(
                   read.pipe(
-                    Effect.flatMap((state) => {
-                      const input = state.dialog?.inputs[0]?.input;
-                      const actual = input?.case === "text" ? input.value.initial : undefined;
-                      return check(
-                        actual === test.expected,
-                        `${test.name}: expected ${encodeJson(test.expected)}, got ${encodeJson(actual)}`,
-                      );
-                    }),
+                    Effect.flatMap((state) =>
+                      Effect.gen(function* () {
+                        const input = state.dialog?.inputs[0]?.input;
+                        const actual = input?.case === "text" ? input.value.initial : undefined;
+                        yield* check(
+                          actual === test.expected,
+                          `${test.name}: expected ${yield* encodeJson(test.expected)}, got ${yield* encodeJson(actual)}`,
+                        );
+                      }),
+                    ),
                   ),
                   "2 seconds",
                   "100 millis",

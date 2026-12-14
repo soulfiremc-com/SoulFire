@@ -219,7 +219,7 @@ export default {
               yield* guard.cancel("Resume breeding");
               const result = yield* task.result({ call: { timeoutMs: 30_000 } });
               const after = yield* love;
-              yield* Console.log(
+              yield* Effect.flatMap(
                 encodeJson({
                   partialPair,
                   epochs,
@@ -227,6 +227,7 @@ export default {
                   after,
                   result,
                 }),
+                (json) => Console.log(json),
               );
               yield* check(
                 result.reason === BreedCompletionReason.PAIR_LIMIT_REACHED &&

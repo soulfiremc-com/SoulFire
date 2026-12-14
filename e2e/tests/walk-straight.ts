@@ -35,7 +35,7 @@ export default {
       const at = blockOf(position);
       yield* check(
         at.x === goal.x && at.y === goal.y && at.z === goal.z,
-        `route done, but the bot is at ${encodeJson(at)}, not ${encodeJson(goal)}`,
+        `route done, but the bot is at ${yield* encodeJson(at)}, not ${yield* encodeJson(goal)}`,
       );
     }),
 } satisfies E2ETest;

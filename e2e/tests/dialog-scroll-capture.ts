@@ -55,7 +55,7 @@ export default {
       yield* rcon(`scoreboard objectives add ${OBJECTIVE} trigger`, { check: false });
       yield* resetScore;
       yield* rcon(
-        `dialog show ${BOT_NAME} ${encodeJson({
+        `dialog show ${BOT_NAME} ${yield* encodeJson({
           type: "multi_action",
           title: "Scroll QA",
           pause: false,

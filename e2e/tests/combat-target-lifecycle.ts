@@ -80,7 +80,7 @@ export default {
         const after = yield* serverPosition;
         yield* check(
           Math.hypot(after.x - before.x, after.z - before.z) < 0.05,
-          `The bot kept moving while its target was unavailable: ${encodeJson({ before, after })}`,
+          `The bot kept moving while its target was unavailable: ${yield* encodeJson({ before, after })}`,
         );
         yield* check(
           (yield* task.refresh()).status === BotTaskStatus.RUNNING,

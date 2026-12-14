@@ -25,9 +25,16 @@ import {
 import { SecureRandom } from "effect/crypto";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-const encodeJsonValue = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
-export const encodeJson = (input: unknown): string | undefined =>
-  input === undefined ? undefined : encodeJsonValue(input);
+const encodeJsonValue = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+/** Formats `input` as JSON for logs and check messages. `undefined` stays `undefined`. */
+export const encodeJson = (input: unknown): Effect.Effect<string | undefined, CheckFailed> =>
+  input === undefined
+    ? Effect.undefined
+    : encodeJsonValue(input).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Could not encode JSON: ${error.message}` }),
+        ),
+      );
 
 export function randomUuid(): string {
   return SecureRandom.uuidV4Unsafe();
@@ -160,10 +167,7 @@ export const MINECRAFT_VERSION = "26.3";
 /** Not 25565, so a server someone runs for play keeps its port. */
 const minecraftPort = Config.Port("SOULFIRE_E2E_MINECRAFT_PORT").pipe(Config.withDefault(25_566));
 /** A flat world of one air layer: nothing exists that a test didn't build. */
-const VOID_WORLD = encodeJsonValue({
-  layers: [{ block: "minecraft:air", height: 1 }],
-  biome: "minecraft:the_void",
-});
+const VOID_WORLD = '{"layers":[{"block":"minecraft:air","height":1}],"biome":"minecraft:the_void"}';
 /** First start downloads the server jar and generates the world. */
 const MINECRAFT_START_TIMEOUT = "5 minutes";
 
@@ -456,13 +460,15 @@ export const placeBot = Effect.fn("placeBot")(function* (bot: SoulFireBot, at: P
   yield* rcon(`tp ${BOT_NAME} ${at.x} ${at.y} ${at.z} ${yaw} 0`);
   yield* eventually(
     Effect.flatMap(bot.world.player(), ({ position: p }) =>
-      check(
-        !!p &&
-          Math.abs(p.x - at.x) < 0.01 &&
-          Math.abs(p.y - at.y) < 0.01 &&
-          Math.abs(p.z - at.z) < 0.01,
-        `bot not at ${encodeJson(at)} after teleport (at ${encodeJson(p)})`,
-      ),
+      Effect.gen(function* () {
+        yield* check(
+          !!p &&
+            Math.abs(p.x - at.x) < 0.01 &&
+            Math.abs(p.y - at.y) < 0.01 &&
+            Math.abs(p.z - at.z) < 0.01,
+          `bot not at ${yield* encodeJson(at)} after teleport (at ${yield* encodeJson(p)})`,
+        );
+      }),
     ),
     "10 seconds",
     "100 millis",

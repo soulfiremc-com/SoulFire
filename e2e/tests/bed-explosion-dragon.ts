@@ -121,13 +121,14 @@ export default {
         yield* Effect.sleep("1 second");
         const dragonAfter = yield* dragonNumber("Health");
         const botAfter = yield* botHealth;
-        yield* Console.log(
+        yield* Effect.flatMap(
           encodeJson({
             dragonBefore,
             dragonAfter,
             botBefore,
             botAfter,
           }),
+          (json) => Console.log(json),
         );
         yield* check(
           dragonAfter < dragonBefore - 20,
