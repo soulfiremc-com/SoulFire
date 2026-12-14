@@ -1,0 +1,126 @@
+{
+  // Effect migration policy v1. The standard lint pass still runs with the full project config.
+  "plugins": ["eslint", "effecttsgo"],
+  // Keep unrelated built-in diagnostics out of the per-file Effect counts.
+  "categories": {
+    "correctness": "off"
+  },
+  "extends": [
+    "./node_modules/@effect/tsgo/oxlint-presets/correctness.json",
+    "./node_modules/@effect/tsgo/oxlint-presets/effect-native.json"
+  ],
+  // Limit migration to application and tooling TypeScript. Exclude generated, test and vendored code.
+  "ignorePatterns": [
+    "**/*.d.ts",
+    "**/*.gen.ts",
+    "**/generated/**",
+    "**/vendor/**",
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/__tests__/**",
+    "**/tests/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/node_modules/**",
+    "**/.repos/**",
+    "**/.source/**",
+    "**/.next/**",
+    "**/.output/**",
+    "**/.wrangler/**",
+    "**/.cloudflare/**",
+    "**/*.config.*",
+    "**/coverage/**",
+    "**/target/**",
+    "**/components/ui/**",
+    "**/fixtures/**",
+    "**/*.min.js",
+    "**/public/**",
+    "**/.agents/**",
+    "**/.github/**",
+    "**/*.js",
+    "**/*.mjs",
+    "**/*.cjs"
+  ],
+  "rules": {
+    // Start collection and string rules in services. Existing project rules remain in force elsewhere.
+    "effecttsgo/prefer-effect-array": "off",
+    "effecttsgo/prefer-effect-string": "off",
+    "effecttsgo/prefer-effect-number": "off",
+    "effecttsgo/prefer-effect-record": "off",
+    "eslint/no-restricted-properties": [
+      "error",
+      {
+        "object": "Effect",
+        "property": "runPromise",
+        "message": "Compose effects and run once at the runtime boundary."
+      },
+      {
+        "object": "Effect",
+        "property": "runPromiseExit",
+        "message": "Keep runtime execution at the application boundary."
+      },
+      {
+        "object": "Effect",
+        "property": "runPromiseWith",
+        "message": "Keep runtime execution at the application boundary."
+      },
+      {
+        "object": "Effect",
+        "property": "runSync",
+        "message": "Keep runtime execution at the application boundary."
+      },
+      {
+        "object": "Effect",
+        "property": "runFork",
+        "message": "Keep runtime execution at the application boundary."
+      },
+      {
+        "object": "Effect",
+        "property": "runSyncExit",
+        "message": "Keep runtime execution at the application boundary."
+      },
+      {
+        "object": "Effect",
+        "property": "runCallback",
+        "message": "Keep runtime execution at the application boundary."
+      },
+      {
+        "object": "Effect",
+        "property": "runForkWith"
+      },
+      {
+        "object": "Effect",
+        "property": "runSyncWith"
+      },
+      {
+        "object": "Effect",
+        "property": "runPromiseExitWith"
+      },
+      {
+        "object": "Effect",
+        "property": "runSyncExitWith"
+      },
+      {
+        "object": "Effect",
+        "property": "runCallbackWith"
+      }
+    ]
+  },
+  "overrides": [
+    {
+      // Service code is the first target for Effect collection and string APIs.
+      "files": ["**/services/**/*.ts", "**/effect/**/*.ts"],
+      "rules": {
+        "effecttsgo/prefer-effect-array": "warn",
+        "effecttsgo/prefer-effect-string": "warn"
+      }
+    },
+    {
+      "files": ["check-effect.ts"],
+      // The standalone lint command launches the local Oxlint binary and reads its baseline.
+      "rules": {
+        "effecttsgo/node-builtin-import": "off"
+      }
+    }
+  ]
+}
