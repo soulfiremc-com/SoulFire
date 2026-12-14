@@ -1,13 +1,27 @@
-import { spawn } from "node:child_process";
-import { once } from "node:events";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SecureRandom } from "effect/crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
-import { DateTime, Number as EffectNumber, Option, Schema } from "effect";
+import {
+  Console,
+  DateTime,
+  Effect,
+  FileSystem,
+  Number as EffectNumber,
+  Option,
+  Schema,
+} from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { readEnvironment } from "./environment.ts";
 
-const encodePrettyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
+const encodePrettyJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
+
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class QualificationCommandFailed extends Schema.TaggedError<
+  QualificationCommandFailed,
+  { readonly brand: unique symbol }
+>()("QualificationCommandFailed", { message: Schema.String }) {}
 
 const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
 const packageDirectory = path.resolve(import.meta.dirname, "..");
@@ -48,7 +62,7 @@ const QualificationMetrics = Schema.Struct({
   observedPhases: Schema.Array(Schema.String),
 });
 type QualificationMetrics = typeof QualificationMetrics.Type;
-const decodeQualificationMetrics = Schema.decodeSync(Schema.fromJsonString(QualificationMetrics));
+const decodeQualificationMetrics = Schema.decodeEffect(Schema.fromJsonString(QualificationMetrics));
 
 interface QualificationRunResult {
   readonly index: number;
@@ -59,90 +73,103 @@ interface QualificationRunResult {
   readonly error?: string;
 }
 
-await mkdir(artifactRoot, { recursive: true });
-if (!skipBuild) {
-  await runCommand("bun", ["run", "--filter", "@soulfiremc/sdk", "build"], {
-    cwd: repositoryRoot,
-  });
-  await runCommand("bun", ["run", "build"], { cwd: packageDirectory });
-  await runCommand("bun", ["run", "typecheck:smoke"], {
-    cwd: packageDirectory,
-  });
-  await runCommand("./gradlew", [":dedicated-launcher:uberJar"], {
-    cwd: repositoryRoot,
-  });
-}
-
-const results: QualificationRunResult[] = [];
-for (let index = 1; index <= runCount; index += 1) {
-  const runId = `${qualificationId}-${index}`;
-  const artifactDirectory = path.join(artifactRoot, `run-${index}`);
-  await mkdir(artifactDirectory, { recursive: true });
-  process.stdout.write(`Starting beat-game qualification ${index}/${runCount} (${runId})\n`);
-  const exitCode = await runCommand(
-    process.execPath,
-    ["--experimental-strip-types", "smoke/e2e.ts"],
-    {
+const program = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.makeDirectory(artifactRoot, { recursive: true });
+  if (!skipBuild) {
+    yield* runCommand("bun", ["run", "--filter", "@soulfiremc/sdk", "build"], {
+      cwd: repositoryRoot,
+    });
+    yield* runCommand("bun", ["run", "build"], { cwd: packageDirectory });
+    yield* runCommand("bun", ["run", "typecheck:smoke"], {
       cwd: packageDirectory,
-      allowFailure: true,
-      env: {
-        ...process.env,
-        SOULFIRE_E2E_ARTIFACT_DIR: artifactDirectory,
-        SOULFIRE_E2E_CONTROLLED: String(controlled),
-        SOULFIRE_E2E_KEEP_CONTAINER: "false",
-        SOULFIRE_E2E_RUN_ID: runId,
-        SOULFIRE_E2E_SEED: seed,
-      },
-    },
-  );
-  const result = await readRunResult(index, runId, artifactDirectory, exitCode);
-  results.push(result);
-  await writeReport(results);
-  if (exitCode !== 0 && !continueAfterFailure) {
-    break;
+    });
+    yield* runCommand("./gradlew", [":dedicated-launcher:uberJar"], {
+      cwd: repositoryRoot,
+    });
   }
-}
 
-const report = await writeReport(results);
-process.stdout.write(`${encodePrettyJson(report)}\n`);
-if (!report.qualified) {
-  process.exitCode = 1;
-}
+  const results: QualificationRunResult[] = [];
+  for (let index = 1; index <= runCount; index += 1) {
+    const runId = `${qualificationId}-${index}`;
+    const artifactDirectory = path.join(artifactRoot, `run-${index}`);
+    yield* fs.makeDirectory(artifactDirectory, { recursive: true });
+    yield* Console.log(`Starting beat-game qualification ${index}/${runCount} (${runId})`);
+    const exitCode = yield* runCommand(
+      process.execPath,
+      ["--experimental-strip-types", "smoke/e2e.ts"],
+      {
+        cwd: packageDirectory,
+        allowFailure: true,
+        env: {
+          SOULFIRE_E2E_ARTIFACT_DIR: artifactDirectory,
+          SOULFIRE_E2E_CONTROLLED: String(controlled),
+          SOULFIRE_E2E_KEEP_CONTAINER: "false",
+          SOULFIRE_E2E_RUN_ID: runId,
+          SOULFIRE_E2E_SEED: seed,
+        },
+      },
+    );
+    const result = yield* readRunResult(index, runId, artifactDirectory, exitCode);
+    results.push(result);
+    yield* writeReport(results);
+    if (exitCode !== 0 && !continueAfterFailure) {
+      break;
+    }
+  }
 
-async function readRunResult(
+  const report = yield* writeReport(results);
+  const encodedReport = yield* encodePrettyJson(report);
+  yield* Console.log(encodedReport);
+  if (!report.qualified) {
+    yield* Effect.sync(() => {
+      process.exitCode = 1;
+    });
+  }
+});
+
+NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)));
+
+const readRunResult = Effect.fn("readRunResult")(function* (
   index: number,
   runId: string,
   artifactDirectory: string,
   exitCode: number,
-): Promise<QualificationRunResult> {
-  try {
-    const source = await readFile(path.join(artifactDirectory, "qualification.json"), "utf8");
-    return {
+) {
+  const fs = yield* FileSystem.FileSystem;
+  return yield* fs.readFileString(path.join(artifactDirectory, "qualification.json")).pipe(
+    Effect.flatMap(decodeQualificationMetrics),
+    Effect.map((metrics): QualificationRunResult => ({
       index,
       runId,
       artifactDirectory,
       exitCode,
-      metrics: decodeQualificationMetrics(source),
-    };
-  } catch (cause) {
-    return {
-      index,
-      runId,
-      artifactDirectory,
-      exitCode,
-      error: cause instanceof Error ? cause.message : String(cause),
-    };
-  }
-}
+      metrics,
+    })),
+    Effect.catch((cause) =>
+      Effect.succeed<QualificationRunResult>({
+        index,
+        runId,
+        artifactDirectory,
+        exitCode,
+        error: cause.message,
+      }),
+    ),
+  );
+});
 
-async function writeReport(runResults: readonly QualificationRunResult[]) {
+const writeReport = Effect.fn("writeReport")(function* (
+  runResults: readonly QualificationRunResult[],
+) {
+  const fs = yield* FileSystem.FileSystem;
   const completed = runResults.flatMap(({ metrics }) =>
     metrics?.completed === true ? [metrics] : [],
   );
   const durations = completed.map(({ durationMs }) => durationMs).toSorted(EffectNumber.Order);
+  const generatedAt = yield* DateTime.now;
   const qualificationReport = {
     qualificationId,
-    generatedAt: DateTime.formatIso(DateTime.nowUnsafe()),
+    generatedAt: DateTime.formatIso(generatedAt),
     mode: controlled ? "controlled" : "survival",
     seed,
     requiredConsecutiveRuns: runCount,
@@ -170,12 +197,12 @@ async function writeReport(runResults: readonly QualificationRunResult[]) {
     },
     results: runResults,
   } as const;
-  await writeFile(
+  yield* fs.writeFileString(
     path.join(artifactRoot, "qualification-report.json"),
-    `${encodePrettyJson(qualificationReport)}\n`,
+    `${yield* encodePrettyJson(qualificationReport)}\n`,
   );
   return qualificationReport;
-}
+});
 
 function percentile(values: readonly number[], fraction: number): number | null {
   if (values.length === 0) {
@@ -192,31 +219,37 @@ function sum(values: readonly QualificationMetrics[], key: keyof QualificationMe
   }, 0);
 }
 
-async function runCommand(
+const runCommand = Effect.fn("runCommand")(function* (
   command: string,
   args: readonly string[],
   options: {
     readonly cwd: string;
     readonly allowFailure?: boolean;
-    readonly env?: NodeJS.ProcessEnv;
+    readonly env?: Readonly<Record<string, string>>;
   },
-): Promise<number> {
-  const child = spawn(command, args, {
-    cwd: options.cwd,
-    ...(options.env === undefined ? {} : { env: options.env }),
-    stdio: "inherit",
-  });
-  // `once` rejects when the child emits "error" before it exits.
-  const exit: unknown[] = await once(child, "exit");
-  const [code, signal] = exit;
-  const exitCode = typeof code === "number" ? code : 1;
+) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const status = yield* Effect.scoped(
+    spawner
+      .spawn(
+        ChildProcess.make(command, args, {
+          cwd: options.cwd,
+          ...(options.env === undefined ? {} : { env: options.env, extendEnv: true }),
+          stdin: "inherit",
+          stdout: "inherit",
+          stderr: "inherit",
+        }),
+      )
+      .pipe(Effect.flatMap((handle) => handle.exitStatus)),
+  );
+  const exitCode = status._tag === "Exited" ? status.code : 1;
   if (exitCode === 0 || options.allowFailure === true) {
     return exitCode;
   }
-  throw new Error(
-    `${command} ${args.join(" ")} exited with ${exitCode}${typeof signal === "string" ? ` after ${signal}` : ""}`,
-  );
-}
+  return yield* QualificationCommandFailed.make({
+    message: `${command} ${args.join(" ")} exited with ${exitCode}${status._tag === "Signaled" ? ` after ${status.signal}` : ""}`,
+  });
+});
 
 function environment(name: string, fallback: string): string {
   const value = readEnvironment(name)?.trim();

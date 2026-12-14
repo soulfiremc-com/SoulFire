@@ -1,6 +1,8 @@
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BoundedLog } from "../smoke/bounded-log.js";
@@ -30,8 +32,12 @@ describe("BoundedLog", () => {
       files: 3,
     });
 
-    await Promise.all(lines.map((line) => log.append(line)));
-    await log.flush();
+    await Effect.runPromise(
+      Effect.forEach(lines, (line) => log.append(line), {
+        concurrency: "unbounded",
+        discard: true,
+      }).pipe(Effect.andThen(log.flush), Effect.provide(NodeServices.layer)),
+    );
 
     const retained = await Promise.all([
       readEntries(`${filename}.2`),
@@ -50,12 +56,37 @@ describe("BoundedLog", () => {
       files: 2,
     });
 
-    await log.append("abcdefghijkl");
-    await log.flush();
+    await Effect.runPromise(
+      log
+        .append("abcdefghijkl")
+        .pipe(Effect.andThen(log.flush), Effect.provide(NodeServices.layer)),
+    );
 
     await expect(readFile(`${filename}.1`, "utf8")).resolves.toBe("efgh");
     await expect(readFile(filename, "utf8")).resolves.toBe("ijkl");
     await expect(stat(`${filename}.2`)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+});
+
+describe("BoundedLog failures", () => {
+  it("keeps appending after a failed append", async () => {
+    const directory = await mkdtemp(path.join(os.tmpdir(), "soulfire-log-"));
+    temporaryDirectories.push(directory);
+    const blocked = path.join(directory, "blocked");
+    const filename = path.join(blocked, "events.ndjson");
+    await writeFile(blocked, "not a directory");
+    const log = new BoundedLog(filename, { maximumBytes: 64, files: 2 });
+
+    const failed = await Effect.runPromise(
+      log.append("lost\n").pipe(Effect.flip, Effect.provide(NodeServices.layer)),
+    );
+    expect(failed._tag).toBe("PlatformError");
+
+    await rm(blocked);
+    await Effect.runPromise(
+      log.append("kept\n").pipe(Effect.andThen(log.flush), Effect.provide(NodeServices.layer)),
+    );
+    await expect(readFile(filename, "utf8")).resolves.toBe("kept\n");
   });
 });
 

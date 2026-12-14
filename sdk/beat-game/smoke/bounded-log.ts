@@ -1,17 +1,18 @@
-import { appendFile, mkdir, rename, rm, stat } from "node:fs/promises";
-import path from "node:path";
+import { Effect, FileSystem, Path, type PlatformError, Semaphore } from "effect";
 
 export interface BoundedLogOptions {
   readonly maximumBytes: number;
   readonly files: number;
 }
 
+const encoder = new TextEncoder();
+
 export class BoundedLog {
   readonly #filename: string;
   readonly #maximumBytes: number;
   readonly #files: number;
+  readonly #lock = Semaphore.makeUnsafe(1);
   #bytes: number | undefined;
-  #pending: Promise<void> = Promise.resolve();
 
   public constructor(filename: string, options: BoundedLogOptions) {
     if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes < 1) {
@@ -25,70 +26,75 @@ export class BoundedLog {
     this.#files = options.files;
   }
 
-  public append(value: string): Promise<void> {
-    const buffer = Buffer.from(value);
-    const write = this.#pending.then(() => this.#write(buffer));
-    this.#pending = write.catch(() => undefined);
-    return write;
+  /// Appends in call order. A failed append does not block later appends.
+  public append(
+    value: string,
+  ): Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> {
+    return this.#lock.withPermit(this.#write(encoder.encode(value)));
   }
 
-  async #write(buffer: Buffer): Promise<void> {
-    await mkdir(path.dirname(this.#filename), { recursive: true });
-    this.#bytes ??= await fileSize(this.#filename);
-    for (let offset = 0; offset < buffer.byteLength; offset += this.#maximumBytes) {
-      const chunk = buffer.subarray(
-        offset,
-        Math.min(offset + this.#maximumBytes, buffer.byteLength),
-      );
-      if (this.#bytes > 0 && this.#bytes + chunk.byteLength > this.#maximumBytes) {
-        await this.#rotate();
+  /// Waits for every append that started before this call.
+  public readonly flush: Effect.Effect<void> = this.#lock.withPermit(Effect.void);
+
+  #write(
+    bytes: Uint8Array,
+  ): Effect.Effect<void, PlatformError.PlatformError, FileSystem.FileSystem | Path.Path> {
+    return Effect.gen({ self: this }, function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      yield* fs.makeDirectory(path.dirname(this.#filename), { recursive: true });
+      this.#bytes ??= yield* fileSize(fs, this.#filename);
+      for (let offset = 0; offset < bytes.byteLength; offset += this.#maximumBytes) {
+        const chunk = bytes.subarray(
+          offset,
+          Math.min(offset + this.#maximumBytes, bytes.byteLength),
+        );
+        if (this.#bytes > 0 && this.#bytes + chunk.byteLength > this.#maximumBytes) {
+          yield* this.#rotate(fs);
+        }
+        yield* fs.writeFile(this.#filename, chunk, { flag: "a" });
+        this.#bytes += chunk.byteLength;
       }
-      await appendFile(this.#filename, chunk);
-      this.#bytes += chunk.byteLength;
-    }
+    });
   }
 
-  public flush(): Promise<void> {
-    return this.#pending;
-  }
-
-  async #rotate(): Promise<void> {
-    if (this.#files === 1) {
-      await rm(this.#filename, { force: true });
+  #rotate(fs: FileSystem.FileSystem): Effect.Effect<void, PlatformError.PlatformError> {
+    return Effect.gen({ self: this }, function* () {
+      if (this.#files === 1) {
+        yield* fs.remove(this.#filename, { force: true });
+        this.#bytes = 0;
+        return;
+      }
+      for (let index = this.#files - 1; index >= 1; index -= 1) {
+        const destination = `${this.#filename}.${index}`;
+        const source = index === 1 ? this.#filename : `${this.#filename}.${index - 1}`;
+        yield* fs.remove(destination, { force: true });
+        yield* fs.rename(source, destination).pipe(ignoreNotFound);
+      }
       this.#bytes = 0;
-      return;
-    }
-    for (let index = this.#files - 1; index >= 1; index -= 1) {
-      const destination = `${this.#filename}.${index}`;
-      const source = index === 1 ? this.#filename : `${this.#filename}.${index - 1}`;
-      await rm(destination, { force: true });
-      await renameIfPresent(source, destination);
-    }
-    this.#bytes = 0;
+    });
   }
 }
 
-async function fileSize(filename: string): Promise<number> {
-  try {
-    return (await stat(filename)).size;
-  } catch (cause) {
-    if (isNodeError(cause, "ENOENT")) {
-      return 0;
-    }
-    throw cause;
-  }
+function fileSize(
+  fs: FileSystem.FileSystem,
+  filename: string,
+): Effect.Effect<number, PlatformError.PlatformError> {
+  return fs.stat(filename).pipe(
+    Effect.map((info) => Number(info.size)),
+    Effect.catchIf(
+      (error) => error.reason._tag === "NotFound",
+      () => Effect.succeed(0),
+    ),
+  );
 }
 
-async function renameIfPresent(source: string, destination: string): Promise<void> {
-  try {
-    await rename(source, destination);
-  } catch (cause) {
-    if (!isNodeError(cause, "ENOENT")) {
-      throw cause;
-    }
-  }
-}
-
-function isNodeError(cause: unknown, code: string): cause is NodeJS.ErrnoException {
-  return cause instanceof Error && "code" in cause && cause.code === code;
+function ignoreNotFound<E extends PlatformError.PlatformError, R>(
+  effect: Effect.Effect<void, E, R>,
+): Effect.Effect<void, E, R> {
+  return Effect.catchIf(
+    effect,
+    (error) => error.reason._tag === "NotFound",
+    () => Effect.void,
+  );
 }

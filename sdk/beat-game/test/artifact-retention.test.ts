@@ -1,6 +1,8 @@
 import { mkdir, mkdtemp, rm, stat, utimes } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Effect } from "effect";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { pruneArtifactRuns } from "../smoke/artifact-retention.js";
@@ -26,11 +28,13 @@ describe("pruneArtifactRuns", () => {
     await utimes(oldDirectory, new Date(1000), new Date(1000));
     await utimes(recentDirectory, new Date(2000), new Date(2000));
 
-    const removed = await pruneArtifactRuns({
-      rootDirectory,
-      currentDirectory,
-      maximumRuns: 2,
-    });
+    const removed = await Effect.runPromise(
+      pruneArtifactRuns({
+        rootDirectory,
+        currentDirectory,
+        maximumRuns: 2,
+      }).pipe(Effect.provide(NodeServices.layer)),
+    );
 
     expect(removed).toStrictEqual([oldDirectory]);
     await expect(stat(currentDirectory)).resolves.toBeDefined();
@@ -42,12 +46,14 @@ describe("pruneArtifactRuns", () => {
     const rootDirectory = await mkdtemp(path.join(os.tmpdir(), "soulfire-artifacts-"));
     temporaryDirectories.push(rootDirectory);
 
-    await expect(
+    const error = await Effect.runPromise(
       pruneArtifactRuns({
         rootDirectory,
         currentDirectory: path.join(rootDirectory, "nested", "current"),
         maximumRuns: 2,
-      }),
-    ).rejects.toThrow("must be a direct child");
+      }).pipe(Effect.flip, Effect.provide(NodeServices.layer)),
+    );
+    expect(error._tag).toBe("ArtifactRetentionError");
+    expect(error.message).toContain("must be a direct child");
   });
 });

@@ -1,10 +1,20 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Cause, Effect, Exit, Option, Record as EffectRecord, Schema, type Scope } from "effect";
+import {
+  Cause,
+  Effect,
+  Exit,
+  FiberSet,
+  Option,
+  Record as EffectRecord,
+  Schema,
+  type Scope,
+  Stream,
+} from "effect";
 
-const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
-const encodeJson = Schema.encodeSync(
+const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
+const encodeJson = Schema.encodeEffect(
   Schema.fromJsonString(Schema.Unknown, {
     replacer: (_: string, value: unknown) => (typeof value === "bigint" ? value.toString() : value),
   }),
@@ -89,6 +99,15 @@ class SmokeDebugListenError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("SmokeDebugListenError", { message: Schema.String }) {}
 
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class SmokeDebugBodyReadError extends Schema.TaggedError<
+  SmokeDebugBodyReadError,
+  { readonly brand: unique symbol }
+>()("SmokeDebugBodyReadError", {
+  message: Schema.String,
+  cause: Schema.Unknown,
+}) {}
+
 // oxlint-disable-next-line effecttsgo/extends-native-error -- Preserve the HTTP handler's error identity and constructor.
 export class SmokeDebugRequestError extends Error {
   public readonly status: number;
@@ -108,8 +127,10 @@ export function startSmokeDebugServer(
     const token = options.token ?? randomBytes(32).toString("base64url");
     const maximumBodyBytes = options.maximumBodyBytes ?? DEFAULT_MAXIMUM_BODY_BYTES;
     const operationIndex = indexOperations(options.operations);
+    // Requests run on fibers owned by the server scope, so closing the scope interrupts them.
+    const runRequest = yield* FiberSet.makeRuntime();
     const server = createServer((request, response) => {
-      void handleRequest(request, response, token, operationIndex, maximumBodyBytes);
+      runRequest(handleRequest(request, response, token, operationIndex, maximumBodyBytes));
     });
     const address = yield* Effect.acquireRelease(listen(server, options.port), () => close(server));
     const operations = [...options.operations]
@@ -201,25 +222,24 @@ function close(server: Server): Effect.Effect<void> {
   });
 }
 
-async function handleRequest(
+function handleRequest(
   request: IncomingMessage,
   response: ServerResponse,
   token: string,
   operations: ReadonlyMap<string, SmokeDebugOperation>,
   maximumBodyBytes: number,
-): Promise<void> {
-  try {
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
     if (!authorized(request, token)) {
       response.setHeader("www-authenticate", "Bearer");
-      writeJson(response, 401, {
+      return yield* writeJson(response, 401, {
         ok: false,
         error: { message: "A valid bearer token is required" },
       });
-      return;
     }
     const url = new URL(request.url ?? "/", "http://127.0.0.1");
     if (request.method === "GET" && url.pathname === "/") {
-      writeJson(response, 200, {
+      return yield* writeJson(response, 200, {
         ok: true,
         result: {
           operations: [...operations.values()]
@@ -235,17 +255,15 @@ async function handleRequest(
             })),
         },
       });
-      return;
     }
     const pathOperations = [...operations.values()].filter(
       (operation) => operation.path === url.pathname,
     );
     if (pathOperations.length === 0) {
-      writeJson(response, 404, {
+      return yield* writeJson(response, 404, {
         ok: false,
         error: { message: `Unknown debug operation: ${url.pathname}` },
       });
-      return;
     }
     const method =
       request.method === "GET" || request.method === "POST" ? request.method : undefined;
@@ -253,38 +271,42 @@ async function handleRequest(
       method === undefined ? undefined : operations.get(operationKey(method, url.pathname));
     if (operation === undefined) {
       response.setHeader("allow", pathOperations.map(({ method: allowed }) => allowed).join(", "));
-      writeJson(response, 405, {
+      return yield* writeJson(response, 405, {
         ok: false,
         error: { message: `Method ${request.method ?? "UNKNOWN"} is not allowed` },
       });
-      return;
     }
     const input =
       operation.method === "POST"
-        ? await readJson(request, maximumBodyBytes)
+        ? yield* readJson(request, maximumBodyBytes)
         : EffectRecord.fromEntries(url.searchParams);
-    const exit = await Effect.runPromiseExit(operation.execute(input));
+    const exit = yield* Effect.exit(operation.execute(input));
     if (Exit.isSuccess(exit)) {
-      writeJson(response, 200, { ok: true, result: exit.value });
-      return;
+      return yield* writeJson(response, 200, { ok: true, result: exit.value });
     }
     const failure = exit.cause.pipe(Cause.findErrorOption, Option.getOrUndefined);
     const status = failure instanceof SmokeDebugRequestError ? failure.status : 500;
-    writeJson(response, status, {
+    return yield* writeJson(response, status, {
       ok: false,
       error: {
         message: failure instanceof Error ? failure.message : Cause.pretty(exit.cause),
         ...(failure instanceof Error ? { name: failure.name } : {}),
       },
     });
-  } catch (cause) {
-    const error = cause instanceof Error ? cause : new Error(String(cause));
-    const status = error instanceof SmokeDebugRequestError ? error.status : 500;
-    writeJson(response, status, {
-      ok: false,
-      error: { name: error.name, message: error.message },
-    });
-  }
+  }).pipe(
+    Effect.catch((error) => writeError(response, error)),
+    Effect.catchDefect((defect) =>
+      writeError(response, defect instanceof Error ? defect : new Error(String(defect))),
+    ),
+  );
+}
+
+function writeError(response: ServerResponse, error: Error): Effect.Effect<void> {
+  const status = error instanceof SmokeDebugRequestError ? error.status : 500;
+  return writeJson(response, status, {
+    ok: false,
+    error: { name: error.name, message: error.message },
+  }).pipe(Effect.ignore);
 }
 
 function authorized(request: IncomingMessage, token: string): boolean {
@@ -297,39 +319,60 @@ function authorized(request: IncomingMessage, token: string): boolean {
   return supplied.byteLength === expected.byteLength && timingSafeEqual(supplied, expected);
 }
 
-async function readJson(request: IncomingMessage, maximumBodyBytes: number): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  let bytes = 0;
-  for await (const chunk of request) {
-    const data: unknown = chunk;
-    const buffer = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
-    bytes += buffer.byteLength;
-    if (bytes > maximumBodyBytes) {
-      throw new SmokeDebugRequestError(`Request body exceeds ${maximumBodyBytes} bytes`, 413);
+function readJson(
+  request: IncomingMessage,
+  maximumBodyBytes: number,
+): Effect.Effect<unknown, Error> {
+  return Effect.gen(function* () {
+    const chunks: Buffer[] = [];
+    let bytes = 0;
+    yield* Stream.fromAsyncIterable(request, (cause) =>
+      SmokeDebugBodyReadError.make({
+        message: cause instanceof Error ? cause.message : String(cause),
+        cause,
+      }),
+    ).pipe(
+      Stream.runForEach((data) => {
+        const buffer = Buffer.isBuffer(data) ? data : Buffer.from(String(data));
+        bytes += buffer.byteLength;
+        if (bytes > maximumBodyBytes) {
+          return Effect.fail(
+            new SmokeDebugRequestError(`Request body exceeds ${maximumBodyBytes} bytes`, 413),
+          );
+        }
+        chunks.push(buffer);
+        return Effect.void;
+      }),
+    );
+    if (bytes === 0) {
+      return {};
     }
-    chunks.push(buffer);
-  }
-  if (bytes === 0) {
-    return {};
-  }
-  try {
-    return decodeJson(Buffer.concat(chunks).toString("utf8"));
-  } catch {
-    throw new SmokeDebugRequestError("Request body must be valid JSON", 400);
-  }
+    return yield* decodeJson(Buffer.concat(chunks).toString("utf8")).pipe(
+      Effect.mapError(() => new SmokeDebugRequestError("Request body must be valid JSON", 400)),
+    );
+  });
 }
 
-function writeJson(response: ServerResponse, status: number, value: unknown): void {
-  if (response.writableEnded) {
-    return;
-  }
-  const body = `${encodeJson(value)}\n`;
-  response.writeHead(status, {
-    "cache-control": "no-store",
-    "content-length": Buffer.byteLength(body),
-    "content-type": "application/json; charset=utf-8",
-  });
-  response.end(body);
+function writeJson(
+  response: ServerResponse,
+  status: number,
+  value: unknown,
+): Effect.Effect<void, Schema.SchemaError> {
+  return encodeJson(value).pipe(
+    Effect.flatMap((encoded) =>
+      response.writableEnded
+        ? Effect.void
+        : Effect.sync(() => {
+            const body = `${encoded}\n`;
+            response.writeHead(status, {
+              "cache-control": "no-store",
+              "content-length": Buffer.byteLength(body),
+              "content-type": "application/json; charset=utf-8",
+            });
+            response.end(body);
+          }),
+    ),
+  );
 }
 
 function operationKey(method: string, path: string): string {

@@ -35,22 +35,9 @@ import { EntityCategory, EntityCategorySchema } from "@soulfiremc/sdk/generated/
 import { goals, type SoulFireBot, type SoulFireOperationError } from "@soulfiremc/sdk";
 import { SoulFire } from "@soulfiremc/sdk/node";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import { execFile as execFileCallback } from "node:child_process";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { createHash, randomUUID } from "node:crypto";
-import {
-  chmod,
-  lstat,
-  mkdir,
-  readFile,
-  readlink,
-  readdir,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
 import {
   Cause,
   Clock,
@@ -59,7 +46,11 @@ import {
   Effect,
   Exit,
   Fiber,
+  FileSystem,
   Number as EffectNumber,
+  type Path,
+  type PlatformError,
+  Queue,
   Record as EffectRecord,
   Ref,
   Schedule,
@@ -68,6 +59,7 @@ import {
   Stream,
   Struct,
 } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { minecraftContainerLifecycleArguments, readEnvironment } from "./environment.ts";
 import { pruneArtifactRuns } from "./artifact-retention.ts";
 import { BoundedLog } from "./bounded-log.ts";
@@ -97,8 +89,8 @@ class SmokeFailure extends Schema.TaggedError<SmokeFailure, { readonly brand: un
   },
 ) {}
 
-// oxlint-disable-next-line typescript/strict-void-return -- promisify uses execFile's custom promisified form; the ChildProcess return value is not used
-const execFile = promisify(execFileCallback);
+type SmokeServices = ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path;
+
 const repositoryRoot = path.resolve(import.meta.dirname, "../../..");
 const runId = environment("SOULFIRE_E2E_RUN_ID", `beat-game-e2e-${randomUUID()}`);
 const artifactRootDirectory = path.join(repositoryRoot, "temp", "beat-game-e2e");
@@ -235,29 +227,47 @@ interface SmokePathOutcome {
 
 const program = Effect.scoped(
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     if (configuredArtifactDirectory === undefined) {
-      const removedArtifactDirectories = yield* fromPromise("prune old smoke artifacts", () =>
-        pruneArtifactRuns({
-          rootDirectory: artifactRootDirectory,
-          currentDirectory: artifactDirectory,
-          maximumRuns: artifactRuns,
-        }),
-      );
+      const removedArtifactDirectories = yield* pruneArtifactRuns({
+        rootDirectory: artifactRootDirectory,
+        currentDirectory: artifactDirectory,
+        maximumRuns: artifactRuns,
+      }).pipe(labelFailure("prune old smoke artifacts"));
       if (removedArtifactDirectories.length > 0) {
         process.stdout.write(
           `Pruned ${removedArtifactDirectories.length} old smoke artifact directories\n`,
         );
       }
     }
-    yield* fromPromise("create artifact directory", () =>
-      mkdir(artifactDirectory, { recursive: true }),
+    yield* fs
+      .makeDirectory(artifactDirectory, { recursive: true })
+      .pipe(labelFailure("create artifact directory"));
+    // SoulFire reports log lines through a synchronous callback. The queue keeps
+    // their order, and the writer appends them to the bounded log.
+    const soulfireLogLines = yield* Queue.unbounded<string, Cause.Done>();
+    const soulfireLogWriter = yield* Stream.fromQueue(soulfireLogLines).pipe(
+      Stream.runForEach((line) =>
+        soulfireLog.append(line).pipe(
+          Effect.catch((cause) =>
+            Effect.sync(() => {
+              process.stderr.write(`Could not write SoulFire log: ${String(cause)}\n`);
+            }),
+          ),
+        ),
+      ),
+      Effect.forkChild,
     );
     yield* Effect.addFinalizer(() =>
-      fromPromise("flush artifact logs", () =>
-        Promise.all([eventLog.flush(), soulfireLog.flush(), minecraftLog.flush()]).then(
-          () => undefined,
+      Queue.end(soulfireLogLines).pipe(
+        Effect.andThen(Fiber.await(soulfireLogWriter)),
+        Effect.andThen(
+          Effect.all([eventLog.flush, soulfireLog.flush, minecraftLog.flush], {
+            concurrency: "unbounded",
+            discard: true,
+          }),
         ),
-      ).pipe(Effect.ignore),
+      ),
     );
     yield* writeJson("configuration.json", {
       runId,
@@ -286,8 +296,8 @@ const program = Effect.scoped(
       const [dedicatedJar, javaPath] = yield* Effect.all([findDedicatedJar, findJava], {
         concurrency: "unbounded",
       });
-      yield* fromPromise("reset reusable SoulFire runtime", () =>
-        resetReusableSoulFireRuntime(soulfireRuntimeDirectory, dedicatedJar),
+      yield* resetReusableSoulFireRuntime(soulfireRuntimeDirectory, dedicatedJar).pipe(
+        labelFailure("reset reusable SoulFire runtime"),
       );
       const soulfire = yield* SoulFire.install({
         directory: soulfireRuntimeDirectory,
@@ -304,9 +314,7 @@ const program = Effect.scoped(
           if (verboseOutput) {
             process.stdout.write(`[soulfire] ${line}\n`);
           }
-          void soulfireLog.append(`${line}\n`).catch((cause: unknown) => {
-            process.stderr.write(`Could not write SoulFire log: ${String(cause)}\n`);
-          });
+          Queue.offerUnsafe(soulfireLogLines, `${line}\n`);
         },
       });
       const localServer = soulfire.localServer;
@@ -315,8 +323,8 @@ const program = Effect.scoped(
           message: "Auto-provisioned SoulFire did not expose its local process",
         });
       }
-      yield* fromPromise("record SoulFire process", () =>
-        writeFile(
+      yield* fs
+        .writeFileString(
           soulfireProcessFile,
           `${json(
             {
@@ -326,18 +334,14 @@ const program = Effect.scoped(
             },
             2,
           )}\n`,
-        ),
-      );
+        )
+        .pipe(labelFailure("record SoulFire process"));
       yield* Effect.addFinalizer(() =>
         soulfire
           .stopLocalServer()
           .pipe(
             Effect.ignore,
-            Effect.andThen(
-              fromPromise("remove SoulFire process record", () =>
-                rm(soulfireProcessFile, { force: true }),
-              ).pipe(Effect.ignore),
-            ),
+            Effect.andThen(fs.remove(soulfireProcessFile, { force: true }).pipe(Effect.ignore)),
           ),
       );
       return { dedicatedJar, javaPath, soulfire };
@@ -644,6 +648,11 @@ const program = Effect.scoped(
       };
     });
     const baseDriver = makeSoulFireBeatGameDriver(bot, { environment: observeEnvironment });
+    // The beat-game driver interface needs no services, so its wrappers write
+    // their records with the services of this run.
+    const smokeServices = yield* Effect.context<SmokeServices>();
+    const recordDriverEvent = (kind: string, value: Readonly<Record<string, unknown>>) =>
+      record(kind, value).pipe(Effect.provide(smokeServices));
     if (joinedPlayer.dead) {
       yield* record("bot-chunks-deferred", {
         radiusChunks: 4,
@@ -764,7 +773,7 @@ const program = Effect.scoped(
             policy,
           };
           activePathTrace = trace;
-          yield* record(`${kind}-started`, {
+          yield* recordDriverEvent(`${kind}-started`, {
             pathId,
             startedAt,
             fiberId,
@@ -786,7 +795,7 @@ const program = Effect.scoped(
             ...(player.position === undefined ? {} : { playerPosition: player.position }),
           };
           pathCompletions += 1;
-          yield* record(`${kind}-completed`, {
+          yield* recordDriverEvent(`${kind}-completed`, {
             pathId,
             startedAt,
             completedAt,
@@ -821,7 +830,7 @@ const program = Effect.scoped(
                 cause: failure.cause,
               };
             }
-            return record(`${kind}-${status}`, {
+            return recordDriverEvent(`${kind}-${status}`, {
               pathId,
               startedAt,
               completedAt,
@@ -849,7 +858,7 @@ const program = Effect.scoped(
           if (observation.inventory.revision !== lastObservedInventoryRevision) {
             lastObservedInventoryRevision = observation.inventory.revision;
             effects.push(
-              record("inventory-observed", {
+              recordDriverEvent("inventory-observed", {
                 revision: observation.inventory.revision,
                 counts: observation.inventory.counts,
               }).pipe(Effect.orDie),
@@ -870,7 +879,7 @@ const program = Effect.scoped(
           ) {
             lastObservedVitals = vitals;
             effects.push(
-              record("player-vitals-observed", {
+              recordDriverEvent("player-vitals-observed", {
                 ...vitals,
                 position: observation.player.position,
               }).pipe(Effect.orDie),
@@ -885,7 +894,7 @@ const program = Effect.scoped(
       recipesFor: (resultItemId: string) =>
         baseDriver.recipesFor(resultItemId).pipe(
           Effect.tap((recipes) =>
-            record("recipes-observed", {
+            recordDriverEvent("recipes-observed", {
               resultItemId,
               recipes,
             }).pipe(Effect.orDie),
@@ -894,7 +903,7 @@ const program = Effect.scoped(
       canCraft: (recipeId: string, count: number) =>
         baseDriver.canCraft(recipeId, count).pipe(
           Effect.tap((craftability) =>
-            record("craftability-observed", {
+            recordDriverEvent("craftability-observed", {
               recipeId,
               count,
               craftability,
@@ -905,7 +914,7 @@ const program = Effect.scoped(
         baseDriver.queryBlocks(query).pipe(
           Effect.tap((blocks) =>
             shouldTraceBlockQuery(query)
-              ? record("block-query", {
+              ? recordDriverEvent("block-query", {
                   owner: currentDebugActionContext(),
                   query,
                   resultCount: blocks.length,
@@ -937,14 +946,14 @@ const program = Effect.scoped(
               return Effect.void;
             }
             observedEntityFingerprints.set(selectorKey, fingerprint);
-            return record("entity-query", { query, entities }).pipe(Effect.orDie);
+            return recordDriverEvent("entity-query", { query, entities }).pipe(Effect.orDie);
           }),
         ),
       raycast: (query: Parameters<typeof baseDriver.raycast>[0]) =>
         Effect.gen(function* () {
           const observation = yield* baseDriver.observe;
           const result = yield* baseDriver.raycast(query);
-          yield* record("raycast-query", {
+          yield* recordDriverEvent("raycast-query", {
             owner: currentDebugActionContext(),
             origin: {
               ...observation.player.position,
@@ -993,7 +1002,7 @@ const program = Effect.scoped(
             const startedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
             const currentFiberId1 = yield* Effect.fiberId;
             const fiberId = String(currentFiberId1);
-            yield* record("task-started", {
+            yield* recordDriverEvent("task-started", {
               operationId,
               startedAt,
               fiberId,
@@ -1006,7 +1015,7 @@ const program = Effect.scoped(
               Effect.onExit((exit) => {
                 const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
                 if (Exit.isSuccess(exit)) {
-                  return record("task-completed", {
+                  return recordDriverEvent("task-completed", {
                     operationId,
                     startedAt,
                     completedAt,
@@ -1017,7 +1026,7 @@ const program = Effect.scoped(
                   }).pipe(Effect.orDie);
                 }
                 const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
-                return record(`task-${status}`, {
+                return recordDriverEvent(`task-${status}`, {
                   operationId,
                   startedAt,
                   completedAt,
@@ -1038,7 +1047,7 @@ const program = Effect.scoped(
             const startedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
             const currentFiberId2 = yield* Effect.fiberId;
             const fiberId = String(currentFiberId2);
-            yield* record("primitive-started", {
+            yield* recordDriverEvent("primitive-started", {
               operationId,
               startedAt,
               fiberId,
@@ -1049,7 +1058,7 @@ const program = Effect.scoped(
               Effect.onExit((exit) => {
                 const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
                 if (Exit.isSuccess(exit)) {
-                  return record("primitive-completed", {
+                  return recordDriverEvent("primitive-completed", {
                     operationId,
                     startedAt,
                     completedAt,
@@ -1059,7 +1068,7 @@ const program = Effect.scoped(
                   }).pipe(Effect.orDie);
                 }
                 const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
-                return record(`primitive-${status}`, {
+                return recordDriverEvent(`primitive-${status}`, {
                   operationId,
                   startedAt,
                   completedAt,
@@ -1704,9 +1713,10 @@ const startMinecraftFixture = Effect.suspend(() => {
     }
 
     const containerName = managedContainerName;
-    yield* fromPromise("create persistent Minecraft data directory", () =>
-      mkdir(managedDataDirectory, { recursive: true }),
-    );
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs
+      .makeDirectory(managedDataDirectory, { recursive: true })
+      .pipe(labelFailure("create persistent Minecraft data directory"));
     const commonArguments = [
       "run",
       "--detach",
@@ -1950,9 +1960,12 @@ const startMinecraftFixture = Effect.suspend(() => {
         : Effect.all(
             [
               docker(["rm", "--force", managedContainerName]).pipe(Effect.ignore),
-              fromPromise("remove Minecraft data directory", () =>
-                rm(managedDataDirectory, { recursive: true, force: true }),
-              ).pipe(Effect.ignore),
+              FileSystem.FileSystem.pipe(
+                Effect.flatMap((fs) =>
+                  fs.remove(managedDataDirectory, { recursive: true, force: true }),
+                ),
+                Effect.ignore,
+              ),
             ],
             { discard: true, concurrency: 1 },
           ),
@@ -1960,89 +1973,93 @@ const startMinecraftFixture = Effect.suspend(() => {
   );
 });
 
-function stopMinecraftFixture(fixture: MinecraftFixture): Effect.Effect<void> {
+function stopMinecraftFixture(
+  fixture: MinecraftFixture,
+): Effect.Effect<void, never, SmokeServices> {
   return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
     const logs = yield* docker(["logs", "--tail", "20000", fixture.containerName]).pipe(
       Effect.result,
     );
     if (logs._tag === "Success") {
-      yield* fromPromise("write Minecraft logs", () =>
-        minecraftLog.append(`${logs.success.stdout}${logs.success.stderr}`),
-      ).pipe(Effect.ignore);
+      yield* minecraftLog
+        .append(`${logs.success.stdout}${logs.success.stderr}`)
+        .pipe(Effect.ignore);
     }
     if (fixture.managed && !fixtureConfiguration.keepContainer) {
       yield* docker(["rm", "--force", fixture.containerName]).pipe(Effect.ignore);
       if (fixture.dataDirectory !== undefined) {
         const dataDirectory = fixture.dataDirectory;
-        yield* fromPromise("remove Minecraft data directory", () =>
-          rm(dataDirectory, { recursive: true, force: true }),
-        ).pipe(Effect.ignore);
+        yield* fs.remove(dataDirectory, { recursive: true, force: true }).pipe(Effect.ignore);
       }
     }
   });
 }
 
-async function resetReusableSoulFireRuntime(
+const resetReusableSoulFireRuntime = Effect.fn("resetReusableSoulFireRuntime")(function* (
   soulfireDirectory: string,
   dedicatedJar: string,
-): Promise<void> {
+) {
+  const fs = yield* FileSystem.FileSystem;
   const serverDirectory = path.join(soulfireDirectory, "server");
-  await mkdir(serverDirectory, { recursive: true });
-  await stopReusableSoulFireProcesses(serverDirectory, dedicatedJar);
-  await Promise.all([
-    rm(path.join(serverDirectory, "soulfire.sqlite"), { force: true }),
-    rm(path.join(serverDirectory, "soulfire.sqlite-shm"), { force: true }),
-    rm(path.join(serverDirectory, "soulfire.sqlite-wal"), { force: true }),
-    rm(path.join(serverDirectory, "object-storage"), {
-      recursive: true,
-      force: true,
-    }),
-    rm(path.join(serverDirectory, "logs"), { recursive: true, force: true }),
-    rm(path.join(serverDirectory, "minecraft", "logs"), {
-      recursive: true,
-      force: true,
-    }),
-  ]);
-  await rm(soulfireProcessFile, { force: true });
-  await prepareSoulFireDownloadCache(soulfireDirectory);
-}
+  yield* fs.makeDirectory(serverDirectory, { recursive: true });
+  yield* stopReusableSoulFireProcesses(serverDirectory, dedicatedJar);
+  yield* Effect.all(
+    [
+      fs.remove(path.join(serverDirectory, "soulfire.sqlite"), { force: true }),
+      fs.remove(path.join(serverDirectory, "soulfire.sqlite-shm"), { force: true }),
+      fs.remove(path.join(serverDirectory, "soulfire.sqlite-wal"), { force: true }),
+      fs.remove(path.join(serverDirectory, "object-storage"), {
+        recursive: true,
+        force: true,
+      }),
+      fs.remove(path.join(serverDirectory, "logs"), { recursive: true, force: true }),
+      fs.remove(path.join(serverDirectory, "minecraft", "logs"), {
+        recursive: true,
+        force: true,
+      }),
+    ],
+    { concurrency: "unbounded", discard: true },
+  );
+  yield* fs.remove(soulfireProcessFile, { force: true });
+  yield* prepareSoulFireDownloadCache(soulfireDirectory);
+});
 
-async function stopReusableSoulFireProcesses(
+const stopReusableSoulFireProcesses = Effect.fn("stopReusableSoulFireProcesses")(function* (
   serverDirectory: string,
   dedicatedJar: string,
-): Promise<void> {
-  const [expectedRunDirectory, expectedJar] = await Promise.all([
-    realpath(serverDirectory),
-    realpath(dedicatedJar),
-  ]);
-  const recorded = await readSoulFireProcessRecord();
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const [expectedRunDirectory, expectedJar] = yield* Effect.all(
+    [fs.realPath(serverDirectory), fs.realPath(dedicatedJar)],
+    { concurrency: "unbounded" },
+  );
+  const recorded = yield* readSoulFireProcessRecord;
   const processIds = new Set<number>();
-  if (recorded !== undefined && isProcessRunning(recorded.pid)) {
-    const [recordedRunDirectory, recordedJar] = await Promise.all([
-      realpath(recorded.runDirectory),
-      realpath(recorded.jarPath),
-    ]);
+  if (recorded !== undefined && (yield* isProcessRunning(recorded.pid))) {
+    const [recordedRunDirectory, recordedJar] = yield* Effect.all(
+      [fs.realPath(recorded.runDirectory), fs.realPath(recorded.jarPath)],
+      { concurrency: "unbounded" },
+    );
     if (recordedRunDirectory !== expectedRunDirectory || recordedJar !== expectedJar) {
-      throw new Error(
-        `Refusing to stop recorded process ${recorded.pid}: its SoulFire runtime does not match ${expectedRunDirectory}`,
-      );
+      return yield* SmokeFailure.make({
+        message: `Refusing to stop recorded process ${recorded.pid}: its SoulFire runtime does not match ${expectedRunDirectory}`,
+      });
     }
     processIds.add(recorded.pid);
   }
 
-  const procEntries = await readdir("/proc", { withFileTypes: true });
-  const matchingProcessIds = await Promise.all(
+  const procEntries = yield* fs.readDirectoryEntries("/proc");
+  const matchingProcessIds = yield* Effect.forEach(
     procEntries.flatMap((entry) => {
       const pid = Number(entry.name);
-      if (!entry.isDirectory() || !Number.isSafeInteger(pid) || pid < 1) {
-        return [];
-      }
-      return [
-        matchesSoulFireProcess(pid, expectedRunDirectory, expectedJar).then((matches) =>
-          matches ? pid : undefined,
-        ),
-      ];
+      return entry.type === "Directory" && Number.isSafeInteger(pid) && pid >= 1 ? [pid] : [];
     }),
+    (pid) =>
+      matchesSoulFireProcess(pid, expectedRunDirectory, expectedJar).pipe(
+        Effect.map((matches) => (matches ? pid : undefined)),
+      ),
+    { concurrency: "unbounded" },
   );
   for (const pid of matchingProcessIds) {
     if (pid !== undefined) {
@@ -2050,52 +2067,52 @@ async function stopReusableSoulFireProcesses(
     }
   }
 
-  for (const pid of processIds) {
-    await stopProcess(pid);
-  }
-}
+  return yield* Effect.forEach(processIds, stopProcess, { concurrency: 1, discard: true });
+});
 
-async function readSoulFireProcessRecord(): Promise<SoulFireProcessRecord | undefined> {
-  let source: string;
-  try {
-    source = await readFile(soulfireProcessFile, "utf8");
-  } catch (cause) {
-    if (isNodeError(cause, "ENOENT")) {
-      return undefined;
-    }
-    throw cause;
-  }
-  const value = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown))(source);
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("pid" in value) ||
-    !Number.isSafeInteger(value.pid) ||
-    Number(value.pid) < 1 ||
-    !("jarPath" in value) ||
-    typeof value.jarPath !== "string" ||
-    !("runDirectory" in value) ||
-    typeof value.runDirectory !== "string"
-  ) {
-    throw new Error(`Invalid SoulFire process record at ${soulfireProcessFile}`);
-  }
-  return {
-    jarPath: value.jarPath,
-    pid: Number(value.pid),
-    runDirectory: value.runDirectory,
-  };
-}
+const SoulFireProcessRecord = Schema.fromJsonString(
+  Schema.Struct({
+    jarPath: Schema.String,
+    pid: Schema.Int.check(Schema.isGreaterThan(0)),
+    runDirectory: Schema.String,
+  }),
+);
 
-async function matchesSoulFireProcess(
+const readSoulFireProcessRecord = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const source = yield* fs.readFileString(soulfireProcessFile).pipe(
+    Effect.catchIf(
+      (error) => error.reason._tag === "NotFound",
+      () => Effect.undefined,
+    ),
+  );
+  if (source === undefined) {
+    return undefined;
+  }
+  const { jarPath, pid, runDirectory } = yield* Schema.decodeEffect(SoulFireProcessRecord)(
+    source,
+  ).pipe(
+    Effect.mapError((cause) =>
+      SmokeFailure.make({
+        message: `Invalid SoulFire process record at ${soulfireProcessFile}`,
+        cause,
+      }),
+    ),
+  );
+  return { jarPath, pid, runDirectory } satisfies SoulFireProcessRecord;
+});
+
+function matchesSoulFireProcess(
   pid: number,
   expectedRunDirectory: string,
   expectedJar: string,
-): Promise<boolean> {
-  try {
-    const [workingDirectory, commandLine] = await Promise.all([
-      realpath(`/proc/${pid}/cwd`),
-      readFile(`/proc/${pid}/cmdline`, "utf8"),
-    ]);
+): Effect.Effect<boolean, PlatformError.PlatformError, FileSystem.FileSystem> {
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const [workingDirectory, commandLine] = yield* Effect.all(
+      [fs.realPath(`/proc/${pid}/cwd`), fs.readFileString(`/proc/${pid}/cmdline`)],
+      { concurrency: "unbounded" },
+    );
     if (workingDirectory !== expectedRunDirectory) {
       return false;
     }
@@ -2103,105 +2120,128 @@ async function matchesSoulFireProcess(
     const jarFlag = processArguments.lastIndexOf("-jar");
     const jarArgument = processArguments[jarFlag + 1];
     return (
-      jarFlag !== -1 && jarArgument !== undefined && (await realpath(jarArgument)) === expectedJar
+      jarFlag !== -1 &&
+      jarArgument !== undefined &&
+      (yield* fs.realPath(jarArgument)) === expectedJar
     );
-  } catch (cause) {
-    if (
-      isNodeError(cause, "ENOENT") ||
-      isNodeError(cause, "EACCES") ||
-      isNodeError(cause, "ESRCH")
-    ) {
-      return false;
+  }).pipe(
+    Effect.catchIf(
+      (error) =>
+        isNodeError(error.cause, "ENOENT") ||
+        isNodeError(error.cause, "EACCES") ||
+        isNodeError(error.cause, "ESRCH"),
+      () => Effect.succeed(false),
+    ),
+  );
+}
+
+const stopProcess = Effect.fn("stopProcess")(function* (pid: number) {
+  // Each step runs only when the previous one did not settle the outcome.
+  const stopped =
+    !(yield* isProcessRunning(pid)) ||
+    !(yield* signalProcess(pid, "SIGTERM")) ||
+    (yield* waitForProcessExit(pid, 5000)) ||
+    !(yield* signalProcess(pid, "SIGKILL")) ||
+    (yield* waitForProcessExit(pid, 2000));
+  return yield* stopped
+    ? Effect.void
+    : Effect.fail(SmokeFailure.make({ message: `SoulFire process ${pid} did not stop` }));
+});
+
+function signalProcess(pid: number, signal: NodeJS.Signals): Effect.Effect<boolean, Error> {
+  return processSignal(pid, signal, (cause) => (isNodeError(cause, "ESRCH") ? false : undefined));
+}
+
+const waitForProcessExit = Effect.fn("waitForProcessExit")(function* (
+  pid: number,
+  exitTimeoutMs: number,
+) {
+  const deadline = (yield* Clock.currentTimeMillis) + exitTimeoutMs;
+  while ((yield* Clock.currentTimeMillis) < deadline) {
+    if (!(yield* isProcessRunning(pid))) {
+      return true;
     }
-    throw cause;
+    yield* Effect.sleep(100);
   }
-}
+  return !(yield* isProcessRunning(pid));
+});
 
-async function stopProcess(pid: number): Promise<void> {
-  if (!isProcessRunning(pid) || !signalProcess(pid, "SIGTERM")) {
-    return;
-  }
-  if (await waitForProcessExit(pid, 5000)) {
-    return;
-  }
-  if (!signalProcess(pid, "SIGKILL")) {
-    return;
-  }
-  if (!(await waitForProcessExit(pid, 2000))) {
-    throw new Error(`SoulFire process ${pid} did not stop`);
-  }
-}
-
-function signalProcess(pid: number, signal: NodeJS.Signals): boolean {
-  try {
-    process.kill(pid, signal);
-    return true;
-  } catch (cause) {
+function isProcessRunning(pid: number): Effect.Effect<boolean, Error> {
+  return processSignal(pid, 0, (cause) => {
     if (isNodeError(cause, "ESRCH")) {
       return false;
     }
-    throw cause;
-  }
+    return isNodeError(cause, "EPERM") ? true : undefined;
+  });
 }
 
-async function waitForProcessExit(pid: number, exitTimeoutMs: number): Promise<boolean> {
-  const deadline = DateTime.toEpochMillis(DateTime.nowUnsafe()) + exitTimeoutMs;
-  while (DateTime.toEpochMillis(DateTime.nowUnsafe()) < deadline) {
-    if (!isProcessRunning(pid)) {
-      return true;
+/// Sends a signal and reports whether the process received it. `recover` maps
+/// expected errors to a result and returns undefined for unexpected errors.
+function processSignal(
+  pid: number,
+  signal: NodeJS.Signals | 0,
+  recover: (cause: unknown) => boolean | undefined,
+): Effect.Effect<boolean, Error> {
+  return Effect.suspend(() => {
+    try {
+      process.kill(pid, signal);
+      return Effect.succeed(true);
+    } catch (cause) {
+      const recovered = recover(cause);
+      return recovered === undefined
+        ? Effect.fail(
+            SmokeFailure.make({
+              message: cause instanceof Error ? cause.message : String(cause),
+              cause,
+            }),
+          )
+        : Effect.succeed(recovered);
     }
-    await Effect.runPromise(Effect.sleep(100));
-  }
-  return !isProcessRunning(pid);
-}
-
-function isProcessRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (cause) {
-    if (isNodeError(cause, "ESRCH")) {
-      return false;
-    }
-    if (isNodeError(cause, "EPERM")) {
-      return true;
-    }
-    throw cause;
-  }
+  });
 }
 
 function isNodeError(cause: unknown, code: string): cause is NodeJS.ErrnoException {
   return cause instanceof Error && "code" in cause && cause.code === code;
 }
 
-async function prepareSoulFireDownloadCache(soulfireDirectory: string): Promise<void> {
+const prepareSoulFireDownloadCache = Effect.fn("prepareSoulFireDownloadCache")(function* (
+  soulfireDirectory: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
   const serverDirectory = path.join(soulfireDirectory, "server");
   const sessionDownloadDirectory = path.join(serverDirectory, "mc-downloads");
-  await Promise.all([
-    mkdir(serverDirectory, { recursive: true }),
-    mkdir(soulfireDownloadCacheDirectory, { recursive: true }),
-  ]);
-  try {
-    const metadata = await lstat(sessionDownloadDirectory);
-    if (metadata.isSymbolicLink()) {
-      const target = await readlink(sessionDownloadDirectory);
+  yield* Effect.all(
+    [
+      fs.makeDirectory(serverDirectory, { recursive: true }),
+      fs.makeDirectory(soulfireDownloadCacheDirectory, { recursive: true }),
+    ],
+    { concurrency: "unbounded", discard: true },
+  );
+  const linked = yield* Effect.gen(function* () {
+    const metadata = yield* fs.lstat(sessionDownloadDirectory);
+    if (metadata.type === "SymbolicLink") {
+      const target = yield* fs.readLink(sessionDownloadDirectory);
       if (path.resolve(serverDirectory, target) === soulfireDownloadCacheDirectory) {
-        return;
+        return true;
       }
     }
-    await rm(sessionDownloadDirectory, { recursive: true, force: true });
-  } catch (cause) {
-    if (!isNodeError(cause, "ENOENT")) {
-      throw cause;
-    }
+    yield* fs.remove(sessionDownloadDirectory, { recursive: true, force: true });
+    return false;
+  }).pipe(
+    Effect.catchIf(
+      (error) => error.reason._tag === "NotFound",
+      () => Effect.succeed(false),
+    ),
+  );
+  if (!linked) {
+    yield* fs.symlink(soulfireDownloadCacheDirectory, sessionDownloadDirectory);
   }
-  await symlink(soulfireDownloadCacheDirectory, sessionDownloadDirectory, "dir");
-}
+});
 
 function provisionBot(
   fixture: ControlledMinecraftFixture,
   username: string,
-): Effect.Effect<void, Error> {
+): Effect.Effect<void, Error, SmokeServices> {
   const commands = [
     "minecraft:cooked_beef 64",
     "minecraft:oak_log 64",
@@ -2257,7 +2297,7 @@ function controlEndEncounter(
   fixture: ControlledMinecraftFixture,
   username: string,
   bot: SoulFireBot,
-): Effect.Effect<never> {
+): Effect.Effect<never, never, SmokeServices> {
   return Effect.gen(function* () {
     const prepared = yield* Ref.make(false);
     const dying = yield* Ref.make(false);
@@ -2327,9 +2367,10 @@ function controlEndEncounter(
   });
 }
 
-const findDedicatedJar = fromPromise("find dedicated SoulFire JAR", async () => {
+const findDedicatedJar = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
   const directory = path.join(repositoryRoot, "dedicated-launcher", "build", "libs");
-  const candidates = (await readdir(directory)).filter(
+  const candidates = (yield* fs.readDirectory(directory)).filter(
     (name) =>
       /^SoulFireDedicated-.+\.jar$/u.test(name) &&
       !name.endsWith("-javadoc.jar") &&
@@ -2338,34 +2379,37 @@ const findDedicatedJar = fromPromise("find dedicated SoulFire JAR", async () => 
   );
   const [candidate] = candidates;
   if (candidates.length !== 1 || candidate === undefined) {
-    throw SmokeFailure.make({
+    return yield* SmokeFailure.make({
       message: `Expected one dedicated SoulFire JAR in ${directory}, found ${
         candidates.join(", ") || "none"
       }`,
     });
   }
   return path.join(directory, candidate);
-});
+}).pipe(labelFailure("find dedicated SoulFire JAR"));
 
-const findJava = fromPromise("find Java", async () =>
-  realpath(environment("SOULFIRE_E2E_JAVA_PATH", "/usr/bin/java")),
+const findJava = FileSystem.FileSystem.pipe(
+  Effect.flatMap((fs) => fs.realPath(environment("SOULFIRE_E2E_JAVA_PATH", "/usr/bin/java"))),
+  labelFailure("find Java"),
 );
 
-function docker(args: readonly string[]): Effect.Effect<CommandResult, Error> {
+function docker(args: readonly string[]): Effect.Effect<CommandResult, Error, SmokeServices> {
   return runCommand("docker", args);
 }
 
 function rcon(
   target: string | ControlledMinecraftFixture,
   command: string,
-): Effect.Effect<CommandResult, Error> {
+): Effect.Effect<CommandResult, Error, SmokeServices> {
   const containerName = typeof target === "string" ? target : target.containerName;
   return docker(["exec", containerName, "rcon-cli", command]).pipe(
     Effect.tap((result) => record("rcon", { command, output: result.stdout.trim() })),
   );
 }
 
-function waitForMinecraftServer(containerName: string): Effect.Effect<CommandResult, Error> {
+function waitForMinecraftServer(
+  containerName: string,
+): Effect.Effect<CommandResult, Error, SmokeServices> {
   return poll(
     docker(["logs", containerName]).pipe(
       Effect.filterOrFail(
@@ -2379,13 +2423,17 @@ function waitForMinecraftServer(containerName: string): Effect.Effect<CommandRes
   );
 }
 
-function publishedMinecraftPort(containerName: string): Effect.Effect<number, Error> {
+function publishedMinecraftPort(
+  containerName: string,
+): Effect.Effect<number, Error, SmokeServices> {
   return docker(["port", containerName, "25565/tcp"]).pipe(
     Effect.map((result) => parsePublishedPort(result.stdout)),
   );
 }
 
-function assertAdminCommandPolicy(fixture: SurvivalMinecraftFixture): Effect.Effect<void, Error> {
+function assertAdminCommandPolicy(
+  fixture: SurvivalMinecraftFixture,
+): Effect.Effect<void, Error, SmokeServices> {
   return docker(["logs", fixture.containerName]).pipe(
     Effect.flatMap((result) => {
       const logs = `${result.stdout}\n${result.stderr}`;
@@ -2410,16 +2458,29 @@ function assertAdminCommandPolicy(fixture: SurvivalMinecraftFixture): Effect.Eff
   );
 }
 
-function runCommand(command: string, args: readonly string[]): Effect.Effect<CommandResult, Error> {
-  return fromPromise(`${command} ${args.join(" ")}`, async () => {
-    const result = await execFile(command, [...args], {
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    return {
-      stdout: result.stdout,
-      stderr: result.stderr,
-    };
-  });
+function runCommand(
+  command: string,
+  args: readonly string[],
+): Effect.Effect<CommandResult, Error, ChildProcessSpawner.ChildProcessSpawner> {
+  const commandLine = [command, ...args].join(" ");
+  return Effect.scoped(
+    Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const handle = yield* spawner.spawn(ChildProcess.make(command, args));
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [
+          handle.stdout.pipe(Stream.decodeText, Stream.mkString),
+          handle.stderr.pipe(Stream.decodeText, Stream.mkString),
+          handle.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      if (exitCode !== 0) {
+        return yield* SmokeFailure.make({ message: `Command failed: ${commandLine}\n${stderr}` });
+      }
+      return { stdout, stderr };
+    }),
+  ).pipe(labelFailure(commandLine));
 }
 
 function guardStartupAir(bot: SoulFireBot): Effect.Effect<never> {
@@ -2435,12 +2496,12 @@ function guardStartupAir(bot: SoulFireBot): Effect.Effect<never> {
   return tick.pipe(Effect.forever);
 }
 
-function poll<A>(
-  effect: Effect.Effect<A, Error>,
+function poll<A, R>(
+  effect: Effect.Effect<A, Error, R>,
   description: string,
   attempts: number,
   delayMs: number,
-): Effect.Effect<A, Error> {
+): Effect.Effect<A, Error, R> {
   return effect.pipe(
     Effect.catch((cause) =>
       attempts <= 1
@@ -3443,7 +3504,7 @@ function hasStringValues(
 function record(
   kind: string,
   value: Readonly<Record<string, unknown>>,
-): Effect.Effect<void, Error> {
+): Effect.Effect<void, Error, SmokeServices> {
   return Effect.gen(function* () {
     const observedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const entry = { observedAt, kind, ...value };
@@ -3454,7 +3515,7 @@ function record(
     if (verboseOutput) {
       process.stdout.write(`${line}\n`);
     }
-    return yield* fromPromise(`record ${kind}`, () => eventLog.append(`${line}\n`));
+    return yield* eventLog.append(`${line}\n`).pipe(labelFailure(`record ${kind}`));
   });
 }
 
@@ -3548,28 +3609,37 @@ function elapsedMilliseconds(startedAt: string, completedAt: string): number {
   return Math.max(0, Date.parse(completedAt) - Date.parse(startedAt));
 }
 
-function writeJson(filename: string, value: unknown): Effect.Effect<void, Error> {
-  return fromPromise(`write ${filename}`, () =>
-    writeFile(path.join(artifactDirectory, filename), `${json(value, 2)}\n`),
+function writeJson(
+  filename: string,
+  value: unknown,
+): Effect.Effect<void, Error, FileSystem.FileSystem> {
+  return FileSystem.FileSystem.pipe(
+    Effect.flatMap((fs) =>
+      fs.writeFileString(path.join(artifactDirectory, filename), `${json(value, 2)}\n`),
+    ),
+    labelFailure(`write ${filename}`),
   );
 }
 
-function writePrivateJson(filename: string, value: unknown): Effect.Effect<void, Error> {
+function writePrivateJson(
+  filename: string,
+  value: unknown,
+): Effect.Effect<void, Error, FileSystem.FileSystem> {
   const target = path.join(artifactDirectory, filename);
-  return fromPromise(`write private ${filename}`, async () => {
-    await writeFile(target, `${json(value, 2)}\n`, { mode: 0o600 });
-    await chmod(target, 0o600);
-  });
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.writeFileString(target, `${json(value, 2)}\n`, { mode: 0o600 });
+    yield* fs.chmod(target, 0o600);
+  }).pipe(labelFailure(`write private ${filename}`));
 }
 
-function fromPromise<A>(operation: string, run: () => Promise<A>): Effect.Effect<A, Error> {
-  return Effect.tryPromise({
-    try: run,
-    catch: (cause) =>
-      cause instanceof Error
-        ? SmokeFailure.make({ message: `${operation}: ${cause.message}`, cause })
-        : SmokeFailure.make({ message: `${operation}: ${String(cause)}` }),
-  });
+/// Prefixes a failure message with the operation that failed.
+function labelFailure(
+  operation: string,
+): <A, R>(effect: Effect.Effect<A, Error, R>) => Effect.Effect<A, SmokeFailure, R> {
+  return Effect.mapError((cause) =>
+    SmokeFailure.make({ message: `${operation}: ${cause.message}`, cause }),
+  );
 }
 
 function parsePublishedPort(output: string): number {
@@ -3684,6 +3754,8 @@ function json(value: unknown, indentation?: number): string {
 
 NodeRuntime.runMain(
   program.pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- runMain is the entry point.
+    Effect.provide(NodeServices.layer),
     Effect.tap(() =>
       Effect.sync(() => {
         process.stdout.write(`Beat-game E2E smoke passed. Artifacts: ${artifactDirectory}\n`);

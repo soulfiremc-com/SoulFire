@@ -101,6 +101,52 @@ describe("smoke debug server", () => {
     );
   });
 
+  it("rejects oversized and malformed request bodies", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const server = yield* startSmokeDebugServer({
+            port: 0,
+            token,
+            maximumBodyBytes: 16,
+            operations: [
+              {
+                method: "POST",
+                path: "/echo",
+                description: "Echo input",
+                execute: (input) => Effect.succeed(input),
+              },
+            ],
+          });
+          const post = (body: string) =>
+            Effect.promise(() =>
+              fetch(`${server.url}/echo`, {
+                method: "POST",
+                headers: authorization(),
+                body,
+              }),
+            );
+
+          const oversized = yield* post('{"value":"more than sixteen bytes"}');
+          expect(oversized.status).toBe(413);
+          const oversizedBody: unknown = yield* Effect.promise(() => oversized.json());
+          expect(oversizedBody).toStrictEqual({
+            ok: false,
+            error: { name: "SmokeDebugRequestError", message: "Request body exceeds 16 bytes" },
+          });
+
+          const malformed = yield* post("{");
+          expect(malformed.status).toBe(400);
+          const malformedBody: unknown = yield* Effect.promise(() => malformed.json());
+          expect(malformedBody).toStrictEqual({
+            ok: false,
+            error: { name: "SmokeDebugRequestError", message: "Request body must be valid JSON" },
+          });
+        }),
+      ),
+    );
+  });
+
   it("keeps a bounded and filterable diagnostic timeline", () => {
     const timeline = new SmokeDebugTimeline(3);
     timeline.append({ kind: "pathfind-started", id: 1 });

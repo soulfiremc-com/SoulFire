@@ -1,5 +1,4 @@
-import { lstat, mkdir, readdir, rm } from "node:fs/promises";
-import path from "node:path";
+import { Effect, FileSystem, Option, Path, Schema } from "effect";
 
 export interface PruneArtifactRunsOptions {
   readonly currentDirectory: string;
@@ -7,42 +6,60 @@ export interface PruneArtifactRunsOptions {
   readonly rootDirectory: string;
 }
 
-export async function pruneArtifactRuns(
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+export class ArtifactRetentionError extends Schema.TaggedError<
+  ArtifactRetentionError,
+  { readonly brand: unique symbol }
+>()("ArtifactRetentionError", { message: Schema.String }) {}
+
+export const pruneArtifactRuns = Effect.fn("pruneArtifactRuns")(function* (
   options: PruneArtifactRunsOptions,
-): Promise<readonly string[]> {
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
   const rootDirectory = path.resolve(options.rootDirectory);
   const currentDirectory = path.resolve(options.currentDirectory);
   if (path.dirname(currentDirectory) !== rootDirectory) {
-    throw new Error(
-      `Artifact directory ${currentDirectory} must be a direct child of ${rootDirectory}`,
-    );
+    return yield* ArtifactRetentionError.make({
+      message: `Artifact directory ${currentDirectory} must be a direct child of ${rootDirectory}`,
+    });
   }
   if (!Number.isSafeInteger(options.maximumRuns) || options.maximumRuns < 1) {
-    throw new Error("maximumRuns must be a positive integer");
+    return yield* ArtifactRetentionError.make({
+      message: "maximumRuns must be a positive integer",
+    });
   }
 
-  await mkdir(rootDirectory, { recursive: true });
-  const entries = await readdir(rootDirectory, { withFileTypes: true });
-  const candidates = await Promise.all(
+  yield* fs.makeDirectory(rootDirectory, { recursive: true });
+  const entries = yield* fs.readDirectoryEntries(rootDirectory);
+  const candidates = yield* Effect.forEach(
     entries.flatMap((entry) => {
-      if (!entry.isDirectory()) {
+      if (entry.type !== "Directory") {
         return [];
       }
       const directory = path.join(rootDirectory, entry.name);
-      if (directory === currentDirectory) {
-        return [];
-      }
-      return [
-        lstat(directory).then((stats) => ({
-          directory,
-          modifiedAt: stats.mtimeMs,
-        })),
-      ];
+      return directory === currentDirectory ? [] : [directory];
     }),
+    (directory) =>
+      fs.lstat(directory).pipe(
+        Effect.map((info) => ({
+          directory,
+          modifiedAt: Option.match(info.mtime, {
+            onNone: () => 0,
+            onSome: (mtime) => mtime.getTime(),
+          }),
+        })),
+      ),
+    { concurrency: "unbounded" },
   );
-  candidates.sort((left, right) => right.modifiedAt - left.modifiedAt);
 
-  const remove = candidates.slice(Math.max(0, options.maximumRuns - 1));
-  await Promise.all(remove.map(({ directory }) => rm(directory, { recursive: true, force: true })));
+  const remove = candidates
+    .toSorted((left, right) => right.modifiedAt - left.modifiedAt)
+    .slice(Math.max(0, options.maximumRuns - 1));
+  yield* Effect.forEach(
+    remove,
+    ({ directory }) => fs.remove(directory, { recursive: true, force: true }),
+    { concurrency: "unbounded", discard: true },
+  );
   return remove.map(({ directory }) => directory);
-}
+});
