@@ -9,18 +9,12 @@
     "./node_modules/@effect/tsgo/oxlint-presets/correctness.json",
     "./node_modules/@effect/tsgo/oxlint-presets/effect-native.json"
   ],
-  // Limit migration to application and tooling TypeScript. Exclude generated, test and vendored code.
+  // Limit migration to application and tooling TypeScript. Exclude generated and vendored code.
   "ignorePatterns": [
     "**/*.d.ts",
     "**/*.gen.ts",
     "**/generated/**",
     "**/vendor/**",
-    "**/*.test.*",
-    "**/*.spec.*",
-    "**/__tests__/**",
-    "**/tests/**",
-    // The SDK packages keep their tests and test helpers in `test/`.
-    "**/test/**",
     "**/dist/**",
     "**/build/**",
     "**/node_modules/**",
@@ -34,7 +28,6 @@
     "**/coverage/**",
     "**/target/**",
     "**/components/ui/**",
-    "**/fixtures/**",
     "**/*.min.js",
     "**/public/**",
     "**/.agents/**",
