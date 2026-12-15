@@ -1,7 +1,7 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { InventoryService } from "@soulfiremc/sdk/generated/soulfire/inventory_pb";
 import { Config, Effect } from "effect";
-import { BOT_NAME, CheckFailed, check, type E2ETest, eventually, rcon } from "../harness.ts";
+import { BOT_NAME, check, type E2ETest, eventually, rcon, expectRejected } from "../harness.ts";
 import { nativeInput } from "../native-input.ts";
 
 const NAME = "FleetE2EA";
@@ -177,23 +177,19 @@ export default {
             before.menuId !== after.menuId,
             "Respawn reused the old inventory menu identity",
           );
-          const rejected = yield* Effect.tryPromise({
-            try: async () => {
-              try {
-                await service.selectHotbarItem({
+          yield* expectRejected(
+            Code.Aborted,
+            (signal) =>
+              service.selectHotbarItem(
+                {
                   scope: { instanceId: bot.instanceId, botId: bot.id },
                   selection: { case: "hotbarSlot", value: 1 },
                   expectedRevision: before.revision,
-                });
-                return false;
-              } catch (cause) {
-                if (cause instanceof ConnectError && cause.code === Code.Aborted) return true;
-                throw cause;
-              }
-            },
-            catch: (cause) => CheckFailed.make({ message: String(cause) }),
-          });
-          yield* check(rejected, "A pre-death inventory revision changed the respawned player");
+                },
+                { signal },
+              ),
+            "A pre-death inventory revision changed the respawned player",
+          );
           yield* check(
             (yield* rcon(`data get entity ${NAME} SelectedItemSlot`)).endsWith(" 0"),
             "A rejected stale action reached vanilla",

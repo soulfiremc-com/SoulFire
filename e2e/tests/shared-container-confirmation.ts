@@ -1,5 +1,5 @@
 import { fromBinary } from "@bufbuild/protobuf";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { InventoryArea, InventoryService } from "@soulfiremc/sdk/generated/soulfire/inventory_pb";
 import {
   BotTaskStatus,
@@ -7,8 +7,18 @@ import {
   ContainerTransferTaskResultSchema,
   MaintainLoadoutTaskResultSchema,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { Config, Effect } from "effect";
-import { CheckFailed, check, type E2ETest, eventually, rcon, required } from "../harness.ts";
+import { Config, Effect, Result } from "effect";
+import {
+  CheckFailed,
+  check,
+  type E2ETest,
+  eventually,
+  rcon,
+  required,
+  failCheck,
+  present,
+  callResult,
+} from "../harness.ts";
 
 const NAMES = ["FleetE2EA", "FleetE2EB"];
 const CHEST = { x: 4263, y: 64, z: 8 };
@@ -127,8 +137,6 @@ export default {
           yield* bot.waitForChunks({ radiusChunks: 2, timeoutMs: 10_000 });
         }
         const service = client.service(InventoryService);
-        const effectContext = yield* Effect.context();
-        const run = Effect.runPromiseWith(effectContext);
         for (const mode of ["inventory", "task", "loadout"] as const) {
           // Two independent controls, repeated full/partial withdrawals, then two
           // depositors competing for the only available stack in a full chest.
@@ -193,86 +201,104 @@ export default {
             const actors = round < 2 ? [round] : [0, 1];
             const results = yield* Effect.forEach(
               actors,
-              (index) =>
-                Effect.tryPromise({
-                  try: async (): Promise<TransferResult> => {
-                    try {
-                      if (mode !== "inventory") {
-                        const bot = required(bots[index], "the actor bot");
-                        const options = { closeContainer: round % 2 === 0 };
-                        const task =
-                          mode === "task"
-                            ? await run(
-                                deposit
-                                  ? bot.tasks.stash(CHEST, [{ selector, count: amount }], options)
-                                  : bot.tasks.withdraw(
-                                      CHEST,
-                                      [{ selector, count: amount }],
-                                      options,
-                                    ),
-                              )
-                            : await run(
-                                bot.tasks.maintainLoadout(
-                                  CHEST,
-                                  [
-                                    {
-                                      selector,
-                                      minimumCount: deposit ? 0 : amount,
-                                      targetCount: deposit ? 0 : amount,
-                                      maximumCount: deposit ? 1 : amount,
-                                    },
-                                  ],
-                                  {
-                                    ...options,
-                                    maximumRebalances: 1,
-                                    completeWhenSatisfied: true,
-                                  },
-                                ),
-                              );
-                        const state = await run(task.wait({ call: { timeoutMs: 15_000 } }));
-                        if (state.status === BotTaskStatus.FAILED) {
-                          if ((await run(bot.inventory.snapshot())).containerId > 0)
-                            throw new Error("A failed shared task left its container open");
-                          return { index, completed: false };
-                        }
-                        if (state.status !== BotTaskStatus.COMPLETED || !state.result)
-                          throw new Error("Shared task did not complete or fail");
-                        if (mode === "task") {
-                          const result = fromBinary(
-                            ContainerTransferTaskResultSchema,
-                            state.result.value,
-                          );
-                          const container = await run(bot.inventory.snapshot());
-                          if (container.containerId > 0 === options.closeContainer)
-                            throw new Error("Task did not honor its close-container policy");
-                          return { index, completed: true, transferred: result.totalTransferred };
-                        }
+              (index): Effect.Effect<TransferResult, CheckFailed> =>
+                mode !== "inventory"
+                  ? Effect.gen(function* () {
+                      const bot = yield* present(bots[index], "the actor bot");
+                      const options = { closeContainer: round % 2 === 0 };
+                      const task =
+                        mode === "task"
+                          ? yield* deposit
+                              ? bot.tasks.stash(CHEST, [{ selector, count: amount }], options)
+                              : bot.tasks.withdraw(CHEST, [{ selector, count: amount }], options)
+                          : yield* bot.tasks.maintainLoadout(
+                              CHEST,
+                              [
+                                {
+                                  selector,
+                                  minimumCount: deposit ? 0 : amount,
+                                  targetCount: deposit ? 0 : amount,
+                                  maximumCount: deposit ? 1 : amount,
+                                },
+                              ],
+                              {
+                                ...options,
+                                maximumRebalances: 1,
+                                completeWhenSatisfied: true,
+                              },
+                            );
+                      const state = yield* task.wait({ call: { timeoutMs: 15_000 } });
+                      if (state.status === BotTaskStatus.FAILED) {
+                        yield* check(
+                          (yield* bot.inventory.snapshot()).containerId <= 0,
+                          "A failed shared task left its container open",
+                        );
+                        return { index, completed: false };
+                      }
+                      if (state.status !== BotTaskStatus.COMPLETED || !state.result)
+                        return yield* failCheck("Shared task did not complete or fail");
+                      if (mode === "task") {
                         const result = fromBinary(
-                          MaintainLoadoutTaskResultSchema,
+                          ContainerTransferTaskResultSchema,
                           state.result.value,
+                        );
+                        const container = yield* bot.inventory.snapshot();
+                        yield* check(
+                          container.containerId > 0 !== options.closeContainer,
+                          "Task did not honor its close-container policy",
                         );
                         return {
                           index,
                           completed: true,
-                          transferred: deposit ? result.totalDeposited : result.totalWithdrawn,
-                          finalCount: required(result.requirements[0], "the loadout requirement")
-                            .finalCount,
-                          satisfied: required(result.requirements[0], "the loadout requirement")
-                            .satisfied,
+                          transferred: result.totalTransferred,
                         };
                       }
-                      const result = await service.transferItems({
-                        scope: {
-                          instanceId: instance.id,
-                          botId: required(bots[index], "the actor bot").id,
-                        },
-                        menuId: required(containers[index], "the actor container").snapshot.menuId,
-                        selector,
-                        count: amount,
-                        from: deposit ? InventoryArea.PLAYER : InventoryArea.CONTAINER,
-                        to: deposit ? InventoryArea.CONTAINER : InventoryArea.PLAYER,
-                      });
-                      const reported = result.container?.slots
+                      const result = fromBinary(
+                        MaintainLoadoutTaskResultSchema,
+                        state.result.value,
+                      );
+                      const requirement = yield* present(
+                        result.requirements[0],
+                        "the loadout requirement",
+                      );
+                      return {
+                        index,
+                        completed: true,
+                        transferred: deposit ? result.totalDeposited : result.totalWithdrawn,
+                        finalCount: requirement.finalCount,
+                        satisfied: requirement.satisfied,
+                      };
+                    }).pipe(
+                      Effect.mapError((error) => CheckFailed.make({ message: error.message })),
+                    )
+                  : Effect.gen(function* () {
+                      const outcome = yield* callResult((signal) =>
+                        service.transferItems(
+                          {
+                            scope: {
+                              instanceId: instance.id,
+                              botId: required(bots[index], "the actor bot").id,
+                            },
+                            menuId: required(containers[index], "the actor container").snapshot
+                              .menuId,
+                            selector,
+                            count: amount,
+                            from: deposit ? InventoryArea.PLAYER : InventoryArea.CONTAINER,
+                            to: deposit ? InventoryArea.CONTAINER : InventoryArea.PLAYER,
+                          },
+                          { signal },
+                        ),
+                      );
+                      if (Result.isFailure(outcome)) {
+                        if (
+                          [Code.Aborted, Code.FailedPrecondition, Code.ResourceExhausted].includes(
+                            outcome.failure.code,
+                          )
+                        )
+                          return { index, completed: false };
+                        return yield* failCheck(String(outcome.failure));
+                      }
+                      const reported = outcome.success.container?.slots
                         .filter(
                           (slot) =>
                             (slot.area === InventoryArea.MAIN ||
@@ -280,25 +306,13 @@ export default {
                             slot.item?.itemId === "minecraft:diamond",
                         )
                         .reduce((sum, slot) => sum + (slot.item?.count ?? 0), 0);
-                      if (reported === undefined) throw new Error("Missing confirmed inventory");
+                      const confirmed = yield* present(reported, "Missing confirmed inventory");
                       return {
                         index,
                         completed: true,
-                        transferred: deposit ? 64 - reported : reported,
+                        transferred: deposit ? 64 - confirmed : confirmed,
                       };
-                    } catch (cause) {
-                      if (
-                        cause instanceof ConnectError &&
-                        [Code.Aborted, Code.FailedPrecondition, Code.ResourceExhausted].includes(
-                          cause.code,
-                        )
-                      )
-                        return { index, completed: false };
-                      throw cause;
-                    }
-                  },
-                  catch: (cause) => CheckFailed.make({ message: String(cause) }),
-                }),
+                    }),
               { concurrency: 2 },
             );
             for (const bot of bots) yield* bot.closeContainer();

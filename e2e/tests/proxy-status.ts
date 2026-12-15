@@ -3,9 +3,10 @@ import net from "node:net";
 import { Transform } from "node:stream";
 import { create, fromJson } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
+import { rpcStream } from "@soulfiremc/sdk";
 import { ProxyProtoSchema, ProxyProto_Type } from "@soulfiremc/sdk/generated/soulfire/common_pb";
 import { ProxyCheckService } from "@soulfiremc/sdk/generated/soulfire/proxy-check_pb";
-import { Config, Effect, Record as EffectRecord } from "effect";
+import { Config, Effect, Record as EffectRecord, Stream } from "effect";
 import { randomUuid, CheckFailed, check, type E2ETest } from "../harness.ts";
 
 export default {
@@ -126,27 +127,31 @@ export default {
       for (let attempt = 0; attempt < 4; attempt++) {
         const expectValid = attempt !== 3;
         rejectConnection = !expectValid;
-        const valid = yield* Effect.tryPromise({
-          try: async () => {
-            const results = [];
-            for await (const response of client.service(ProxyCheckService).check(
-              {
-                instanceId: instance.id,
-                proxy: [
-                  create(ProxyProtoSchema, {
-                    type: ProxyProto_Type.HTTP,
-                    address: `inet://127.0.0.1:${port}`,
-                  }),
-                ],
-              },
-              { timeoutMs: 10_000 },
-            )) {
-              if (response.data.case === "single") results.push(response.data.value.valid);
-            }
-            return results.length === 1 && results[0] === expectValid;
-          },
-          catch: (cause) => CheckFailed.make({ message: String(cause) }),
-        });
+        const valid = yield* rpcStream("proxyCheck.check", (signal) =>
+          client.service(ProxyCheckService).check(
+            {
+              instanceId: instance.id,
+              proxy: [
+                create(ProxyProtoSchema, {
+                  type: ProxyProto_Type.HTTP,
+                  address: `inet://127.0.0.1:${port}`,
+                }),
+              ],
+            },
+            { signal, timeoutMs: 10_000 },
+          ),
+        ).pipe(
+          Stream.runCollect,
+          Effect.mapBoth({
+            onFailure: (error) => CheckFailed.make({ message: error.message }),
+            onSuccess: (responses) => {
+              const results = responses.flatMap((response) =>
+                response.data.case === "single" ? [response.data.value.valid] : [],
+              );
+              return results.length === 1 && results[0] === expectValid;
+            },
+          }),
+        );
         yield* check(
           valid,
           "Proxy checking did not distinguish delayed status replies from failed connections",

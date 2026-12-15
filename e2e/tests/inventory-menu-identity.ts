@@ -1,4 +1,4 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { BotService, ClickType } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
@@ -9,23 +9,15 @@ import {
   eventually,
   placeBot,
   rcon,
+  expectRejected,
+  call,
 } from "../harness.ts";
 
 const CHEST = { x: 1681, y: 64, z: 0 };
 const CRAFTER = { x: 1681, y: 64, z: 1 };
 const ANVIL = { x: 1681, y: 64, z: -1 };
-const rpc = <A>(call: () => Promise<A>) =>
-  Effect.tryPromise({ try: call, catch: (cause) => CheckFailed.make({ message: String(cause) }) });
-const expectAborted = (call: () => Promise<unknown>) =>
-  rpc(async () => {
-    try {
-      await call();
-    } catch (error) {
-      if (error instanceof ConnectError && error.code === Code.Aborted) return;
-      throw error;
-    }
-    throw new Error("An action targeting a stale inventory menu was accepted");
-  });
+const expectAborted = (action: () => Promise<unknown>) =>
+  expectRejected(Code.Aborted, action, "An action targeting a stale inventory menu was accepted");
 
 export default {
   name: "inventory-menu-identity",
@@ -66,7 +58,7 @@ export default {
         yield* check(/\[I;\s*\]/u.test(disabled), "A stale action toggled the vanilla crafter");
       }
       yield* check(!!first.menuId && current.menuId !== first.menuId, "Menus reused an identity");
-      yield* rpc(() =>
+      yield* call(() =>
         service.clickContainerButton({ ...scope, expectedMenuId: current.menuId, buttonId: 0 }),
       );
       yield* eventually(
@@ -81,7 +73,7 @@ export default {
         (yield* bot.inventoryState()).menuId === current.menuId,
         "A slot update changed the menu identity",
       );
-      yield* rpc(() => service.closeContainer({ ...scope, expectedMenuId: current.menuId }));
+      yield* call(() => service.closeContainer({ ...scope, expectedMenuId: current.menuId }));
       yield* bot.inventory.open(CHEST);
       const chest = yield* bot.inventoryState();
       yield* rcon("item replace block 1681 64 0 container.0 with diamond 7");
@@ -96,7 +88,7 @@ export default {
         ),
         "3 seconds",
       );
-      yield* rpc(() =>
+      yield* call(() =>
         service.clickInventorySlot({
           ...scope,
           expectedMenuId: chest.menuId,
@@ -117,7 +109,7 @@ export default {
           ),
         "3 seconds",
       );
-      yield* rpc(() =>
+      yield* call(() =>
         service.clickInventorySlot({
           ...scope,
           expectedMenuId: chest.menuId,
@@ -125,7 +117,7 @@ export default {
           clickType: ClickType.LEFT_CLICK,
         }),
       );
-      yield* rpc(() => service.closeContainer({ ...scope, expectedMenuId: chest.menuId }));
+      yield* call(() => service.closeContainer({ ...scope, expectedMenuId: chest.menuId }));
       yield* bot.inventory.open(ANVIL);
       const oldAnvil = yield* bot.inventoryState();
       yield* bot.closeContainer();
@@ -165,7 +157,7 @@ export default {
         ),
         "A stale rename changed the anvil draft",
       );
-      yield* rpc(() =>
+      yield* call(() =>
         service.setContainerText({
           ...scope,
           expectedMenuId: anvil.menuId,
@@ -202,14 +194,14 @@ export default {
         (button) => button.iconItemId === "minecraft:compass",
       );
       if (!search) return yield* CheckFailed.make({ message: "Creative search tab is missing" });
-      yield* rpc(() =>
+      yield* call(() =>
         service.clickContainerButton({
           ...scope,
           expectedMenuId: creative.menuId,
           buttonId: search.buttonId,
         }),
       );
-      yield* rpc(() =>
+      yield* call(() =>
         service.setContainerText({
           ...scope,
           expectedMenuId: creative.menuId,

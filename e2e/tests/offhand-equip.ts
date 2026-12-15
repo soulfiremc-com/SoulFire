@@ -1,15 +1,15 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { InventoryService } from "@soulfiremc/sdk/generated/soulfire/inventory_pb";
 import { Effect, Number as EffectNumber } from "effect";
 import {
   BOT_NAME,
-  CheckFailed,
   check,
   type E2ETest,
   eventually,
   placeBot,
   rcon,
+  connectError,
 } from "../harness.ts";
 
 interface EquipCase {
@@ -133,22 +133,16 @@ export default {
           const beforeEquipment = yield* rcon(`data get entity ${BOT_NAME} equipment`, {
             check: false,
           });
-          const result = yield* Effect.tryPromise({
-            try: async () => {
-              try {
-                await service.equipItem({
-                  scope,
-                  selector: { itemIds: [itemId] },
-                  equipmentSlot: spec.target ?? "offhand",
-                });
-                return undefined;
-              } catch (cause) {
-                if (cause instanceof ConnectError) return cause.code;
-                throw cause;
-              }
-            },
-            catch: (cause) => CheckFailed.make({ message: String(cause) }),
-          });
+          const result = yield* connectError((signal) =>
+            service.equipItem(
+              {
+                scope,
+                selector: { itemIds: [itemId] },
+                equipmentSlot: spec.target ?? "offhand",
+              },
+              { signal },
+            ),
+          ).pipe(Effect.map((rejection) => rejection?.code));
           yield* check(
             result === spec.error,
             "Offhand equip rejected a valid item or accepted an invalid request",

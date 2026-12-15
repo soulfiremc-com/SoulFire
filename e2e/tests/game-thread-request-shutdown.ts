@@ -1,5 +1,5 @@
 import { BotRuntimeState } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { Effect } from "effect";
+import { Duration, Effect, Fiber } from "effect";
 import { check, type E2ETest, eventually } from "../harness.ts";
 
 export default {
@@ -7,28 +7,26 @@ export default {
   run: ({ bot }) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const effectContext = yield* Effect.context();
-        const runPromise = Effect.runPromiseWith(effectContext);
         const control = { polling: true };
         let slowestRequestMs = 0;
         let requests = 0;
-        const poll = async () => {
+        const poll = Effect.gen(function* () {
           while (control.polling) {
-            const started = performance.now();
             // Reads may succeed or report that the connection is unavailable. Neither may hang.
-            await runPromise(bot.world.player({ timeoutMs: 15_000 }).pipe(Effect.result));
-            slowestRequestMs = Math.max(slowestRequestMs, performance.now() - started);
+            const [elapsed] = yield* bot.world
+              .player({ timeoutMs: 15_000 })
+              .pipe(Effect.result, Effect.timed);
+            slowestRequestMs = Math.max(slowestRequestMs, Duration.toMillis(elapsed));
             requests++;
-            await runPromise(Effect.sleep(10));
+            yield* Effect.sleep(10);
           }
-        };
-        const readers = [poll(), poll(), poll(), poll()];
+        });
+        const readers = yield* Effect.forEach([1, 2, 3, 4], () => Effect.forkScoped(poll), {
+          concurrency: "unbounded",
+        });
         const finish = Effect.suspend(() => {
           control.polling = false;
-          return Effect.forEach(readers, (reader) => Effect.promise(() => reader), {
-            concurrency: "unbounded",
-            discard: true,
-          });
+          return Fiber.joinAll(readers);
         });
         yield* Effect.addFinalizer(() => finish);
         for (let cycle = 0; cycle < 6; cycle++) {

@@ -1,6 +1,7 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Clock, Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -11,6 +12,7 @@ import {
   placeBot,
   rcon,
   required,
+  call,
 } from "../harness.ts";
 
 const key = (code: number, modifiers = 0) => [
@@ -44,42 +46,44 @@ export default {
       if (!searchTab)
         return yield* CheckFailed.make({ message: "The creative search tab is missing" });
       yield* bot.clickContainerButton(searchTab.buttonId);
-      const clock = yield* Clock.Clock;
-      const effectContext = yield* Effect.context();
-      const runPromise = Effect.runPromiseWith(effectContext);
-      yield* Effect.tryPromise({
-        try: async () => {
-          const pov = client.service(PovService);
-          const inventory = client.service(BotService);
-          const scope = { instanceId: bot.instanceId, botId: bot.id };
-          const sessionId = randomUuid();
-          const abort = new AbortController();
-          let sequence = 0n;
-          const nextSequence = () => ++sequence;
-          let phase = 0;
-          const expectQuery = async (query: string, item: string, label: string) => {
-            const deadline = clock.currentTimeMillisUnsafe() + 3000;
-            do {
-              const state = await inventory.getInventoryState(scope);
-              if (
-                state.layout?.textInputs.some(
-                  (field) => field.id === "search" && field.currentValue === query,
-                ) &&
-                state.slots.some((slot) => slot.slot === 0 && slot.itemId === item)
-              )
-                return;
-              await runPromise(Effect.sleep(50));
-            } while (clock.currentTimeMillisUnsafe() < deadline);
-            throw new Error(label);
-          };
-          try {
-            for await (const frame of pov.watch(
-              { ...scope, sessionId, width: 1280, height: 720, maxFps: 15 },
-              { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) },
-            )) {
+      yield* Effect.gen(function* () {
+        const pov = client.service(PovService);
+        const inventory = client.service(BotService);
+        const scope = { instanceId: bot.instanceId, botId: bot.id };
+        const sessionId = randomUuid();
+        let sequence = 0n;
+        const nextSequence = () => ++sequence;
+        let phase = 0;
+        let closed = false;
+        const expectQuery = (query: string, item: string, label: string) =>
+          eventually(
+            call((signal) => inventory.getInventoryState(scope, { signal })).pipe(
+              Effect.flatMap((state) =>
+                check(
+                  state.layout?.textInputs.some(
+                    (field) => field.id === "search" && field.currentValue === query,
+                  ) === true && state.slots.some((slot) => slot.slot === 0 && slot.itemId === item),
+                  label,
+                ),
+              ),
+            ),
+            "3 seconds",
+            "50 millis",
+          );
+        yield* rpcStream("pov.watch", (signal) =>
+          pov.watch(
+            { ...scope, sessionId, width: 1280, height: 720, maxFps: 15 },
+            { signal, timeoutMs: 15_000 },
+          ),
+        ).pipe(
+          Stream.runForEachWhile((frame) =>
+            Effect.gen(function* () {
               if (!frame.screenOpen) {
-                if (phase === 3) return;
-                continue;
+                if (phase === 3) {
+                  closed = true;
+                  return false;
+                }
+                return true;
               }
               const input = (
                 events: {
@@ -94,70 +98,81 @@ export default {
                 height = 720,
                 escape = false,
               ) =>
-                pov.input({
-                  sessionId,
-                  inputToken: frame.inputToken,
-                  sequence: nextSequence(),
-                  captured: true,
-                  width,
-                  height,
-                  events,
-                  escape,
-                });
+                call((signal) =>
+                  pov.input(
+                    {
+                      sessionId,
+                      inputToken: frame.inputToken,
+                      sequence: nextSequence(),
+                      captured: true,
+                      width,
+                      height,
+                      events,
+                      escape,
+                    },
+                    { signal },
+                  ),
+                );
               if (phase === 0) {
-                await input([
+                yield* input([
                   ...click(235 / 427, 62 / 240),
                   ...key(65, 2),
                   ...text("diamond sword"),
                 ]);
-                await expectQuery(
+                yield* expectQuery(
                   "diamond sword",
                   "minecraft:diamond_sword",
                   "The initial creative search failed",
                 );
                 // Verify that selecting backwards and replacing works before resizing.
-                await input([...key(269), ...key(268, 1), ...text("nether star")]);
-                await expectQuery(
+                yield* input([...key(269), ...key(268, 1), ...text("nether star")]);
+                yield* expectQuery(
                   "nether star",
                   "minecraft:nether_star",
                   "The original search selection did not replace the query",
                 );
-                await input([...key(65, 2), ...text("diamond sword"), ...key(269), ...key(268, 1)]);
-                await expectQuery(
+                yield* input([
+                  ...key(65, 2),
+                  ...text("diamond sword"),
+                  ...key(269),
+                  ...key(268, 1),
+                ]);
+                yield* expectQuery(
                   "diamond sword",
                   "minecraft:diamond_sword",
                   "The baseline query was not restored",
                 );
-                await input([], 1600, 900);
+                yield* input([], 1600, 900);
                 phase = 1;
-                continue;
+                return true;
               }
-              if (frame.width !== 1600 || frame.height !== 900) continue;
+              if (frame.width !== 1600 || frame.height !== 900) return true;
               if (phase === 1) {
-                await input(text("nether star"), 1600, 900);
-                await expectQuery(
+                yield* input(text("nether star"), 1600, 900);
+                yield* expectQuery(
                   "nether star",
                   "minecraft:nether_star",
                   "Resizing lost the creative search selection or focus",
                 );
-                await input(click(186 / 534, 108 / 300), 1600, 900);
-                await input(click(186 / 534, 202 / 300), 1600, 900);
+                yield* input(click(186 / 534, 108 / 300), 1600, 900);
+                yield* input(click(186 / 534, 202 / 300), 1600, 900);
                 phase = 2;
-                continue;
+                return true;
               }
               if (phase === 2) {
-                await input([], 1600, 900, true);
+                yield* input([], 1600, 900, true);
                 phase = 3;
               }
-            }
-            throw new Error("The resized creative screen did not close");
-          } finally {
-            abort.abort();
-          }
-        },
-        catch: (cause) =>
-          CheckFailed.make({ message: `Native creative search failed: ${String(cause)}` }),
-      });
+              return true;
+            }),
+          ),
+        );
+        yield* check(closed, "The resized creative screen did not close");
+      }).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Native creative search failed: ${error.message}` }),
+        ),
+      );
       yield* eventually(
         rcon(`data get entity ${BOT_NAME} Inventory`).pipe(
           Effect.flatMap((data) =>

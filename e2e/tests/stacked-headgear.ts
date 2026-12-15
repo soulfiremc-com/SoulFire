@@ -1,15 +1,15 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { InventoryService } from "@soulfiremc/sdk/generated/soulfire/inventory_pb";
 import { Effect, Number as EffectNumber } from "effect";
 import {
   BOT_NAME,
-  CheckFailed,
   check,
   type E2ETest,
   eventually,
   placeBot,
   rcon,
+  connectError,
 } from "../harness.ts";
 
 const boundHelmet = 'leather_helmet[enchantments={"minecraft:binding_curse":1}]';
@@ -131,22 +131,16 @@ export default {
             error === undefined
               ? undefined
               : yield* rcon(`data get entity ${BOT_NAME} equipment.head`);
-          const response = yield* Effect.tryPromise({
-            try: async () => {
-              try {
-                await service.equipItem({
-                  scope,
-                  selector: { itemIds: ["minecraft:carved_pumpkin"] },
-                  equipmentSlot: "head",
-                });
-                return undefined;
-              } catch (cause) {
-                if (cause instanceof ConnectError) return cause.code;
-                throw cause;
-              }
-            },
-            catch: (cause) => CheckFailed.make({ message: String(cause) }),
-          });
+          const response = yield* connectError((signal) =>
+            service.equipItem(
+              {
+                scope,
+                selector: { itemIds: ["minecraft:carved_pumpkin"] },
+                equipmentSlot: "head",
+              },
+              { signal },
+            ),
+          ).pipe(Effect.map((rejection) => rejection?.code));
           yield* check(
             response === error,
             "Equip accepted a blocked request or rejected a usable destination",

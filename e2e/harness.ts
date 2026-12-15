@@ -3,6 +3,7 @@
 // drive the bot through the SDK and check the result.
 import { create, type DescEnum } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
+import { type Code, ConnectError } from "@connectrpc/connect";
 import type { SoulFireBot, SoulFireClient, SoulFireOperationError } from "@soulfiremc/sdk";
 import { SoulFire } from "@soulfiremc/sdk/node";
 import {
@@ -17,6 +18,7 @@ import {
   Path,
   Queue,
   Record as EffectRecord,
+  Result,
   Schedule,
   Schema,
   Semaphore,
@@ -106,6 +108,53 @@ export const call = <A>(
     try: evaluate,
     catch: (cause) => CheckFailed.make({ message: String(cause) }),
   });
+
+/**
+ * Runs a Connect call that the server may reject. Succeeds with the call's result, or with the
+ * `ConnectError` it fails with. Any other failure fails the effect.
+ */
+export const callResult = <A>(
+  evaluate: (signal: AbortSignal) => Promise<A>,
+): Effect.Effect<Result.Result<A, ConnectError>, CheckFailed> =>
+  Effect.tryPromise({
+    try: evaluate,
+    catch: (cause) =>
+      cause instanceof ConnectError ? cause : CheckFailed.make({ message: String(cause) }),
+  }).pipe(
+    Effect.map(Result.succeed),
+    Effect.catchIf(
+      (error) => error instanceof ConnectError,
+      (error) => Effect.succeed(Result.fail(error)),
+    ),
+  );
+
+/**
+ * Runs a Connect call that the server may reject. Succeeds with the `ConnectError` it fails
+ * with, or `undefined` when it succeeds. Any other failure fails the effect.
+ */
+export const connectError = (
+  evaluate: (signal: AbortSignal) => Promise<unknown>,
+): Effect.Effect<ConnectError | undefined, CheckFailed> =>
+  callResult(evaluate).pipe(
+    Effect.map(Result.match({ onSuccess: () => undefined, onFailure: (error) => error })),
+  );
+
+/**
+ * Fails unless the server rejects `action` with a `ConnectError` that has `code`.
+ * `acceptedMessage` describes the failure when the server accepts it.
+ */
+export const expectRejected = (
+  code: Code,
+  action: (signal: AbortSignal) => Promise<unknown>,
+  acceptedMessage: string,
+): Effect.Effect<void, CheckFailed> =>
+  connectError(action).pipe(
+    Effect.flatMap((error) =>
+      error?.code === code
+        ? Effect.void
+        : failCheck(error === undefined ? acceptedMessage : String(error)),
+    ),
+  );
 
 /** Retries `effect` until it succeeds or `timeout` has passed; then fails with its last error. */
 export const eventually = <A, E, R>(

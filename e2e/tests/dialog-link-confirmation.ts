@@ -1,7 +1,15 @@
 import { BotService, DialogType } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { Effect } from "effect";
-import { BOT_NAME, CheckFailed, check, type E2ETest, eventually, rcon } from "../harness.ts";
+import {
+  BOT_NAME,
+  CheckFailed,
+  check,
+  type E2ETest,
+  eventually,
+  rcon,
+  expectRejected,
+} from "../harness.ts";
 
 const URL = "https://example.invalid/soulfire-link-qa";
 
@@ -77,19 +85,20 @@ export default {
         ),
         "The confirmation does not expose the link destination",
       );
-      yield* rpc(async () => {
-        try {
-          await service.submitDialog({
+      yield* expectRejected(
+        Code.InvalidArgument,
+        () =>
+          service.submitDialog({
             ...scope,
             buttonIndex: 0,
             inputValues: { unexpected: "value" },
-          });
-        } catch (error) {
-          if (error instanceof ConnectError && error.code === Code.InvalidArgument) return;
-          throw error;
-        }
-        throw new Error("A confirmation accepted inputs that it does not have");
-      });
+          }),
+        "A confirmation accepted inputs that it does not have",
+      ).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Link dialog RPC failed: ${error.message}` }),
+        ),
+      );
       const unchanged = yield* rpc(() => service.getDialog(scope));
       yield* check(
         unchanged.dialog?.screenId === confirmation.screenId,
@@ -106,15 +115,15 @@ export default {
         replacement.screenId !== confirmation.screenId,
         "A replacement confirmation reused the previous screen identity",
       );
-      yield* rpc(async () => {
-        try {
-          await service.closeDialog({ ...scope, expectedScreenId: confirmation.screenId });
-        } catch (error) {
-          if (error instanceof ConnectError && error.code === Code.Aborted) return;
-          throw error;
-        }
-        throw new Error("An old confirmation dismissed its replacement");
-      });
+      yield* expectRejected(
+        Code.Aborted,
+        () => service.closeDialog({ ...scope, expectedScreenId: confirmation.screenId }),
+        "An old confirmation dismissed its replacement",
+      ).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Link dialog RPC failed: ${error.message}` }),
+        ),
+      );
       yield* check(
         (yield* rpc(() => service.getDialog(scope))).dialog?.screenId === replacement.screenId,
         "Rejecting a stale confirmation changed the current screen",

@@ -1,4 +1,4 @@
-import { goals } from "@soulfiremc/sdk";
+import { goals, rpcStream } from "@soulfiremc/sdk";
 import {
   BotLiveService,
   type PathfindProgress,
@@ -9,7 +9,7 @@ import {
   BotTaskService,
   BotTaskStatus,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   BOT_NAME,
   CheckFailed,
@@ -20,6 +20,7 @@ import {
   present,
   rcon,
   serverPosition,
+  call,
 } from "../harness.ts";
 
 export default {
@@ -56,46 +57,47 @@ export default {
         ]) {
           yield* placeBot(bot, { x: 4262.5, y: 64, z: 8.5 }, -90);
           const nearby = name === "invalid-options" || name === "already-at-goal";
-          const frames = yield* Effect.tryPromise({
-            try: async (signal) => {
-              const controller = new AbortController();
-              const received: PathfindProgress[] = [];
-              let cancelled = false;
-              try {
-                for await (const frame of service.goTo(
-                  {
-                    instanceId: bot.instanceId,
-                    botId: bot.id,
-                    goal: goals.block({ x: nearby ? 4262 : 4276, y: 64, z: 8 }),
-                    ...(name === "invalid-options"
-                      ? { options: { minimumY: 70, maximumY: 60 } }
-                      : {}),
-                  },
-                  {
-                    signal: AbortSignal.any([
-                      signal,
-                      controller.signal,
-                      AbortSignal.timeout(15_000),
-                    ]),
-                  },
-                )) {
+          const frames = yield* Effect.gen(function* () {
+            const received: PathfindProgress[] = [];
+            let cancelled = false;
+            yield* rpcStream("botLive.goTo", (signal) =>
+              service.goTo(
+                {
+                  instanceId: bot.instanceId,
+                  botId: bot.id,
+                  goal: goals.block({ x: nearby ? 4262 : 4276, y: 64, z: 8 }),
+                  ...(name === "invalid-options"
+                    ? { options: { minimumY: 70, maximumY: 60 } }
+                    : {}),
+                },
+                { signal, timeoutMs: 15_000 },
+              ),
+            ).pipe(
+              Stream.runForEachWhile((frame) =>
+                Effect.gen(function* () {
                   received.push(frame);
                   const moving = (frame.position?.x ?? 0) > 4264;
+                  // Ending the stream early aborts the call, like a client cancellation.
                   if (name === "abort-first-frame" || (name === "abort-moving" && moving)) {
-                    cancelled = true;
-                    controller.abort();
-                  } else if (name === "stop-moving" && moving && !cancelled) {
-                    cancelled = true;
-                    await service.stopPathfinding({ instanceId: bot.instanceId, botId: bot.id });
+                    return false;
                   }
-                }
-              } catch (error) {
-                if (!controller.signal.aborted) throw error;
-              }
-              return received;
-            },
-            catch: (error) => CheckFailed.make({ message: `${name}: ${String(error)}` }),
-          });
+                  if (name === "stop-moving" && moving && !cancelled) {
+                    cancelled = true;
+                    yield* call((signal) =>
+                      service.stopPathfinding(
+                        { instanceId: bot.instanceId, botId: bot.id },
+                        { signal },
+                      ),
+                    );
+                  }
+                  return true;
+                }),
+              ),
+            );
+            return received;
+          }).pipe(
+            Effect.mapError((error) => CheckFailed.make({ message: `${name}: ${error.message}` })),
+          );
           const first = yield* present(frames[0], `${name} did not identify its task`);
           yield* check(!!first.actionId, `${name} did not identify its task`);
           const initialDistance = yield* present(

@@ -1,5 +1,5 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { Effect } from "effect";
 import {
   encodeJson,
@@ -9,6 +9,7 @@ import {
   type E2ETest,
   eventually,
   rcon,
+  expectRejected,
 } from "../harness.ts";
 
 const OBJECTIVE = "sf_dialog_id";
@@ -18,6 +19,14 @@ const rpc = <A>(call: () => Promise<A>) =>
     try: call,
     catch: (cause) => CheckFailed.make({ message: `Dialog identity RPC failed: ${String(cause)}` }),
   });
+
+// Fails unless the server rejects a stale dialog action as aborted.
+const expectAborted = (action: () => Promise<unknown>) =>
+  expectRejected(Code.Aborted, action, "A stale dialog action was accepted").pipe(
+    Effect.mapError((error) =>
+      CheckFailed.make({ message: `Dialog identity RPC failed: ${error.message}` }),
+    ),
+  );
 
 export default {
   name: "dialog-screen-identity",
@@ -54,16 +63,6 @@ export default {
             ),
             "5 seconds",
           );
-        });
-      const expectAborted = (call: () => Promise<unknown>) =>
-        rpc(async () => {
-          try {
-            await call();
-          } catch (error) {
-            if (error instanceof ConnectError && error.code === Code.Aborted) return;
-            throw error;
-          }
-          throw new Error("A stale dialog action was accepted");
         });
       yield* rcon(`scoreboard objectives add ${OBJECTIVE} trigger`, { check: false });
       yield* rcon(`scoreboard players set ${BOT_NAME} ${OBJECTIVE} 0`);

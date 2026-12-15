@@ -1,4 +1,4 @@
-import { Code, ConnectError } from "@connectrpc/connect";
+import { Code } from "@connectrpc/connect";
 import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { BotService, ClickType } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
@@ -12,6 +12,7 @@ import {
   present,
   rcon,
   required,
+  expectRejected,
 } from "../harness.ts";
 
 const TAG = "sf_e2e_mount_inventory";
@@ -144,25 +145,20 @@ export default {
             "The cargo grid differs from the native mount menu",
           );
           for (const hidden of [0, 1].filter((slot) => !mountSlots.has(slot))) {
-            const rejected = yield* Effect.tryPromise({
-              try: async () => {
-                try {
-                  await service.clickInventorySlot({
+            yield* expectRejected(
+              Code.InvalidArgument,
+              (signal) =>
+                service.clickInventorySlot(
+                  {
                     ...scope,
                     expectedMenuId: opened.menuId,
                     slot: hidden,
                     clickType: ClickType.LEFT_CLICK,
-                  });
-                  return false;
-                } catch (error) {
-                  if (error instanceof ConnectError && error.code === Code.InvalidArgument)
-                    return true;
-                  throw error;
-                }
-              },
-              catch: (cause) => CheckFailed.make({ message: String(cause) }),
-            });
-            yield* check(rejected, "An inactive mount slot accepted a click");
+                  },
+                  { signal },
+                ),
+              "An inactive mount slot accepted a click",
+            );
           }
           if (spec.saddle) yield* put("saddle", 0);
           if (spec.equipment) yield* put(spec.equipment, 1);
