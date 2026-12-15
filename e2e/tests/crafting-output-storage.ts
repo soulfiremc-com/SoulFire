@@ -10,6 +10,27 @@ import {
   rcon,
 } from "../harness.ts";
 
+// Vanilla counts equipment and the cursor as well as the main inventory.
+// In 26.3, equipment is saved separately from the Inventory NBT list.
+const checkCounts = Effect.fn("checkCounts")(function* (planks: number, logs: number) {
+  for (const [item, expectedCount] of [
+    ["oak_planks", planks],
+    ["oak_log", logs],
+  ] as const) {
+    yield* eventually(
+      rcon(`clear ${BOT_NAME} ${item} 0`).pipe(
+        Effect.flatMap((count) =>
+          check(
+            count.includes(`Found ${expectedCount} `),
+            `Expected ${expectedCount} ${item}, got ${count}`,
+          ),
+        ),
+      ),
+      "3 seconds",
+    );
+  }
+});
+
 export default {
   name: "crafting-output-storage",
   run: ({ bot }) =>
@@ -78,52 +99,50 @@ export default {
               ),
             "3 seconds",
           );
-          const task = yield* bot.tasks.craft(recipe.recipeId, 1);
-          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
           if (mode === "exhausted") {
+            const task = yield* bot.tasks.craft(recipe.recipeId, 1);
+            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
             const terminal = yield* task.wait({ call: { timeoutMs: 10_000 } });
             yield* check(
               terminal.status === BotTaskStatus.FAILED &&
                 terminal.failure?.code === "resource_exhausted",
               "Crafting reported completion without enough storage",
             );
-            const state = yield* bot.inventoryState();
-            yield* check(
-              state.carriedItem?.itemId === "minecraft:oak_planks" && state.carriedItem.count === 1,
-              "Crafting did not retain its unstored output on the cursor",
-            );
-          } else {
-            const result = yield* task.result({ call: { timeoutMs: 10_000 } });
-            yield* check(
-              result.crafted === 1 &&
-                result.result?.itemId === "minecraft:oak_planks" &&
-                result.result.count === 4,
-              "Crafting did not report one complete four-plank output",
-            );
             yield* check(
               !(yield* bot.inventoryState()).carriedItem,
-              "Completed crafting left output on the cursor",
+              "Crafting lifted a result without room to store all four planks",
             );
-          }
-          // Vanilla counts equipment and the cursor as well as the main inventory.
-          // In 26.3, equipment is saved separately from the Inventory NBT list.
-          const expected = mode === "split" ? 128 : 129;
-          for (const [item, expectedCount] of [
-            ["oak_planks", expected],
-            ["oak_log", 63],
-          ] as const) {
+            yield* checkCounts(125, 64);
+            // Free a stone stack and retry without touching the ingredients or the cursor.
+            yield* rcon(`item replace entity ${BOT_NAME} inventory.3 with air`);
             yield* eventually(
-              rcon(`clear ${BOT_NAME} ${item} 0`).pipe(
-                Effect.flatMap((count) =>
-                  check(
-                    count.includes(`Found ${expectedCount} `),
-                    `Crafting changed the ${item} count`,
+              bot
+                .inventoryState()
+                .pipe(
+                  Effect.flatMap((state) =>
+                    check(
+                      !state.slots.some((slot) => slot.slot === 12),
+                      "The recovery slot is occupied",
+                    ),
                   ),
                 ),
-              ),
               "3 seconds",
             );
           }
+          const task = yield* bot.tasks.craft(recipe.recipeId, 1);
+          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+          const result = yield* task.result({ call: { timeoutMs: 10_000 } });
+          yield* check(
+            result.crafted === 1 &&
+              result.result?.itemId === "minecraft:oak_planks" &&
+              result.result.count === 4,
+            "Crafting did not report one complete four-plank output",
+          );
+          yield* check(
+            !(yield* bot.inventoryState()).carriedItem,
+            "Completed crafting left output on the cursor",
+          );
+          yield* checkCounts(mode === "split" ? 128 : 129, 63);
           if (mode === "offhand") {
             const offhand = yield* rcon(`data get entity ${BOT_NAME} equipment.offhand`);
             yield* check(
@@ -132,31 +151,6 @@ export default {
             );
           }
         }
-        // Free one stack, then confirm the retained cursor can still be stored.
-        yield* rcon(`item replace entity ${BOT_NAME} inventory.0 with air`);
-        yield* eventually(
-          bot
-            .inventoryState()
-            .pipe(
-              Effect.flatMap((state) =>
-                check(
-                  !state.slots.some((slot) => slot.slot === 9),
-                  "The recovery slot is occupied",
-                ),
-              ),
-            ),
-          "3 seconds",
-        );
-        yield* bot.clickInventory(9);
-        yield* eventually(
-          rcon(`clear ${BOT_NAME} oak_planks 0`).pipe(
-            Effect.flatMap((count) =>
-              check(count.includes("Found 65 "), "The retained crafted plank could not be stored"),
-            ),
-          ),
-          "3 seconds",
-        );
-        yield* check(!(yield* bot.inventoryState()).carriedItem, "Recovery left a carried item");
       }),
     ),
 } satisfies E2ETest;
