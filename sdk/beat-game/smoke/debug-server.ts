@@ -1,7 +1,16 @@
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- NodeHttpServer.make takes a node:http server factory, and the close finalizer calls closeAllConnections on that server
 import { createServer } from "node:http";
-import { Cause, Effect, Exit, Option, Record as EffectRecord, Schema, Stream } from "effect";
+import {
+  Number as EffectNumber,
+  Cause,
+  Effect,
+  Exit,
+  Option,
+  Record as EffectRecord,
+  Schema,
+  Stream,
+} from "effect";
 import { Mac, SecureRandom } from "effect/crypto";
 import { Base64Url } from "effect/encoding";
 import { HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -60,11 +69,14 @@ export class SmokeDebugTimeline {
   readonly #maximumEntries: number;
   readonly #entries: unknown[] = [];
 
-  public constructor(maximumEntries: number) {
-    if (!Number.isSafeInteger(maximumEntries) || maximumEntries < 1) {
-      throw new RangeError("maximumEntries must be a positive safe integer");
-    }
+  private constructor(maximumEntries: number) {
     this.#maximumEntries = maximumEntries;
+  }
+
+  public static make(maximumEntries: number): Effect.Effect<SmokeDebugTimeline> {
+    return !Number.isSafeInteger(maximumEntries) || maximumEntries < 1
+      ? Effect.die(new RangeError("maximumEntries must be a positive safe integer"))
+      : Effect.sync(() => new SmokeDebugTimeline(maximumEntries));
   }
 
   public get maximumEntries(): number {
@@ -79,11 +91,9 @@ export class SmokeDebugTimeline {
     }
   }
 
+  /// Returns the newest matching entries. The limit is clamped to 1..maximumEntries.
   public query(options: SmokeDebugTimelineQuery = {}): readonly unknown[] {
-    const requestedLimit = options.limit ?? 250;
-    if (!Number.isSafeInteger(requestedLimit) || requestedLimit < 1) {
-      throw new RangeError("limit must be a positive safe integer");
-    }
+    const requestedLimit = Number.isSafeInteger(options.limit) ? (options.limit ?? 250) : 250;
     const kinds = options.kinds === undefined ? undefined : new Set(options.kinds);
     const filtered =
       kinds === undefined
@@ -92,7 +102,9 @@ export class SmokeDebugTimeline {
             (entry) =>
               isRecord(entry) && typeof entry["kind"] === "string" && kinds.has(entry["kind"]),
           );
-    return filtered.slice(-Math.min(requestedLimit, this.#maximumEntries));
+    return filtered.slice(
+      -EffectNumber.clamp(requestedLimit, { minimum: 1, maximum: this.#maximumEntries }),
+    );
   }
 }
 
@@ -288,7 +300,7 @@ function handleRequest(
       },
     });
   }).pipe(
-    Effect.catch(errorResponse),
+    Effect.matchEffect({ onFailure: errorResponse, onSuccess: Effect.succeed }),
     Effect.catchDefect((defect) =>
       errorResponse(defect instanceof Error ? defect : new Error(String(defect))),
     ),

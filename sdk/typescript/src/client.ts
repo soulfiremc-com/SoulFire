@@ -1,3 +1,4 @@
+import { requirePublished } from "./published.js";
 import type { DescMessage, DescService, MessageInitShape } from "@bufbuild/protobuf";
 import {
   Code,
@@ -9,11 +10,23 @@ import {
 } from "@connectrpc/connect";
 import { createGrpcWebTransport, type GrpcWebTransportOptions } from "@connectrpc/connect-web";
 import * as HttpClient from "effect/http/HttpClient";
-import { Context, Effect, Exit, Filter, Layer, Option, Random, Stream, type Scope } from "effect";
+import {
+  Context,
+  Effect,
+  Exit,
+  Filter,
+  Layer,
+  Option,
+  Random,
+  Result,
+  Stream,
+  type Scope,
+} from "effect";
 import {
   operationError,
   rpcError,
   SoulFireConnectionError,
+  SoulFireStateError,
   SoulFireTimeoutError,
   type SoulFireOperationError,
 } from "./errors.js";
@@ -98,7 +111,7 @@ import {
 } from "./tasks.js";
 import { SoulFireWorld } from "./world.js";
 
-export { SoulFireActionError } from "./actions.js";
+export { SoulFireActionError } from "./errors.js";
 
 export type TokenProvider = () => Promise<string | undefined> | string | undefined;
 
@@ -243,12 +256,11 @@ const DEFAULT_INSTANCE_EVENT_FILTER: MessageInitShape<typeof InstanceEventFilter
   },
 };
 
-function normalizeBaseUrl(baseUrl: string): string {
+function normalizeBaseUrl(baseUrl: string): Result.Result<string, TypeError> {
   const normalized = baseUrl.trim().replace(/\/+$/u, "");
-  if (normalized.length === 0) {
-    throw new TypeError("SoulFire baseUrl must not be empty");
-  }
-  return normalized;
+  return normalized.length === 0
+    ? Result.fail(new TypeError("SoulFire baseUrl must not be empty"))
+    : Result.succeed(normalized);
 }
 
 /**
@@ -266,10 +278,7 @@ function normalizeBaseUrl(baseUrl: string): string {
  * @category Connection
  */
 function requiredClient<T>(client: T | undefined, service: string): T {
-  if (client === undefined) {
-    throw new Error(`The ${service} service is unavailable`);
-  }
-  return client;
+  return requirePublished(client, `The ${service} service is unavailable`);
 }
 
 export class SoulFireClient {
@@ -299,7 +308,7 @@ export class SoulFireClient {
 
     if (options.transport === undefined) {
       const transportOptions: GrpcWebTransportOptions = {
-        baseUrl: normalizeBaseUrl(options.baseUrl),
+        baseUrl: options.baseUrl,
         interceptors: [authInterceptor, ...(options.interceptors ?? [])],
         useBinaryFormat: true,
       };
@@ -338,7 +347,9 @@ export class SoulFireClient {
   ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
     return SoulFireClient.unauthenticated(options).pipe(
       Effect.tap((client) => client.#handshake(options)),
-      Effect.mapError((cause) => new SoulFireConnectionError({ cause })),
+      Effect.mapError((cause) =>
+        cause instanceof SoulFireConnectionError ? cause : new SoulFireConnectionError({ cause }),
+      ),
     );
   }
 
@@ -353,12 +364,26 @@ export class SoulFireClient {
   public static unauthenticated(
     options: SoulFireOptions,
   ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
-    return Effect.acquireRelease(
-      Effect.try({
-        try: () => new SoulFireClient(options),
+    return Effect.acquireRelease(SoulFireClient.#create(options), (client) => client.close());
+  }
+
+  static #create(
+    options: SoulFireOptions,
+    localServer?: LocalServerController,
+  ): Effect.Effect<SoulFireClient, SoulFireConnectionError> {
+    return Effect.gen(function* () {
+      const baseUrl =
+        options.transport === undefined
+          ? yield* Effect.fromResult(normalizeBaseUrl(options.baseUrl))
+          : options.baseUrl;
+      return yield* Effect.try({
+        try: () => new SoulFireClient({ ...options, baseUrl }, localServer),
         catch: (cause) => new SoulFireConnectionError({ cause }),
-      }),
-      (client) => client.close(),
+      });
+    }).pipe(
+      Effect.mapError((cause) =>
+        cause instanceof SoulFireConnectionError ? cause : new SoulFireConnectionError({ cause }),
+      ),
     );
   }
 
@@ -366,15 +391,13 @@ export class SoulFireClient {
     options: SoulFireOptions,
     localServer: LocalServerController,
   ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
-    return Effect.acquireRelease(
-      Effect.try({
-        try: () => new SoulFireClient(options, localServer),
-        catch: (cause) => new SoulFireConnectionError({ cause }),
-      }),
-      (client) => client.close(),
+    return Effect.acquireRelease(SoulFireClient.#create(options, localServer), (client) =>
+      client.close(),
     ).pipe(
       Effect.tap((client) => client.#handshake(options)),
-      Effect.mapError((cause) => new SoulFireConnectionError({ cause })),
+      Effect.mapError((cause) =>
+        cause instanceof SoulFireConnectionError ? cause : new SoulFireConnectionError({ cause }),
+      ),
     );
   }
 
@@ -409,10 +432,10 @@ export class SoulFireClient {
   }
 
   public get plugins(): PluginCatalog {
-    if (this.#plugins === undefined) {
-      throw new Error("SoulFire connection has not completed its SDK handshake");
-    }
-    return this.#plugins;
+    return requirePublished(
+      this.#plugins,
+      "SoulFire connection has not completed its SDK handshake",
+    );
   }
 
   public get admin(): SoulFireAdmin {
@@ -428,17 +451,15 @@ export class SoulFireClient {
   }
 
   public restartLocalServer(): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.try({
-      try: () => this.#requireLocalServer(),
-      catch: (cause) => operationError("SoulFire.restartLocalServer", cause),
-    }).pipe(Effect.flatMap((server) => server.restart()));
+    return Effect.flatMap(this.#requireLocalServer("SoulFire.restartLocalServer"), (server) =>
+      server.restart(),
+    );
   }
 
   public stopLocalServer(): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.try({
-      try: () => this.#requireLocalServer(),
-      catch: (cause) => operationError("SoulFire.stopLocalServer", cause),
-    }).pipe(Effect.flatMap((server) => server.stop()));
+    return Effect.flatMap(this.#requireLocalServer("SoulFire.stopLocalServer"), (server) =>
+      server.stop(),
+    );
   }
 
   public service<T extends DescService>(service: T): Client<T> {
@@ -597,18 +618,26 @@ export class SoulFireClient {
     });
   }
 
-  #requireLocalServer(): LocalServerController {
-    if (this.#localServer === undefined) {
-      throw new Error("This client does not manage a local SoulFire server");
-    }
-    return this.#localServer;
+  #requireLocalServer(
+    operation: string,
+  ): Effect.Effect<LocalServerController, SoulFireOperationError> {
+    return Effect.suspend(() =>
+      this.#localServer === undefined
+        ? Effect.fail(
+            new SoulFireStateError({
+              operation,
+              message: "This client does not manage a local SoulFire server",
+            }),
+          )
+        : Effect.succeed(this.#localServer),
+    );
   }
 
   #requireConnection(): ConnectionMetadata {
-    if (this.#connection === undefined) {
-      throw new Error("SoulFire connection has not completed its SDK handshake");
-    }
-    return this.#connection;
+    return requirePublished(
+      this.#connection,
+      "SoulFire connection has not completed its SDK handshake",
+    );
   }
 
   #handshake(options: SoulFireOptions): Effect.Effect<void, SoulFireOperationError> {
@@ -630,10 +659,9 @@ export class SoulFireClient {
           { signal },
         ),
       );
-      this.#connection = yield* Effect.try({
-        try: () => connectionMetadata(response),
-        catch: (cause) => operationError("SoulFire.handshake", cause),
-      });
+      this.#connection = yield* connectionMetadata(response).pipe(
+        Effect.mapError((cause) => operationError("SoulFire.handshake", cause)),
+      );
       this.#plugins = new PluginCatalog(this.#transport, this.#connection.plugins);
     });
   }
@@ -1023,7 +1051,15 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
       if (selection?.count === undefined) {
         return candidates.map((bot) => bot.profileId);
       }
-      const count = normalizeCount(selection.count);
+      if (!Number.isFinite(selection.count)) {
+        return yield* Effect.fail(
+          operationError(
+            "SoulFireInstance.selectBotIds",
+            new TypeError("Bot count must be a finite number"),
+          ),
+        );
+      }
+      const count = Math.max(0, Math.floor(selection.count));
       if (count === 0) {
         return [];
       }
@@ -1068,11 +1104,10 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
     return this.id;
   }
 
+  // The generated accessor runs inside a ConnectRPC call, where rpc turns the throw into a
+  // SoulFireRpcError. A remote client always passes this client; a hand-built instance may not.
   #requireMcAuthClient(): Client<typeof MCAuthService> {
-    if (this.#mcAuthClient === undefined) {
-      throw new Error("Minecraft authentication is unavailable");
-    }
-    return this.#mcAuthClient;
+    return requirePublished(this.#mcAuthClient, "Minecraft authentication is unavailable");
   }
 }
 
@@ -1262,10 +1297,8 @@ export class SoulFireBot extends GeneratedSoulFireBot {
    * streams with cancellation tied to stream interruption by default.
    */
   public get tasks(): SoulFireTasks {
-    if (this.taskClient === undefined) {
-      throw new Error("The bot task service is unavailable");
-    }
-    return new SoulFireTasks(this.instanceId, this.id, this.taskClient, (options) =>
+    const taskClient = requirePublished(this.taskClient, "The bot task service is unavailable");
+    return new SoulFireTasks(this.instanceId, this.id, taskClient, (options) =>
       this.#actionOptions(options),
     );
   }
@@ -1377,10 +1410,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
           withSignal(options, signal),
         ),
       );
-      return yield* Effect.try({
-        try: () => requiredBotStatus(response.bots, this.id),
-        catch: (cause) => operationError("SoulFireBot.start", cause),
-      });
+      return yield* requiredBotStatus("SoulFireBot.start", response.bots, this.id);
     });
   }
 
@@ -1399,10 +1429,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
           withSignal(options, signal),
         ),
       );
-      return yield* Effect.try({
-        try: () => requiredBotStatus(response.bots, this.id),
-        catch: (cause) => operationError("SoulFireBot.stop", cause),
-      });
+      return yield* requiredBotStatus("SoulFireBot.stop", response.bots, this.id);
     });
   }
 
@@ -1417,10 +1444,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
           withSignal(options, signal),
         ),
       );
-      return yield* Effect.try({
-        try: () => requiredBotStatus(response.bots, this.id),
-        catch: (cause) => operationError("SoulFireBot.restart", cause),
-      });
+      return yield* requiredBotStatus("SoulFireBot.restart", response.bots, this.id);
     });
   }
 
@@ -1778,10 +1802,7 @@ export class SoulFireBotControlLease {
   }
 
   public get value(): BotControlLease {
-    if (this.#lease === undefined) {
-      throw new Error("The bot control lease has been released");
-    }
-    return this.#lease;
+    return requirePublished(this.#lease, "The bot control lease has been released");
   }
 
   /**
@@ -1822,19 +1843,20 @@ export class SoulFireBotControlLease {
   }
 }
 
-function normalizeCount(count: number): number {
-  if (!Number.isFinite(count)) {
-    throw new TypeError("Bot count must be a finite number");
-  }
-  return Math.max(0, Math.floor(count));
-}
-
-function requiredBotStatus(statuses: readonly BotStatus[], botId: string): BotStatus {
+function requiredBotStatus(
+  operation: string,
+  statuses: readonly BotStatus[],
+  botId: string,
+): Effect.Effect<BotStatus, SoulFireStateError> {
   const status = statuses.find((candidate) => candidate.profileId === botId);
-  if (status === undefined) {
-    throw new Error(`SoulFire did not return status for bot ${botId}`);
-  }
-  return status;
+  return status === undefined
+    ? Effect.fail(
+        new SoulFireStateError({
+          operation,
+          message: `SoulFire did not return status for bot ${botId}`,
+        }),
+      )
+    : Effect.succeed(status);
 }
 
 const SoulFireServiceBase: Context.ServiceClass<

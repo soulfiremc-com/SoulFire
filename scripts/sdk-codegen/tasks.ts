@@ -4,6 +4,7 @@ import { getOption, type DescField, type DescMessage, type FileRegistry } from "
 import { Effect, Schema } from "effect";
 
 import {
+  SdkCodegenError,
   FIELD_BEHAVIOR_REQUIRED,
   HEADER,
   type Language,
@@ -80,16 +81,18 @@ export const collectTasks = Effect.fn("collectTasks")(function* (
   files: FileRegistry,
   fileNames: readonly string[],
 ) {
-  const taskExtension = requireExtension(files, "soulfire.v1.sdk_task");
-  const paramExtension = requireExtension(files, "soulfire.v1.sdk_param");
-  const behaviorExtension = requireExtension(files, "google.api.field_behavior");
+  const taskExtension = yield* requireExtension(files, "soulfire.v1.sdk_task");
+  const paramExtension = yield* requireExtension(files, "soulfire.v1.sdk_param");
+  const behaviorExtension = yield* requireExtension(files, "google.api.field_behavior");
   const collected: Task[] = [];
   for (const fileName of fileNames) {
     for (const message of files.getFile(fileName)?.messages ?? []) {
       for (const options of yield* decodeTaskOptions(getOption(message, taskExtension))) {
         const result = files.getMessage(`${message.file.proto.package}.${options.result}`);
         if (result === undefined) {
-          throw new Error(`${message.typeName}: unknown result ${options.result}`);
+          return yield* SdkCodegenError.make({
+            message: `${message.typeName}: unknown result ${options.result}`,
+          });
         }
         const params: Param[] = [];
         for (const field of message.fields) {
@@ -98,22 +101,31 @@ export const collectTasks = Effect.fn("collectTasks")(function* (
           }
           const paramOptions = yield* decodeParamOptions(getOption(field, paramExtension));
           const behaviors = yield* decodeFieldBehaviors(getOption(field, behaviorExtension));
-          params.push(toParam(paramOptions, field, behaviors.includes(FIELD_BEHAVIOR_REQUIRED)));
+          const fieldParam = yield* toParam(
+            paramOptions,
+            field,
+            behaviors.includes(FIELD_BEHAVIOR_REQUIRED),
+          );
+          params.push(fieldParam);
           for (const argument of paramOptions.adapterArgs) {
             const extra = options.extraParams.find((candidate) => candidate.name === argument);
             if (extra !== undefined && !params.some((param) => param.snakeName === argument)) {
-              params.push(toParam(extra, undefined, false));
+              const extraParam = yield* toParam(extra, undefined, false);
+              params.push(extraParam);
             }
           }
         }
-        const fixed = options.fixed.map(({ field: name, value }) => {
+        const fixed: Task["fixed"] = [];
+        for (const { field: name, value } of options.fixed) {
           const field = message.fields.find((candidate) => candidate.name === name);
           const fixedValue = valueOf(value);
           if (field === undefined || fixedValue === undefined) {
-            throw new Error(`${message.typeName}: bad fixed value for ${name}`);
+            return yield* SdkCodegenError.make({
+              message: `${message.typeName}: bad fixed value for ${name}`,
+            });
           }
-          return { field, value: fixedValue };
-        });
+          fixed.push({ field, value: fixedValue });
+        }
         const task: Task = {
           message,
           result,
@@ -132,7 +144,7 @@ export const collectTasks = Effect.fn("collectTasks")(function* (
         for (const param of task.params) {
           for (const name of [...param.adapterArgs, param.minParam, param.maxParam]) {
             if (name !== "") {
-              findParam(task, name);
+              yield* findParam(task, name);
             }
           }
         }
@@ -184,15 +196,19 @@ const tsOptionsInterface = Effect.fn("tsOptionsInterface")(function* (
       .map((param) => param.tsName)
       .join(",");
   if (tasks.some((candidate) => names(candidate) !== names(task))) {
-    throw new Error(`${task.tsOptions}: methods that share it need the same options`);
+    return yield* SdkCodegenError.make({
+      message: `${task.tsOptions}: methods that share it need the same options`,
+    });
   }
   const members: string[] = [];
   for (const param of task.params) {
     if (!param.tsPositional) {
       const defaultDoc = yield* tsDefaultDoc(param, tasks, imports);
+      const doc = yield* tsParamDoc(task, param, defaultDoc);
+      const type = yield* tsType(param, imports);
       members.push(
-        ...tsDoc([tsParamDoc(task, param, defaultDoc)], "  "),
-        `  ${param.tsName}${param.required ? "" : "?"}: ${tsType(param, imports)};`,
+        ...tsDoc([doc], "  "),
+        `  ${param.tsName}${param.required ? "" : "?"}: ${type};`,
       );
     }
   }
@@ -209,7 +225,11 @@ const tsOptionsInterface = Effect.fn("tsOptionsInterface")(function* (
   ];
 });
 
-function tsInputEntry(task: Task, param: Param, imports: TsImports): string | undefined {
+const tsInputEntry = Effect.fn("tsInputEntry")(function* (
+  task: Task,
+  param: Param,
+  imports: TsImports,
+) {
   const { field } = param;
   if (field === undefined) {
     return undefined;
@@ -218,11 +238,11 @@ function tsInputEntry(task: Task, param: Param, imports: TsImports): string | un
   let value = param.tsName;
   if (param.adapter !== "") {
     const adapter = imports.value(imports.adapters, camelCase(param.adapter));
-    const argumentNames = [
-      param.tsName,
-      ...param.adapterArgs.map((name) => findParam(task, name).tsName),
-    ];
-    value = `${adapter}(${argumentNames.join(", ")})`;
+    const adapterArgs = yield* Effect.forEach(param.adapterArgs, (name) => findParam(task, name), {
+      concurrency: 1,
+    });
+    const argumentNames = [param.tsName, ...adapterArgs.map((argument) => argument.tsName)];
+    value = `yield* ${adapter}(${argumentNames.join(", ")})`;
   } else if (isList(param)) {
     value = `[...${param.tsName}]`;
   }
@@ -234,7 +254,7 @@ function tsInputEntry(task: Task, param: Param, imports: TsImports): string | un
     return `...(${param.tsName} === undefined ? {} : { ${property} }),`;
   }
   return `${property},`;
-}
+});
 
 function tsBuilderName(task: Task): string {
   return `${camelCase(task.method)}TaskInput`;
@@ -242,11 +262,23 @@ function tsBuilderName(task: Task): string {
 
 const tsBuilder = Effect.fn("tsBuilder")(function* (task: Task, imports: TsImports) {
   const inputType = tsMessageType(task.message, imports);
-  const members = task.params.map((param) => {
-    const type = tsType(param, imports);
-    return `  ${param.tsName}: ${isOmittable(param) ? `${type} | undefined` : type};`;
-  });
-  const entries = task.params.map((param) => tsInputEntry(task, param, imports));
+  const members = yield* Effect.forEach(
+    task.params,
+    (param) =>
+      tsType(param, imports).pipe(
+        Effect.map(
+          (type) => `  ${param.tsName}: ${isOmittable(param) ? `${type} | undefined` : type};`,
+        ),
+      ),
+    { concurrency: 1 },
+  );
+  const entries = yield* Effect.forEach(
+    task.params,
+    (param) => tsInputEntry(task, param, imports),
+    {
+      concurrency: 1,
+    },
+  );
   const fixedEntries = yield* Effect.forEach(
     task.fixed,
     ({ field, value }) =>
@@ -277,14 +309,20 @@ const tsBuilder = Effect.fn("tsBuilder")(function* (task: Task, imports: TsImpor
   const validator =
     task.validator === ""
       ? []
-      : [`  ${imports.value(imports.adapters, camelCase(task.validator))}(taskInput);`];
+      : [`  yield* ${imports.value(imports.adapters, camelCase(task.validator))}(taskInput);`];
   const checks = yield* Effect.forEach(task.params, (param) => tsChecks(task, param, imports), {
     concurrency: 1,
   });
   return [
     `function ${tsBuilderName(task)}(params: {`,
     ...members,
-    `}): ${inputType} {`,
+    `}): Effect.Effect<${inputType}, TaskInputError> {`,
+    checks.flat().length > 0 ||
+    lengthChecks.length > 0 ||
+    validator.length > 0 ||
+    input.some((entry) => entry.includes("yield*"))
+      ? "  return Effect.gen(function* () {"
+      : "  return Effect.sync(() => {",
     `  const { ${task.params.map((param) => param.tsName).join(", ")} } = params;`,
     ...checks.flat(),
     "  const taskInput = {",
@@ -293,6 +331,7 @@ const tsBuilder = Effect.fn("tsBuilder")(function* (task: Task, imports: TsImpor
     ...lengthChecks,
     ...validator,
     "  return taskInput;",
+    "  });",
     "}",
     "",
   ];
@@ -313,7 +352,7 @@ const tsMethod = Effect.fn("tsMethod")(function* (
     (param) =>
       Effect.gen(function* () {
         const value = defaultOf(param, kind);
-        const type = tsType(param, imports);
+        const type = yield* tsType(param, imports);
         if (value !== undefined) {
           const literal = yield* tsValue(value, param.field, imports);
           return TS_BUILT_IN_TYPES.has(type)
@@ -351,10 +390,9 @@ const tsMethod = Effect.fn("tsMethod")(function* (
       ? "const taskOptions = options;"
       : `const { ${[...destructured, "...taskOptions"].join(", ")} } = options;`;
   const buildInput = [
-    "Effect.try({",
-    `  try: () => ${tsBuilderName(task)}({ ${task.params.map((param) => param.tsName).join(", ")} }),`,
-    `  catch: (cause) => operationError("SoulFireTasks.${methodName}", cause),`,
-    "})",
+    `${tsBuilderName(task)}({ ${task.params.map((param) => param.tsName).join(", ")} }).pipe(`,
+    `  Effect.mapError((cause) => operationError("SoulFireTasks.${methodName}", cause)),`,
+    ")",
   ];
   const positionalDocs = yield* Effect.forEach(
     positional,
@@ -367,7 +405,7 @@ const tsMethod = Effect.fn("tsMethod")(function* (
           value === undefined || rendered === undefined
             ? ""
             : `Defaults to ${docValue(value, rendered)}.`;
-        return `@param ${param.tsName} - ${tsParamDoc(task, param, defaultDoc)}`;
+        return `@param ${param.tsName} - ${yield* tsParamDoc(task, param, defaultDoc)}`;
       }),
     { concurrency: 1 },
   );
@@ -402,11 +440,10 @@ const tsMethod = Effect.fn("tsMethod")(function* (
     "    return Stream.unwrap(",
     "      Effect.suspend(() => {",
     `        ${destructure}`,
-    "        return Effect.map(",
-    ...buildInput.map((line) => `          ${line}`),
-    "          ,",
-    `          (taskInput) => this.run(${inputSchema}, taskInput, taskOptions),`,
-    "        );",
+    `        return Effect.mapBoth(${tsBuilderName(task)}({ ${task.params.map((param) => param.tsName).join(", ")} }), {`,
+    `          onFailure: (cause) => operationError("SoulFireTasks.${methodName}", cause),`,
+    `          onSuccess: (taskInput) => this.run(${inputSchema}, taskInput, taskOptions),`,
+    "        });",
     "      }),",
     "    );",
     "  }",
@@ -419,6 +456,7 @@ export const emitTypeScript = Effect.fn("emitTypeScript")(function* (taskList: r
   imports.value("effect", "Effect");
   imports.value("effect", "Stream");
   imports.value("./errors.js", "operationError");
+  imports.value("./errors.js", "TaskInputError");
   imports.type("@bufbuild/protobuf", "DescMessage");
   imports.type("@bufbuild/protobuf", "MessageInitShape");
   imports.type("./errors.js", "SoulFireOperationError");
@@ -533,12 +571,13 @@ const pyMethod = Effect.fn("pyMethod")(function* (
         const value = defaultOf(param, kind);
         const rendered =
           value === undefined ? undefined : yield* pyValue(value, param.field, imports);
+        const bounds = yield* boundsOf(task, param, "py");
         const text = joinDoc(
           pyDocText(param.doc),
           value === undefined || rendered === undefined
             ? ""
             : `Defaults to ${docValue(value, rendered)}.`,
-          boundsDoc(boundsOf(task, param, "py"), "py"),
+          boundsDoc(bounds, "py"),
         );
         return wrapPyDoc(`${param.pyName}: ${text}`, "            ", "                ");
       }),
@@ -608,10 +647,16 @@ const pyMethod = Effect.fn("pyMethod")(function* (
 
 const pyBuilder = Effect.fn("pyBuilder")(function* (task: Task, imports: PyImports) {
   const inputType = pyDescType(task.message, imports);
-  const signature = task.params.map((param) => {
-    const type = pyType(param, imports);
-    return isOmittable(param) ? `${param.pyName}: ${type} | None` : `${param.pyName}: ${type}`;
-  });
+  const signature = yield* Effect.forEach(
+    task.params,
+    (param) =>
+      pyType(param, imports).pipe(
+        Effect.map((type) =>
+          isOmittable(param) ? `${param.pyName}: ${type} | None` : `${param.pyName}: ${type}`,
+        ),
+      ),
+    { concurrency: 1 },
+  );
   const checks = (yield* Effect.forEach(
     task.params,
     (param) => pyRangeCheck(task, param, imports),
@@ -626,10 +671,12 @@ const pyBuilder = Effect.fn("pyBuilder")(function* (task: Task, imports: PyImpor
     }
     if (param.adapter !== "") {
       const adapter = imports.add(imports.adapters, param.adapter);
-      const argumentNames = [
-        param.pyName,
-        ...param.adapterArgs.map((name) => findParam(task, name).pyName),
-      ];
+      const adapterArgs = yield* Effect.forEach(
+        param.adapterArgs,
+        (name) => findParam(task, name),
+        { concurrency: 1 },
+      );
+      const argumentNames = [param.pyName, ...adapterArgs.map((argument) => argument.pyName)];
       constructorArguments.push(`${field.name}=${adapter}(${argumentNames.join(", ")})`);
     } else if (isList(param)) {
       constructorArguments.push(`${field.name}=tuple(${param.pyName})`);

@@ -97,6 +97,7 @@ const server = (
             accounts === 0 &&
             request.account === undefined
           )
+            // oxlint-disable-next-line effect-native/no-throw -- ConnectRPC router handlers report RPC errors by throwing ConnectError
             throw new ConnectError("authenticate", Code.NotFound);
           accounts = 1;
           return { botId: "bot-id" };

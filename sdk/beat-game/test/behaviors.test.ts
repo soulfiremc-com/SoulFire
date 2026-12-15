@@ -141,9 +141,7 @@ function installPortalWorld(
     }
     const selection = driver.actions.findLast((candidate) => candidate.type === "select-item");
     const itemId = selection?.type === "select-item" ? selection.selector.itemIds?.[0] : undefined;
-    if (itemId === undefined) {
-      throw new Error("Portal placement did not select a block");
-    }
+    assert.ok(itemId !== undefined, "Portal placement did not select a block");
     blocks.set(targetKey, blockObservation(target, { blockId: itemId }));
   };
 
@@ -3427,7 +3425,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const initiallyRejected = frame.blocks[0];
       if (initiallyRejected === undefined) {
-        throw new Error("Expected a portal frame block");
+        return yield* Effect.die(new Error("Expected a portal frame block"));
       }
       const world = installPortalWorld(driver, frame, {
         rejectFirstPlacementAt: initiallyRejected,
@@ -3450,6 +3448,7 @@ describe("beat-game behavior programs", () => {
           radius: 1,
         }),
       );
+      return undefined;
     }),
   );
 
@@ -3508,7 +3507,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const scaffold = frame.interior[0];
       if (scaffold === undefined) {
-        throw new Error("Expected a portal interior");
+        return yield* Effect.die(new Error("Expected a portal interior"));
       }
       installPortalWorld(driver, frame, {
         initialBlocks: [blockObservation(scaffold, { blockId: "minecraft:cobblestone" })],
@@ -3523,6 +3522,7 @@ describe("beat-game behavior programs", () => {
       expect(driver.actions.findIndex(({ type }) => type === "dig-block")).toBeLessThan(
         driver.actions.findIndex(({ type }) => type === "interact-block"),
       );
+      return undefined;
     }),
   );
 
@@ -3567,7 +3567,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
       if (flooded === undefined) {
-        throw new Error("Expected a bottom portal interior cell");
+        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
       }
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
@@ -3606,6 +3606,7 @@ describe("beat-game behavior programs", () => {
 
       expect(lavaInInteriorAtIgnition).toStrictEqual([false]);
       expect(world.blocks.get(world.key(outside))?.blockId).toBe("minecraft:cobblestone");
+      return undefined;
     }),
   );
 
@@ -3622,7 +3623,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
       if (flooded === undefined) {
-        throw new Error("Expected a bottom portal interior cell");
+        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
       }
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
@@ -3662,6 +3663,7 @@ describe("beat-game behavior programs", () => {
       expect(driver.paths.map(({ position }) => world.key(position))).not.toContain(
         world.key(outside),
       );
+      return undefined;
     }),
   );
 
@@ -3678,7 +3680,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
       if (flooded === undefined) {
-        throw new Error("Expected a bottom portal interior cell");
+        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
       }
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
@@ -3740,6 +3742,7 @@ describe("beat-game behavior programs", () => {
       expect(new Set(placedTargets.filter((key) => interiorKeys.has(key)))).toStrictEqual(
         new Set([world.key(flooded)]),
       );
+      return undefined;
     }),
   );
 
@@ -3756,7 +3759,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
       if (flooded === undefined) {
-        throw new Error("Expected a bottom portal interior cell");
+        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
       }
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
@@ -3795,6 +3798,7 @@ describe("beat-game behavior programs", () => {
 
       expect(lavaInInteriorAtIgnition).toStrictEqual([false]);
       expect(world.blocks.get(world.key(outside))?.blockId).toBe("minecraft:cobblestone");
+      return undefined;
     }),
   );
 
@@ -3811,7 +3815,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
       if (flooded === undefined) {
-        throw new Error("Expected a bottom portal interior cell");
+        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
       }
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
@@ -3876,6 +3880,7 @@ describe("beat-game behavior programs", () => {
       yield* castNetherPortal(driver, { origin });
 
       expect(driver.actions).toContainEqual(objectContaining({ type: "interact-block" }));
+      return undefined;
     }),
   );
 
@@ -3892,7 +3897,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
       if (flooded === undefined) {
-        throw new Error("Expected a bottom portal interior cell");
+        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
       }
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
@@ -3946,6 +3951,7 @@ describe("beat-game behavior programs", () => {
 
       expect(lavaInInteriorAtIgnition).toStrictEqual([false]);
       expect(world.blocks.get(world.key(outside))?.blockId).toBe("minecraft:cobblestone");
+      return undefined;
     }),
   );
 
@@ -3962,7 +3968,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
       if (flooded === undefined) {
-        throw new Error("Expected a bottom portal interior cell");
+        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
       }
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
@@ -4034,6 +4040,7 @@ describe("beat-game behavior programs", () => {
 
       expect(lavaInInteriorAtIgnition).toStrictEqual([false]);
       expect(world.blocks.get(world.key(outside))?.blockId).toBe("minecraft:cobblestone");
+      return undefined;
     }),
   );
 
@@ -5318,14 +5325,14 @@ describe("beat-game behavior programs", () => {
         (left, right) => left.y - right.y || left.x - right.x || left.z - right.z,
       )[0];
       if (target === undefined) {
-        throw new Error("Expected a portal frame target");
+        return yield* Effect.die(new Error("Expected a portal frame target"));
       }
       const water = { ...target, z: target.z - 1 };
       const misplacedLava = { ...target, x: target.x + 1, z: target.z + 1 };
       const interior = frame.interior[0];
       const replaceableInterior = frame.interior[1];
       if (interior === undefined || replaceableInterior === undefined) {
-        throw new Error("Expected portal interior blocks");
+        return yield* Effect.die(new Error("Expected portal interior blocks"));
       }
       const castingStand = {
         ...origin,
@@ -5711,6 +5718,7 @@ describe("beat-game behavior programs", () => {
       );
       expect(driver.tasks).toHaveLength(0);
       expect(driver.activeControlScopes).toBe(0);
+      return undefined;
     }),
   );
 
@@ -5728,14 +5736,14 @@ describe("beat-game behavior programs", () => {
         (left, right) => left.y - right.y || left.x - right.x || left.z - right.z,
       )[0];
       if (target === undefined) {
-        throw new Error("Expected a portal frame target");
+        return yield* Effect.die(new Error("Expected a portal frame target"));
       }
       const water = { ...target, z: target.z - 1 };
       const misplacedLava = { ...target, x: target.x + 1, z: target.z + 1 };
       const interior = frame.interior[0];
       const replaceableInterior = frame.interior[1];
       if (interior === undefined || replaceableInterior === undefined) {
-        throw new Error("Expected portal interior blocks");
+        return yield* Effect.die(new Error("Expected portal interior blocks"));
       }
       const castingStand = {
         ...origin,
@@ -6043,6 +6051,7 @@ describe("beat-game behavior programs", () => {
 
       expect(strayLava).toBe(false);
       expect(dugBesideStrayLava).toBe(false);
+      return undefined;
     }),
   );
 
@@ -6059,7 +6068,7 @@ describe("beat-game behavior programs", () => {
       const target = frame.blocks[0];
       const interior = frame.interior[0];
       if (target === undefined || interior === undefined) {
-        throw new Error("Expected portal frame geometry");
+        return yield* Effect.die(new Error("Expected portal frame geometry"));
       }
       const existingFrame = frame.blocks
         .filter((position) => blockKey(position) !== blockKey(target))
@@ -6107,6 +6116,7 @@ describe("beat-game behavior programs", () => {
         position: interior,
       });
       expect(driver.activeControlScopes).toBe(0);
+      return undefined;
     }),
   );
 
@@ -6125,7 +6135,7 @@ describe("beat-game behavior programs", () => {
         .slice(0, 2);
       const [firstTarget, secondTarget] = targets;
       if (firstTarget === undefined || secondTarget === undefined) {
-        throw new Error("Expected two portal casting targets");
+        return yield* Effect.die(new Error("Expected two portal casting targets"));
       }
       const castingStand = {
         ...origin,
@@ -6331,9 +6341,7 @@ describe("beat-game behavior programs", () => {
           activeTarget = targets.find(
             (target) => blocks.get(blockKey(target))?.blockId !== "minecraft:obsidian",
           );
-          if (activeTarget === undefined) {
-            throw new Error("Expected another portal casting target");
-          }
+          assert.ok(activeTarget !== undefined, "Expected another portal casting target");
           updateInventory((counts) => {
             delete counts["minecraft:lava_bucket"];
             counts["minecraft:bucket"] = (counts["minecraft:bucket"] ?? 0) + 1;
@@ -6348,9 +6356,7 @@ describe("beat-game behavior programs", () => {
           return;
         }
         if (selectedItemId === "minecraft:water_bucket") {
-          if (activeTarget === undefined) {
-            throw new Error("Expected an active portal casting target");
-          }
+          assert.ok(activeTarget !== undefined, "Expected an active portal casting target");
           const activeWater = { ...activeTarget, z: activeTarget.z - 1 };
           updateInventory((counts) => {
             delete counts["minecraft:water_bucket"];
@@ -6421,6 +6427,7 @@ describe("beat-game behavior programs", () => {
         }),
       });
       expect(driver.activeControlScopes).toBe(0);
+      return undefined;
     }),
   );
 
@@ -6438,7 +6445,7 @@ describe("beat-game behavior programs", () => {
         (left, right) => right.y - left.y || left.x - right.x || left.z - right.z,
       )[0];
       if (target === undefined) {
-        throw new Error("Expected an upper portal frame target");
+        return yield* Effect.die(new Error("Expected an upper portal frame target"));
       }
       const water = { ...target, z: target.z - 1 };
       const castingStand = {
@@ -6648,7 +6655,7 @@ describe("beat-game behavior programs", () => {
         }),
       );
       if (lavaLook?.type !== "look") {
-        throw new Error("Expected a lava placement look action");
+        return yield* Effect.die(new Error("Expected a lava placement look action"));
       }
       expect(lavaLook.pitch).toBeGreaterThan(0);
       expect(blocks.get(blockKey(target))?.blockId).toBe("minecraft:obsidian");
@@ -6659,6 +6666,7 @@ describe("beat-game behavior programs", () => {
         ]),
       );
       expect(driver.activeControlScopes).toBe(0);
+      return undefined;
     }),
   );
 
@@ -6681,7 +6689,7 @@ describe("beat-game behavior programs", () => {
           (position.x !== target.x || position.y !== target.y || position.z !== target.z),
       );
       if (target === undefined || obstruction === undefined) {
-        throw new Error("Expected distinct portal frame blocks");
+        return yield* Effect.die(new Error("Expected distinct portal frame blocks"));
       }
       const blocks = new Map(
         frame.blocks
@@ -6778,6 +6786,7 @@ describe("beat-game behavior programs", () => {
       });
       expect(blocks.get(blockKey(obstruction))?.blockId).toBe("minecraft:obsidian");
       expect(driver.activeControlScopes).toBe(0);
+      return undefined;
     }),
   );
 
@@ -6795,7 +6804,7 @@ describe("beat-game behavior programs", () => {
         (left, right) => left.y - right.y || left.x - right.x || left.z - right.z,
       )[0];
       if (target === undefined) {
-        throw new Error("Expected a portal frame target");
+        return yield* Effect.die(new Error("Expected a portal frame target"));
       }
       const water = { ...target, z: target.z - 1 };
       const castingStand = {
@@ -7005,6 +7014,7 @@ describe("beat-game behavior programs", () => {
         }),
       });
       expect(blocks.get(blockKey(target))?.blockId).toBe("minecraft:obsidian");
+      return undefined;
     }),
   );
 
@@ -7023,7 +7033,7 @@ describe("beat-game behavior programs", () => {
       )[0];
       const nextLayerTarget = frame.blocks.find(({ y }) => y === origin.y + 1);
       if (firstTarget === undefined || nextLayerTarget === undefined) {
-        throw new Error("Expected portal targets on multiple layers");
+        return yield* Effect.die(new Error("Expected portal targets on multiple layers"));
       }
       const blocks = new Map<string, ReturnType<typeof blockObservation>>();
       const lavaSources = Array.from({ length: frame.blocks.length - 1 }, (_, index) => {
@@ -7126,6 +7136,7 @@ describe("beat-game behavior programs", () => {
         y: firstTarget.y - 1,
         z: firstTarget.z - 1,
       });
+      return undefined;
     }),
   );
 

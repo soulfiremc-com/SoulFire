@@ -2,10 +2,10 @@ import type { DescMessage, MessageInitShape, MessageShape } from "@bufbuild/prot
 import type { Value } from "@bufbuild/protobuf/wkt";
 import type { CallOptions } from "@connectrpc/connect";
 import { Effect, Random, Record as EffectRecord, Result, Stream } from "effect";
-import { operationError, type SoulFireOperationError } from "./errors.js";
+import { operationError, SoulFireStateError, type SoulFireOperationError } from "./errors.js";
 
 import type { SoulFireInstance } from "./client.js";
-import type { CapabilitySet } from "./connection.js";
+import { requireCapability, type CapabilitySet } from "./connection.js";
 import type {
   BotConnectionPhase,
   BotDesiredState,
@@ -222,11 +222,12 @@ export class SoulFireFleetTaskGroup<Result extends DescMessage | undefined = und
     options?: { call?: CallOptions; concurrency?: number },
   ): Effect.Effect<FleetTaskReport<undefined>, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const concurrency = yield* Effect.try({
-        try: () =>
-          Math.max(1, normalizeNonNegativeInteger(options?.concurrency ?? 8, "concurrency")),
-        catch: (cause) => operationError("fleet.cancel", cause),
-      });
+      const requested = yield* normalizeNonNegativeInteger(
+        "fleet.cancel",
+        options?.concurrency ?? 8,
+        "concurrency",
+      );
+      const concurrency = Math.max(1, requested);
       const outcomes = yield* Effect.forEach(
         this.members,
         ({ bot, task }) =>
@@ -265,18 +266,17 @@ export class SoulFireFleet {
     options?: CallOptions,
   ): Effect.Effect<readonly FleetBot[], SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      yield* Effect.try({
-        try: () => {
-          for (const capability of selector.requiredCapabilities ?? []) {
-            if (this.capabilities === undefined)
-              throw new Error(
-                "Fleet capability selection requires a negotiated SoulFire connection",
-              );
-            this.capabilities.require(capability);
-          }
-        },
-        catch: (cause) => operationError("fleet.select", cause),
-      });
+      for (const capability of selector.requiredCapabilities ?? []) {
+        if (this.capabilities === undefined) {
+          return yield* new SoulFireStateError({
+            operation: "fleet.select",
+            message: "Fleet capability selection requires a negotiated SoulFire connection",
+          });
+        }
+        yield* requireCapability(this.capabilities, capability).pipe(
+          Effect.mapError((cause) => operationError("fleet.select", cause)),
+        );
+      }
       const [entries, info] = yield* Effect.all(
         [this.instance.bots(options), this.instance.info(options)],
         { concurrency: 2 },
@@ -310,15 +310,18 @@ export class SoulFireFleet {
       if (selector.orderBy === "random") {
         bots = yield* Random.shuffle(bots);
       }
-      return yield* Effect.try({
-        try: () => {
-          orderBots(bots, selector);
-          return selector.limit === undefined
-            ? bots
-            : bots.slice(0, normalizeNonNegativeInteger(selector.limit, "limit"));
-        },
-        catch: (cause) => operationError("fleet.select", cause),
-      });
+      if (selector.orderBy === "distance" && selector.near === undefined) {
+        return yield* Effect.fail(
+          operationError(
+            "fleet.select",
+            new TypeError("orderBy distance requires a near selector"),
+          ),
+        );
+      }
+      orderBots(bots, selector);
+      if (selector.limit === undefined) return bots;
+      const limit = yield* normalizeNonNegativeInteger("fleet.select", selector.limit, "limit");
+      return bots.slice(0, limit);
     });
   }
 
@@ -366,10 +369,12 @@ export class SoulFireFleet {
   ): Effect.Effect<SoulFireFleetTaskGroup<Result>, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
       const { concurrency: requestedConcurrency = 8, ...taskOptions } = options;
-      const concurrency = yield* Effect.try({
-        try: () => Math.max(1, normalizeNonNegativeInteger(requestedConcurrency, "concurrency")),
-        catch: (cause) => operationError("fleet.startTasks", cause),
-      });
+      const requested = yield* normalizeNonNegativeInteger(
+        "fleet.startTasks",
+        requestedConcurrency,
+        "concurrency",
+      );
+      const concurrency = Math.max(1, requested);
       const bots = yield* this.select(selector, taskOptions.call);
       const started: FleetTaskMember<Result>[] = [];
       const outcomes = yield* Effect.forEach(
@@ -416,55 +421,60 @@ export class SoulFireFleet {
   ): Effect.Effect<readonly FleetAssignment<Item>[], SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
       const bots = yield* this.select(selector, options.call);
-      return yield* Effect.try({
-        try: () => {
-          if (items.length > 0 && bots.length === 0) {
-            throw new Error("No bots matched the fleet selector");
-          }
-          const maximumItems =
-            options.maximumItemsPerBot === undefined
-              ? Number.POSITIVE_INFINITY
-              : normalizeNonNegativeInteger(options.maximumItemsPerBot, "maximumItemsPerBot");
-          const buckets = bots.map(() => [] as Item[]);
-
-          if ((options.strategy ?? "round-robin") === "contiguous") {
-            let offset = 0;
-            for (const [index, bucket] of buckets.entries()) {
-              const remainingBots = buckets.length - index;
-              const remainingItems = items.length - offset;
-              const size = Math.min(maximumItems, Math.ceil(remainingItems / remainingBots));
-              bucket.push(...items.slice(offset, offset + size));
-              offset += size;
-            }
-          } else {
-            let botIndex = 0;
-            for (const item of items) {
-              let bucket = buckets[botIndex];
-              while (bucket !== undefined && bucket.length >= maximumItems) {
-                botIndex++;
-                bucket = buckets[botIndex];
-              }
-              if (bucket === undefined) {
-                break;
-              }
-              bucket.push(item);
-              botIndex = (botIndex + 1) % buckets.length;
-            }
-          }
-
-          const assigned = buckets.reduce((total, bucket) => total + bucket.length, 0);
-          if ((options.requireAll ?? true) && assigned !== items.length) {
-            throw new RangeError(
-              `Fleet capacity ${assigned} is smaller than ${items.length} items`,
+      if (items.length > 0 && bots.length === 0) {
+        return yield* new SoulFireStateError({
+          operation: "fleet.distribute",
+          message: "No bots matched the fleet selector",
+        });
+      }
+      const maximumItems =
+        options.maximumItemsPerBot === undefined
+          ? Number.POSITIVE_INFINITY
+          : yield* normalizeNonNegativeInteger(
+              "fleet.distribute",
+              options.maximumItemsPerBot,
+              "maximumItemsPerBot",
             );
+      const buckets = bots.map(() => [] as Item[]);
+
+      if ((options.strategy ?? "round-robin") === "contiguous") {
+        let offset = 0;
+        for (const [index, bucket] of buckets.entries()) {
+          const remainingBots = buckets.length - index;
+          const remainingItems = items.length - offset;
+          const size = Math.min(maximumItems, Math.ceil(remainingItems / remainingBots));
+          bucket.push(...items.slice(offset, offset + size));
+          offset += size;
+        }
+      } else {
+        let botIndex = 0;
+        for (const item of items) {
+          let bucket = buckets[botIndex];
+          while (bucket !== undefined && bucket.length >= maximumItems) {
+            botIndex++;
+            bucket = buckets[botIndex];
           }
-          return bots.map((bot, index) => ({
-            bot,
-            items: buckets[index] ?? [],
-          }));
-        },
-        catch: (cause) => operationError("fleet.distribute", cause),
-      });
+          if (bucket === undefined) {
+            break;
+          }
+          bucket.push(item);
+          botIndex = (botIndex + 1) % buckets.length;
+        }
+      }
+
+      const assigned = buckets.reduce((total, bucket) => total + bucket.length, 0);
+      if ((options.requireAll ?? true) && assigned !== items.length) {
+        return yield* Effect.fail(
+          operationError(
+            "fleet.distribute",
+            new RangeError(`Fleet capacity ${assigned} is smaller than ${items.length} items`),
+          ),
+        );
+      }
+      return bots.map((bot, index) => ({
+        bot,
+        items: buckets[index] ?? [],
+      }));
     });
   }
 }
@@ -578,12 +588,10 @@ function orderBots(bots: FleetBot[], selector: FleetSelector): void {
         );
       }
       case "distance": {
-        if (selector.near === undefined) {
-          throw new TypeError("orderBy distance requires a near selector");
-        }
+        // select fails before ordering when near is missing.
+        const near = selector.near ?? { x: 0, y: 0, z: 0 };
         return (
-          distanceSquared(left.entry.liveState, selector.near) -
-          distanceSquared(right.entry.liveState, selector.near)
+          distanceSquared(left.entry.liveState, near) - distanceSquared(right.entry.liveState, near)
         );
       }
     }
@@ -676,11 +684,16 @@ function distanceSquared(
   return dx * dx + dy * dy + dz * dz;
 }
 
-function normalizeNonNegativeInteger(value: number, name: string): number {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative finite number`);
-  }
-  return Math.floor(value);
+function normalizeNonNegativeInteger(
+  operation: string,
+  value: number,
+  name: string,
+): Effect.Effect<number, SoulFireOperationError> {
+  return !Number.isFinite(value) || value < 0
+    ? Effect.fail(
+        operationError(operation, new RangeError(`${name} must be a non-negative finite number`)),
+      )
+    : Effect.succeed(Math.floor(value));
 }
 
 function taskReport<Result extends DescMessage | undefined>(

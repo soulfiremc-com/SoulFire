@@ -15,7 +15,7 @@ import {
   type SoulFireBotControlLease,
   type SoulFireOperationError,
 } from "@soulfiremc/sdk";
-import { DateTime, Effect, Record as EffectRecord, Semaphore, Stream } from "effect";
+import { Schema, DateTime, Effect, Record as EffectRecord, Semaphore, Stream } from "effect";
 
 import { BeatGameDriverError } from "./errors.js";
 import type {
@@ -627,11 +627,11 @@ export function makeSoulFireBeatGameDriver(
     },
     { concurrency: 1 },
   ).pipe(
-    Effect.mapBoth({
-      onSuccess: ({ player, inventory, observedAt }): BeatGameObservation => {
-        const position = required(player.position, "player.position");
-        const velocity = required(player.velocity, "player.velocity");
-        const rotation = required(player.rotation, "player.rotation");
+    Effect.flatMap(({ player, inventory, observedAt }) =>
+      Effect.gen(function* () {
+        const position = yield* required(player.position, "player.position");
+        const velocity = yield* required(player.velocity, "player.velocity");
+        const rotation = yield* required(player.rotation, "player.rotation");
         const counts: Record<string, number> = {};
         const remainingDurability: Record<string, number> = {};
         const hotbar: Record<number, string> = {};
@@ -675,7 +675,7 @@ export function makeSoulFireBeatGameDriver(
             countItem(item);
           }
         }
-        return {
+        const observation: BeatGameObservation = {
           observedAt: DateTime.formatIso(observedAt),
           player: {
             position: toPosition(position),
@@ -705,9 +705,10 @@ export function makeSoulFireBeatGameDriver(
             hotbar,
           },
         };
-      },
-      onFailure: mapError("observe"),
-    }),
+        return observation;
+      }),
+    ),
+    Effect.mapError(mapError("observe")),
   );
 
   const withSharedControl = <A, E, R>(
@@ -1232,7 +1233,13 @@ export function makeSoulFireBeatGameDriver(
           });
           const pageObservedAt = yield* DateTime.now;
           const observedAt = DateTime.formatIso(pageObservedAt);
-          blocks.push(...page.blocks.map((block) => toBeatGameBlockObservation(block, observedAt)));
+          blocks.push(
+            ...(yield* Effect.forEach(
+              page.blocks,
+              (block) => toBeatGameBlockObservation(block, observedAt),
+              { concurrency: 1 },
+            )),
+          );
           pageToken = page.nextPageToken;
         } while (pageToken !== "" && blocks.length < maximumResults);
         return blocks;
@@ -1248,53 +1255,61 @@ export function makeSoulFireBeatGameDriver(
         })
         .pipe(
           Effect.zip(DateTime.now),
-          Effect.mapBoth({
-            onSuccess: ([{ entities }, now]) =>
-              entities.map((entity): BeatGameEntityObservation => {
-                const reference = required(entity.reference, "entity.reference");
-                const velocity = required(entity.velocity, "entity.velocity");
-                const creeper =
-                  entity.entityType === "minecraft:creeper"
-                    ? creeperObservation(entity.metadata)
-                    : undefined;
-                const sheep =
-                  entity.entityType === "minecraft:sheep"
-                    ? sheepObservation(entity.metadata)
-                    : undefined;
-                return {
-                  connectionEpoch: reference.connectionEpoch,
-                  networkId: reference.networkId,
-                  ...(reference.uuid === undefined ? {} : { uuid: reference.uuid }),
-                  entityType: entity.entityType,
-                  position: toPosition(required(entity.position, "entity.position")),
-                  velocity: {
-                    x: velocity.x,
-                    y: velocity.y,
-                    z: velocity.z,
-                  },
-                  alive: entity.alive,
-                  ...(entity.health === undefined ? {} : { health: entity.health }),
-                  ...(entity.item === undefined ? {} : { itemId: entity.item.itemId }),
-                  ...(entity.target === undefined
-                    ? {}
-                    : {
-                        target: {
-                          connectionEpoch: entity.target.connectionEpoch,
-                          networkId: entity.target.networkId,
-                          ...(entity.target.uuid === undefined ? {} : { uuid: entity.target.uuid }),
-                        },
-                      }),
-                  ...(entity.aggressive === undefined ? {} : { aggressive: entity.aggressive }),
-                  ...(creeper === undefined ? {} : { creeper }),
-                  ...(sheep === undefined ? {} : { sheep }),
-                  ...(entity.rotation === undefined
-                    ? {}
-                    : { rotation: { yaw: entity.rotation.yaw, pitch: entity.rotation.pitch } }),
-                  observedAt: DateTime.formatIso(now),
-                };
-              }),
-            onFailure: mapError("queryEntities"),
-          }),
+          Effect.flatMap(([{ entities }, now]) =>
+            Effect.forEach(
+              entities,
+              (entity) =>
+                Effect.gen(function* () {
+                  const reference = yield* required(entity.reference, "entity.reference");
+                  const velocity = yield* required(entity.velocity, "entity.velocity");
+                  const entityPosition = yield* required(entity.position, "entity.position");
+                  const creeper =
+                    entity.entityType === "minecraft:creeper"
+                      ? creeperObservation(entity.metadata)
+                      : undefined;
+                  const sheep =
+                    entity.entityType === "minecraft:sheep"
+                      ? sheepObservation(entity.metadata)
+                      : undefined;
+                  const observation: BeatGameEntityObservation = {
+                    connectionEpoch: reference.connectionEpoch,
+                    networkId: reference.networkId,
+                    ...(reference.uuid === undefined ? {} : { uuid: reference.uuid }),
+                    entityType: entity.entityType,
+                    position: toPosition(entityPosition),
+                    velocity: {
+                      x: velocity.x,
+                      y: velocity.y,
+                      z: velocity.z,
+                    },
+                    alive: entity.alive,
+                    ...(entity.health === undefined ? {} : { health: entity.health }),
+                    ...(entity.item === undefined ? {} : { itemId: entity.item.itemId }),
+                    ...(entity.target === undefined
+                      ? {}
+                      : {
+                          target: {
+                            connectionEpoch: entity.target.connectionEpoch,
+                            networkId: entity.target.networkId,
+                            ...(entity.target.uuid === undefined
+                              ? {}
+                              : { uuid: entity.target.uuid }),
+                          },
+                        }),
+                    ...(entity.aggressive === undefined ? {} : { aggressive: entity.aggressive }),
+                    ...(creeper === undefined ? {} : { creeper }),
+                    ...(sheep === undefined ? {} : { sheep }),
+                    ...(entity.rotation === undefined
+                      ? {}
+                      : { rotation: { yaw: entity.rotation.yaw, pitch: entity.rotation.pitch } }),
+                    observedAt: DateTime.formatIso(now),
+                  };
+                  return observation;
+                }),
+              { concurrency: 1 },
+            ),
+          ),
+          Effect.mapError(mapError("queryEntities")),
         ),
     raycast: (query) =>
       bot.world
@@ -1306,15 +1321,15 @@ export function makeSoulFireBeatGameDriver(
         })
         .pipe(
           Effect.zip(DateTime.now),
-          Effect.mapBoth({
-            onSuccess: ([response, now]): BeatGameRaycastObservation => ({
-              ...(response.block === undefined
-                ? {}
-                : { block: toBeatGameBlockObservation(response.block, DateTime.formatIso(now)) }),
-              distance: response.distance,
-            }),
-            onFailure: mapError("raycast"),
-          }),
+          Effect.flatMap(([response, now]) =>
+            response.block === undefined
+              ? Effect.succeed<BeatGameRaycastObservation>({ distance: response.distance })
+              : Effect.map(
+                  toBeatGameBlockObservation(response.block, DateTime.formatIso(now)),
+                  (block): BeatGameRaycastObservation => ({ block, distance: response.distance }),
+                ),
+          ),
+          Effect.mapError(mapError("raycast")),
         ),
     sampleSurface: (center, radius = 8, sampleStep = 2) =>
       bot.camera
@@ -1347,43 +1362,52 @@ export function makeSoulFireBeatGameDriver(
           pageSize: 256,
         })
         .pipe(
-          Effect.mapBoth({
-            onSuccess: ({ recipes }) =>
-              recipes.map((recipe): BeatGameRecipe => ({
-                recipeId: recipe.recipeId,
-                recipeType: recipe.recipeType,
-                resultItemId: required(recipe.result, "recipe.result").itemId,
-                resultCount: required(recipe.result, "recipe.result").count,
-                ingredients: recipe.ingredients.map((ingredient) => ({
-                  itemIds: ingredient.itemIds,
-                  tags: ingredient.tags,
-                  count: ingredient.count,
+          Effect.flatMap(({ recipes }) =>
+            Effect.forEach(
+              recipes,
+              (recipe) =>
+                Effect.map(required(recipe.result, "recipe.result"), (result): BeatGameRecipe => ({
+                  recipeId: recipe.recipeId,
+                  recipeType: recipe.recipeType,
+                  resultItemId: result.itemId,
+                  resultCount: result.count,
+                  ingredients: recipe.ingredients.map((ingredient) => ({
+                    itemIds: ingredient.itemIds,
+                    tags: ingredient.tags,
+                    count: ingredient.count,
+                  })),
                 })),
-              })),
-            onFailure: mapError("recipesFor"),
-          }),
+              { concurrency: 1 },
+            ),
+          ),
+          Effect.mapError(mapError("recipesFor")),
         ),
     canCraft: (recipeId, count) =>
       bot.recipes.canCraft({ recipeId, count }).pipe(
-        Effect.mapBoth({
-          onSuccess: (response): BeatGameCraftability => ({
-            canCraft: response.canCraft,
-            maximumCraftCount: response.maximumCraftCount,
-            ...(response.requiredStation === undefined
-              ? {}
-              : { requiredStation: response.requiredStation }),
-            missing: response.missing.map((missing) => {
-              const ingredient = required(missing.ingredient, "missing.ingredient");
-              return {
-                itemIds: ingredient.itemIds,
-                tags: ingredient.tags,
-                available: missing.available,
-                missing: missing.missing,
-              };
+        Effect.flatMap((response) =>
+          Effect.map(
+            Effect.forEach(
+              response.missing,
+              (missing) =>
+                Effect.map(required(missing.ingredient, "missing.ingredient"), (ingredient) => ({
+                  itemIds: ingredient.itemIds,
+                  tags: ingredient.tags,
+                  available: missing.available,
+                  missing: missing.missing,
+                })),
+              { concurrency: 1 },
+            ),
+            (missing): BeatGameCraftability => ({
+              canCraft: response.canCraft,
+              maximumCraftCount: response.maximumCraftCount,
+              ...(response.requiredStation === undefined
+                ? {}
+                : { requiredStation: response.requiredStation }),
+              missing,
             }),
-          }),
-          onFailure: mapError("canCraft"),
-        }),
+          ),
+        ),
+        Effect.mapError(mapError("canCraft")),
       ),
     waitForChunks: (radiusChunks = 0, timeoutMs = 60_000) =>
       bot
@@ -1620,10 +1644,10 @@ function toPosition(
 function toBeatGameBlockObservation(
   block: BlockSnapshot,
   observedAt: string,
-): BeatGameBlockObservation {
-  return {
+): Effect.Effect<BeatGameBlockObservation, MissingFieldError> {
+  return Effect.map(required(block.position, "block.position"), (position) => ({
     blockId: block.blockId,
-    position: toBlockPosition(required(block.position, "block.position")),
+    position: toBlockPosition(position),
     properties: block.properties,
     hardness: block.hardness,
     diggable: block.diggable,
@@ -1632,7 +1656,7 @@ function toBeatGameBlockObservation(
     interactive: block.interactive,
     effectiveToolTags: block.effectiveToolTags,
     observedAt,
-  };
+  }));
 }
 
 function toBlockPosition(
@@ -1652,11 +1676,19 @@ function blockPosition(
   };
 }
 
-function required<T>(value: T | undefined, name: string): T {
-  if (value === undefined) {
-    throw new Error(`SoulFire omitted required ${name}`);
-  }
-  return value;
+/** A SoulFire response omitted a field that the protocol requires. */
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
+class MissingFieldError extends Schema.TaggedError<
+  MissingFieldError,
+  { readonly brand: unique symbol }
+>()("MissingFieldError", {
+  message: Schema.String,
+}) {}
+
+function required<T>(value: T | undefined, name: string): Effect.Effect<T, MissingFieldError> {
+  return value === undefined
+    ? Effect.fail(MissingFieldError.make({ message: `SoulFire omitted required ${name}` }))
+    : Effect.succeed(value);
 }
 
 // A route that only misses the requested quality bound still exists, and a

@@ -1,7 +1,7 @@
 import { Deferred, Effect, Exit, Fiber, Layer, Scope } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
-import { describe, expect, it } from "bun:test";
+import { describe, expect } from "bun:test";
 import { effectTest } from "../../typescript/test/effect-test.js";
 
 import {
@@ -182,28 +182,30 @@ describe("smoke debug server", () => {
     { layer: testLayer },
   );
 
-  it("keeps a bounded and filterable diagnostic timeline", () => {
-    const timeline = new SmokeDebugTimeline(3);
-    timeline.append({ kind: "pathfind-started", id: 1 });
-    timeline.append({ kind: "primitive-started", id: 2 });
-    timeline.append({ kind: "pathfind-failed", id: 3 });
-    timeline.append({ kind: "pathfind-started", id: 4 });
+  effectTest("keeps a bounded and filterable diagnostic timeline", () =>
+    Effect.gen(function* () {
+      const timeline = yield* SmokeDebugTimeline.make(3);
+      timeline.append({ kind: "pathfind-started", id: 1 });
+      timeline.append({ kind: "primitive-started", id: 2 });
+      timeline.append({ kind: "pathfind-failed", id: 3 });
+      timeline.append({ kind: "pathfind-started", id: 4 });
 
-    expect(timeline.query()).toStrictEqual([
-      { kind: "primitive-started", id: 2 },
-      { kind: "pathfind-failed", id: 3 },
-      { kind: "pathfind-started", id: 4 },
-    ]);
-    expect(
-      timeline.query({
-        kinds: ["pathfind-started", "pathfind-failed"],
-        limit: 2,
-      }),
-    ).toStrictEqual([
-      { kind: "pathfind-failed", id: 3 },
-      { kind: "pathfind-started", id: 4 },
-    ]);
-  });
+      expect(timeline.query()).toStrictEqual([
+        { kind: "primitive-started", id: 2 },
+        { kind: "pathfind-failed", id: 3 },
+        { kind: "pathfind-started", id: 4 },
+      ]);
+      expect(
+        timeline.query({
+          kinds: ["pathfind-started", "pathfind-failed"],
+          limit: 2,
+        }),
+      ).toStrictEqual([
+        { kind: "pathfind-failed", id: 3 },
+        { kind: "pathfind-started", id: 4 },
+      ]);
+    }),
+  );
 });
 
 function authorization(): Record<string, string> {

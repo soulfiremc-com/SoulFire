@@ -1,4 +1,4 @@
-import { Effect, Number as EffectNumber, Record as EffectRecord } from "effect";
+import { Effect, Number as EffectNumber, Record as EffectRecord, Result } from "effect";
 
 import { BeatGameCheckpointError } from "./errors.js";
 import {
@@ -41,11 +41,8 @@ export class InMemoryBeatGameCheckpointStore implements BeatGameCheckpointStore 
     expectedRevision: number | undefined,
   ): Effect.Effect<BeatGameCheckpoint, BeatGameCheckpointError> =>
     Effect.gen({ self: this }, function* () {
-      yield* Effect.try({
-        try: () => {
-          assertValidCheckpoint(checkpoint);
-        },
-        catch: (cause) =>
+      yield* Effect.fromResult(validateCheckpoint(checkpoint)).pipe(
+        Effect.mapError((cause) =>
           makeCheckpointError(
             checkpoint,
             checkpoint.runId,
@@ -54,7 +51,8 @@ export class InMemoryBeatGameCheckpointStore implements BeatGameCheckpointStore 
             undefined,
             cause,
           ),
-      });
+        ),
+      );
       const current = this.#checkpoints.get(checkpoint.runId);
       yield* validateCheckpointRevision(checkpoint, current, expectedRevision);
       const stored = clone(checkpoint);
@@ -161,468 +159,606 @@ export function makeCheckpointError(
   });
 }
 
-export function assertValidCheckpoint(
+/** Checks every field of a stored or restored checkpoint. */
+export function validateCheckpoint(
   value: unknown,
   expectedRunId?: string,
-): asserts value is BeatGameCheckpoint {
-  const checkpoint = record(value, "checkpoint");
-  if (checkpoint["schemaVersion"] !== BEAT_GAME_CHECKPOINT_SCHEMA_VERSION) {
-    throw new TypeError("Unsupported beat-game checkpoint schema version");
+): Result.Result<BeatGameCheckpoint, TypeError> {
+  const fields = checkpointFields(value, expectedRunId);
+  if (Result.isFailure(fields)) {
+    return Result.fail(fields.failure);
   }
-  const runId = nonEmptyString(checkpoint["runId"], "checkpoint.runId");
-  if (expectedRunId !== undefined && runId !== expectedRunId) {
-    throw new TypeError(`Checkpoint run ID ${runId} does not match ${expectedRunId}`);
-  }
-  for (const key of ["teamId", "instanceId", "botId", "connectionEpoch"]) {
-    nonEmptyString(checkpoint[key], `checkpoint.${key}`);
-  }
-  enumValue(checkpoint["role"], EffectRecord.values(BeatGameTeamRole), "checkpoint.role");
-  positiveInteger(checkpoint["revision"], "checkpoint.revision");
-  timestamp(checkpoint["createdAt"], "checkpoint.createdAt");
-  timestamp(checkpoint["updatedAt"], "checkpoint.updatedAt");
-  plannerState(checkpoint["planner"]);
-  worldMemory(checkpoint["memory"]);
-  if (checkpoint["activeSkill"] !== undefined) {
-    durableSkill(checkpoint["activeSkill"], "checkpoint.activeSkill");
-  }
-  if (checkpoint["lastStableAction"] !== undefined) {
-    stableActionResult(checkpoint["lastStableAction"]);
-  }
+  // checkpointFields proved every field, so this record check carries that proof to the type checker.
+  return isCheckpointRecord(value)
+    ? Result.succeed(value)
+    : Result.fail(new TypeError("checkpoint must be an object"));
 }
 
-function stableActionResult(value: unknown): void {
-  const result = record(value, "checkpoint.lastStableAction");
-  nonEmptyString(result["action"], "checkpoint.lastStableAction.action");
-  enumValue(
-    result["phase"],
-    EffectRecord.values(BeatGamePhase),
-    "checkpoint.lastStableAction.phase",
-  );
-  timestamp(result["completedAt"], "checkpoint.lastStableAction.completedAt");
-  enumValue(
-    result["evidence"],
-    ["TASK_RESULT", "OBSERVED_STATE", "OBSERVATION_AFTER_UNCERTAIN_RESULT"],
-    "checkpoint.lastStableAction.evidence",
-  );
-  nonEmptyString(result["connectionEpoch"], "checkpoint.lastStableAction.connectionEpoch");
-  unsignedIntegerString(result["playerRevision"], "checkpoint.lastStableAction.playerRevision");
-  unsignedIntegerString(
-    result["inventoryRevision"],
-    "checkpoint.lastStableAction.inventoryRevision",
-  );
+function isCheckpointRecord(value: unknown): value is BeatGameCheckpoint {
+  return isRecord(value);
 }
 
-function plannerState(value: unknown): void {
-  const planner = record(value, "checkpoint.planner");
-  enumValue(planner["phase"], EffectRecord.values(BeatGamePhase), "checkpoint.planner.phase");
-  enumValue(planner["status"], EffectRecord.values(BeatGameRunStatus), "checkpoint.planner.status");
-  nonEmptyString(planner["objective"], "checkpoint.planner.objective");
-  nonNegativeInteger(planner["retryCount"], "checkpoint.planner.retryCount");
-  stringArray(planner["completedActions"], "checkpoint.planner.completedActions");
-  if (planner["currentAction"] !== undefined && typeof planner["currentAction"] !== "string") {
-    throw new TypeError("checkpoint.planner.currentAction must be a string");
-  }
-  if (planner["currentActionId"] !== undefined) {
-    nonEmptyString(planner["currentActionId"], "checkpoint.planner.currentActionId");
-    if (planner["currentAction"] === undefined) {
-      throw new TypeError("checkpoint.planner.currentActionId requires currentAction");
+function checkpointFields(value: unknown, expectedRunId?: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const checkpoint = yield* record(value, "checkpoint");
+    if (checkpoint["schemaVersion"] !== BEAT_GAME_CHECKPOINT_SCHEMA_VERSION) {
+      return yield* Result.fail(new TypeError("Unsupported beat-game checkpoint schema version"));
     }
-  }
-  timestamp(planner["startedAt"], "checkpoint.planner.startedAt");
-  timestamp(planner["updatedAt"], "checkpoint.planner.updatedAt");
-  if (!Array.isArray(planner["requirements"])) {
-    throw new TypeError("checkpoint.planner.requirements must be an array");
-  }
-  for (const [index, requirement] of planner["requirements"].entries()) {
-    const item = record(requirement, `checkpoint.planner.requirements[${index}]`);
-    const prefix = `checkpoint.planner.requirements[${index}]`;
-    nonEmptyString(item["key"], `${prefix}.key`);
-    stringArray(item["itemIds"], `${prefix}.itemIds`);
-    stringArray(item["tags"], `${prefix}.tags`);
-    nonNegativeInteger(item["targetCount"], `${prefix}.targetCount`);
-    nonNegativeInteger(item["currentCount"], `${prefix}.currentCount`);
-    finiteNumber(item["priority"], `${prefix}.priority`);
-    booleanValue(item["satisfied"], `${prefix}.satisfied`);
-  }
-}
-
-function worldMemory(value: unknown): void {
-  const memory = record(value, "checkpoint.memory");
-  memoryEntries(memory["blocks"], "checkpoint.memory.blocks", blockObservation);
-  memoryEntries(memory["entities"], "checkpoint.memory.entities", entityObservation);
-  memoryEntries(memory["containers"], "checkpoint.memory.containers", blockObservation);
-  memoryEntries(memory["portals"], "checkpoint.memory.portals", blockObservation);
-  if (!Array.isArray(memory["portalWorkspaces"])) {
-    throw new TypeError("checkpoint.memory.portalWorkspaces must be an array");
-  }
-  for (const [index, workspace] of memory["portalWorkspaces"].entries()) {
-    portalWorkspace(workspace, `checkpoint.memory.portalWorkspaces[${index}]`);
-  }
-  if (!Array.isArray(memory["places"])) {
-    throw new TypeError("checkpoint.memory.places must be an array");
-  }
-  for (const [index, place] of memory["places"].entries()) {
-    const name = `checkpoint.memory.places[${index}]`;
-    const item = record(place, name);
-    nonEmptyString(item["key"], `${name}.key`);
-    enumValue(
-      item["kind"],
-      [
-        "FORTRESS",
-        "BASTION",
-        "BLAZE_SPAWNER",
-        "SAFE_CORRIDOR",
-        "SHELTER",
-        "END_ENTRY",
-        "END_FIGHT",
-        "WARPED_FOREST",
-      ],
-      `${name}.kind`,
-    );
-    position(item["position"], `${name}.position`);
-    timestamp(item["observedAt"], `${name}.observedAt`);
-    confidence(item["confidence"], `${name}.confidence`);
-    if (item["invalidationReason"] !== undefined) {
-      nonEmptyString(item["invalidationReason"], `${name}.invalidationReason`);
-    }
-  }
-  if (!Array.isArray(memory["skillHistory"])) {
-    throw new TypeError("checkpoint.memory.skillHistory must be an array");
-  }
-  for (const [index, skill] of memory["skillHistory"].entries()) {
-    durableSkill(skill, `checkpoint.memory.skillHistory[${index}]`);
-  }
-  memoryEntries(memory["unreachable"], "checkpoint.memory.unreachable", position);
-  memoryEntries(memory["deathPositions"], "checkpoint.memory.deathPositions", deathPosition);
-  if (memory["explorationFrontiers"] !== undefined) {
-    const frontiers = record(
-      memory["explorationFrontiers"],
-      "checkpoint.memory.explorationFrontiers",
-    );
-    for (const [key, rawFrontier] of EffectRecord.toEntries(frontiers)) {
-      nonEmptyString(key, "checkpoint.memory.explorationFrontiers key");
-      const frontier = record(rawFrontier, `checkpoint.memory.explorationFrontiers.${key}`);
-      position(frontier["origin"], `checkpoint.memory.explorationFrontiers.${key}.origin`);
-      positiveInteger(
-        frontier["nextIndex"],
-        `checkpoint.memory.explorationFrontiers.${key}.nextIndex`,
+    const runId = yield* nonEmptyString(checkpoint["runId"], "checkpoint.runId");
+    if (expectedRunId !== undefined && runId !== expectedRunId) {
+      return yield* Result.fail(
+        new TypeError(`Checkpoint run ID ${runId} does not match ${expectedRunId}`),
       );
-      if (frontier["progressVersion"] !== undefined && frontier["progressVersion"] !== 2) {
-        throw new TypeError(
-          `checkpoint.memory.explorationFrontiers.${key}.progressVersion must be 2`,
-        );
-      }
-      if (frontier["target"] !== undefined) {
-        position(frontier["target"], `checkpoint.memory.explorationFrontiers.${key}.target`);
-      }
-      if (frontier["targetAttempts"] !== undefined) {
-        nonNegativeInteger(
-          frontier["targetAttempts"],
-          `checkpoint.memory.explorationFrontiers.${key}.targetAttempts`,
-        );
-      }
-      if (frontier["lastPosition"] !== undefined) {
-        position(
-          frontier["lastPosition"],
-          `checkpoint.memory.explorationFrontiers.${key}.lastPosition`,
-        );
-      }
-      if (frontier["totalAdvances"] !== undefined) {
-        nonNegativeInteger(
-          frontier["totalAdvances"],
-          `checkpoint.memory.explorationFrontiers.${key}.totalAdvances`,
-        );
-      }
-      if (frontier["originAdvances"] !== undefined) {
-        nonNegativeInteger(
-          frontier["originAdvances"],
-          `checkpoint.memory.explorationFrontiers.${key}.originAdvances`,
+    }
+    for (const key of ["teamId", "instanceId", "botId", "connectionEpoch"]) {
+      yield* nonEmptyString(checkpoint[key], `checkpoint.${key}`);
+    }
+    yield* enumValue(checkpoint["role"], EffectRecord.values(BeatGameTeamRole), "checkpoint.role");
+    yield* positiveInteger(checkpoint["revision"], "checkpoint.revision");
+    yield* timestamp(checkpoint["createdAt"], "checkpoint.createdAt");
+    yield* timestamp(checkpoint["updatedAt"], "checkpoint.updatedAt");
+    yield* plannerState(checkpoint["planner"]);
+    yield* worldMemory(checkpoint["memory"]);
+    if (checkpoint["activeSkill"] !== undefined) {
+      yield* durableSkill(checkpoint["activeSkill"], "checkpoint.activeSkill");
+    }
+    if (checkpoint["lastStableAction"] !== undefined) {
+      yield* stableActionResult(checkpoint["lastStableAction"]);
+    }
+    return undefined;
+  });
+}
+
+function stableActionResult(value: unknown): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const result = yield* record(value, "checkpoint.lastStableAction");
+    yield* nonEmptyString(result["action"], "checkpoint.lastStableAction.action");
+    yield* enumValue(
+      result["phase"],
+      EffectRecord.values(BeatGamePhase),
+      "checkpoint.lastStableAction.phase",
+    );
+    yield* timestamp(result["completedAt"], "checkpoint.lastStableAction.completedAt");
+    yield* enumValue(
+      result["evidence"],
+      ["TASK_RESULT", "OBSERVED_STATE", "OBSERVATION_AFTER_UNCERTAIN_RESULT"],
+      "checkpoint.lastStableAction.evidence",
+    );
+    yield* nonEmptyString(result["connectionEpoch"], "checkpoint.lastStableAction.connectionEpoch");
+    yield* unsignedIntegerString(
+      result["playerRevision"],
+      "checkpoint.lastStableAction.playerRevision",
+    );
+    yield* unsignedIntegerString(
+      result["inventoryRevision"],
+      "checkpoint.lastStableAction.inventoryRevision",
+    );
+  });
+}
+
+function plannerState(value: unknown): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const planner = yield* record(value, "checkpoint.planner");
+    yield* enumValue(
+      planner["phase"],
+      EffectRecord.values(BeatGamePhase),
+      "checkpoint.planner.phase",
+    );
+    yield* enumValue(
+      planner["status"],
+      EffectRecord.values(BeatGameRunStatus),
+      "checkpoint.planner.status",
+    );
+    yield* nonEmptyString(planner["objective"], "checkpoint.planner.objective");
+    yield* nonNegativeInteger(planner["retryCount"], "checkpoint.planner.retryCount");
+    yield* stringArray(planner["completedActions"], "checkpoint.planner.completedActions");
+    if (planner["currentAction"] !== undefined && typeof planner["currentAction"] !== "string") {
+      return yield* Result.fail(new TypeError("checkpoint.planner.currentAction must be a string"));
+    }
+    if (planner["currentActionId"] !== undefined) {
+      yield* nonEmptyString(planner["currentActionId"], "checkpoint.planner.currentActionId");
+      if (planner["currentAction"] === undefined) {
+        return yield* Result.fail(
+          new TypeError("checkpoint.planner.currentActionId requires currentAction"),
         );
       }
     }
-  }
-  if (memory["latestDeath"] !== undefined) {
-    memoryEntry(memory["latestDeath"], "checkpoint.memory.latestDeath", position);
-  }
-  if (!Array.isArray(memory["eyeSamples"])) {
-    throw new TypeError("checkpoint.memory.eyeSamples must be an array");
-  }
-  for (const [index, sample] of memory["eyeSamples"].entries()) {
-    const item = record(sample, `checkpoint.memory.eyeSamples[${index}]`);
-    position(item["origin"], `checkpoint.memory.eyeSamples[${index}].origin`);
-    const direction = record(item["direction"], `checkpoint.memory.eyeSamples[${index}].direction`);
-    finiteNumber(direction["x"], "eye sample direction.x");
-    finiteNumber(direction["z"], "eye sample direction.z");
-    timestamp(item["observedAt"], "eye sample observedAt");
-    confidence(item["confidence"], "eye sample confidence");
-  }
-  if (memory["strongholdEstimate"] !== undefined) {
-    position(memory["strongholdEstimate"], "checkpoint.memory.strongholdEstimate");
-  }
-  if (
-    memory["emptyPortalFrames"] !== undefined &&
-    (typeof memory["emptyPortalFrames"] !== "number" ||
-      !Number.isInteger(memory["emptyPortalFrames"]) ||
-      memory["emptyPortalFrames"] < 0)
-  ) {
-    throw new TypeError("checkpoint.memory.emptyPortalFrames must be a non-negative integer");
-  }
-  if (memory["portalRoomCenter"] !== undefined) {
-    position(memory["portalRoomCenter"], "checkpoint.memory.portalRoomCenter");
-  }
-  if (memory["respawnBed"] !== undefined) {
-    position(memory["respawnBed"], "checkpoint.memory.respawnBed");
-  }
-  if (
-    memory["keepsInventoryOnDeath"] !== undefined &&
-    typeof memory["keepsInventoryOnDeath"] !== "boolean"
-  ) {
-    throw new TypeError("checkpoint.memory.keepsInventoryOnDeath must be a boolean");
-  }
-}
-
-function durableSkill(value: unknown, name: string): void {
-  const skill = record(value, name);
-  nonEmptyString(skill["skillId"], `${name}.skillId`);
-  enumValue(skill["kind"], EffectRecord.values(BeatGameDurableSkillKind), `${name}.kind`);
-  enumValue(skill["phase"], EffectRecord.values(BeatGamePhase), `${name}.phase`);
-  nonEmptyString(skill["action"], `${name}.action`);
-  enumValue(skill["status"], EffectRecord.values(BeatGameDurableSkillStatus), `${name}.status`);
-  nonEmptyString(skill["substep"], `${name}.substep`);
-  positionArray(skill["targets"], `${name}.targets`);
-  positionArray(skill["protectedBlocks"], `${name}.protectedBlocks`);
-  stringArray(skill["protectedItemIds"], `${name}.protectedItemIds`);
-  positionArray(skill["completedWorldChanges"], `${name}.completedWorldChanges`);
-  nonNegativeIntegerRecord(skill["requiredResources"], `${name}.requiredResources`);
-  nonNegativeIntegerRecord(skill["retries"], `${name}.retries`);
-  if (skill["completionEvidence"] !== undefined) {
-    nonEmptyString(skill["completionEvidence"], `${name}.completionEvidence`);
-  }
-  if (skill["portalWorkspace"] !== undefined) {
-    portalWorkspace(skill["portalWorkspace"], `${name}.portalWorkspace`);
-  }
-  timestamp(skill["startedAt"], `${name}.startedAt`);
-  timestamp(skill["updatedAt"], `${name}.updatedAt`);
-}
-
-function portalWorkspace(value: unknown, name: string): void {
-  const workspace = record(value, name);
-  nonEmptyString(workspace["workspaceId"], `${name}.workspaceId`);
-  position(workspace["origin"], `${name}.origin`);
-  enumValue(workspace["axis"], ["x", "z"], `${name}.axis`);
-  enumValue(workspace["method"], ["OBSIDIAN", "CAST"], `${name}.method`);
-  enumValue(
-    workspace["status"],
-    ["RESERVED", "BUILDING", "IGNITED", "ENTERING", "ENTERED", "ABANDONED"],
-    `${name}.status`,
-  );
-  positionArray(workspace["targetFrame"], `${name}.targetFrame`);
-  positionArray(workspace["observedFrame"], `${name}.observedFrame`);
-  positionArray(workspace["interior"], `${name}.interior`);
-  positionArray(workspace["protectedBlocks"], `${name}.protectedBlocks`);
-  positionArray(workspace["candidateLavaSources"], `${name}.candidateLavaSources`);
-  positionArray(workspace["rejectedLavaSources"], `${name}.rejectedLavaSources`);
-  if (workspace["waterSource"] !== undefined) {
-    position(workspace["waterSource"], `${name}.waterSource`);
-  }
-  positionArray(workspace["waterFlow"], `${name}.waterFlow`);
-  enumValue(workspace["bucketState"], ["UNKNOWN", "EMPTY", "WATER", "LAVA"], `${name}.bucketState`);
-  enumValue(workspace["ignitionState"], ["NOT_ATTEMPTED", "IGNITED"], `${name}.ignitionState`);
-  enumValue(workspace["interiorState"], ["UNKNOWN", "CLEAR", "PORTAL"], `${name}.interiorState`);
-  nonNegativeInteger(workspace["entryAttempts"], `${name}.entryAttempts`);
-  timestamp(workspace["observedAt"], `${name}.observedAt`);
-  timestamp(workspace["updatedAt"], `${name}.updatedAt`);
-  if (workspace["abandonedReason"] !== undefined) {
-    nonEmptyString(workspace["abandonedReason"], `${name}.abandonedReason`);
-  }
-}
-
-function positionArray(value: unknown, name: string): void {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${name} must be an array`);
-  }
-  for (const [index, item] of value.entries()) {
-    position(item, `${name}[${index}]`);
-  }
-}
-
-function nonNegativeIntegerRecord(value: unknown, name: string): void {
-  const values = record(value, name);
-  for (const [key, count] of EffectRecord.toEntries(values)) {
-    nonEmptyString(key, `${name} key`);
-    nonNegativeInteger(count, `${name}.${key}`);
-  }
-}
-
-function deathPosition(value: unknown, path: string): void {
-  position(value, path);
-  const item = record(value, path);
-  if (item["inventoryCounts"] !== undefined) {
-    const counts = record(item["inventoryCounts"], `${path}.inventoryCounts`);
-    for (const [itemId, count] of EffectRecord.toEntries(counts)) {
-      nonEmptyString(itemId, `${path}.inventoryCounts item ID`);
-      nonNegativeInteger(count, `${path}.inventoryCounts.${itemId}`);
+    yield* timestamp(planner["startedAt"], "checkpoint.planner.startedAt");
+    yield* timestamp(planner["updatedAt"], "checkpoint.planner.updatedAt");
+    if (!Array.isArray(planner["requirements"])) {
+      return yield* Result.fail(new TypeError("checkpoint.planner.requirements must be an array"));
     }
-  }
-  if (item["itemExpiresAt"] !== undefined) {
-    timestamp(item["itemExpiresAt"], `${path}.itemExpiresAt`);
-  }
+    for (const [index, requirement] of planner["requirements"].entries()) {
+      const item = yield* record(requirement, `checkpoint.planner.requirements[${index}]`);
+      const prefix = `checkpoint.planner.requirements[${index}]`;
+      yield* nonEmptyString(item["key"], `${prefix}.key`);
+      yield* stringArray(item["itemIds"], `${prefix}.itemIds`);
+      yield* stringArray(item["tags"], `${prefix}.tags`);
+      yield* nonNegativeInteger(item["targetCount"], `${prefix}.targetCount`);
+      yield* nonNegativeInteger(item["currentCount"], `${prefix}.currentCount`);
+      yield* finiteNumber(item["priority"], `${prefix}.priority`);
+      yield* booleanValue(item["satisfied"], `${prefix}.satisfied`);
+    }
+    return undefined;
+  });
+}
+
+function worldMemory(value: unknown): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const memory = yield* record(value, "checkpoint.memory");
+    yield* memoryEntries(memory["blocks"], "checkpoint.memory.blocks", blockObservation);
+    yield* memoryEntries(memory["entities"], "checkpoint.memory.entities", entityObservation);
+    yield* memoryEntries(memory["containers"], "checkpoint.memory.containers", blockObservation);
+    yield* memoryEntries(memory["portals"], "checkpoint.memory.portals", blockObservation);
+    if (!Array.isArray(memory["portalWorkspaces"])) {
+      return yield* Result.fail(
+        new TypeError("checkpoint.memory.portalWorkspaces must be an array"),
+      );
+    }
+    for (const [index, workspace] of memory["portalWorkspaces"].entries()) {
+      yield* portalWorkspace(workspace, `checkpoint.memory.portalWorkspaces[${index}]`);
+    }
+    if (!Array.isArray(memory["places"])) {
+      return yield* Result.fail(new TypeError("checkpoint.memory.places must be an array"));
+    }
+    for (const [index, place] of memory["places"].entries()) {
+      const name = `checkpoint.memory.places[${index}]`;
+      const item = yield* record(place, name);
+      yield* nonEmptyString(item["key"], `${name}.key`);
+      yield* enumValue(
+        item["kind"],
+        [
+          "FORTRESS",
+          "BASTION",
+          "BLAZE_SPAWNER",
+          "SAFE_CORRIDOR",
+          "SHELTER",
+          "END_ENTRY",
+          "END_FIGHT",
+          "WARPED_FOREST",
+        ],
+        `${name}.kind`,
+      );
+      yield* position(item["position"], `${name}.position`);
+      yield* timestamp(item["observedAt"], `${name}.observedAt`);
+      yield* confidence(item["confidence"], `${name}.confidence`);
+      if (item["invalidationReason"] !== undefined) {
+        yield* nonEmptyString(item["invalidationReason"], `${name}.invalidationReason`);
+      }
+    }
+    if (!Array.isArray(memory["skillHistory"])) {
+      return yield* Result.fail(new TypeError("checkpoint.memory.skillHistory must be an array"));
+    }
+    for (const [index, skill] of memory["skillHistory"].entries()) {
+      yield* durableSkill(skill, `checkpoint.memory.skillHistory[${index}]`);
+    }
+    yield* memoryEntries(memory["unreachable"], "checkpoint.memory.unreachable", position);
+    yield* memoryEntries(
+      memory["deathPositions"],
+      "checkpoint.memory.deathPositions",
+      deathPosition,
+    );
+    if (memory["explorationFrontiers"] !== undefined) {
+      const frontiers = yield* record(
+        memory["explorationFrontiers"],
+        "checkpoint.memory.explorationFrontiers",
+      );
+      for (const [key, rawFrontier] of EffectRecord.toEntries(frontiers)) {
+        yield* nonEmptyString(key, "checkpoint.memory.explorationFrontiers key");
+        const frontier = yield* record(
+          rawFrontier,
+          `checkpoint.memory.explorationFrontiers.${key}`,
+        );
+        yield* position(frontier["origin"], `checkpoint.memory.explorationFrontiers.${key}.origin`);
+        yield* positiveInteger(
+          frontier["nextIndex"],
+          `checkpoint.memory.explorationFrontiers.${key}.nextIndex`,
+        );
+        if (frontier["progressVersion"] !== undefined && frontier["progressVersion"] !== 2) {
+          return yield* Result.fail(
+            new TypeError(
+              `checkpoint.memory.explorationFrontiers.${key}.progressVersion must be 2`,
+            ),
+          );
+        }
+        if (frontier["target"] !== undefined) {
+          yield* position(
+            frontier["target"],
+            `checkpoint.memory.explorationFrontiers.${key}.target`,
+          );
+        }
+        if (frontier["targetAttempts"] !== undefined) {
+          yield* nonNegativeInteger(
+            frontier["targetAttempts"],
+            `checkpoint.memory.explorationFrontiers.${key}.targetAttempts`,
+          );
+        }
+        if (frontier["lastPosition"] !== undefined) {
+          yield* position(
+            frontier["lastPosition"],
+            `checkpoint.memory.explorationFrontiers.${key}.lastPosition`,
+          );
+        }
+        if (frontier["totalAdvances"] !== undefined) {
+          yield* nonNegativeInteger(
+            frontier["totalAdvances"],
+            `checkpoint.memory.explorationFrontiers.${key}.totalAdvances`,
+          );
+        }
+        if (frontier["originAdvances"] !== undefined) {
+          yield* nonNegativeInteger(
+            frontier["originAdvances"],
+            `checkpoint.memory.explorationFrontiers.${key}.originAdvances`,
+          );
+        }
+      }
+    }
+    if (memory["latestDeath"] !== undefined) {
+      yield* memoryEntry(memory["latestDeath"], "checkpoint.memory.latestDeath", position);
+    }
+    if (!Array.isArray(memory["eyeSamples"])) {
+      return yield* Result.fail(new TypeError("checkpoint.memory.eyeSamples must be an array"));
+    }
+    for (const [index, sample] of memory["eyeSamples"].entries()) {
+      const item = yield* record(sample, `checkpoint.memory.eyeSamples[${index}]`);
+      yield* position(item["origin"], `checkpoint.memory.eyeSamples[${index}].origin`);
+      const direction = yield* record(
+        item["direction"],
+        `checkpoint.memory.eyeSamples[${index}].direction`,
+      );
+      yield* finiteNumber(direction["x"], "eye sample direction.x");
+      yield* finiteNumber(direction["z"], "eye sample direction.z");
+      yield* timestamp(item["observedAt"], "eye sample observedAt");
+      yield* confidence(item["confidence"], "eye sample confidence");
+    }
+    if (memory["strongholdEstimate"] !== undefined) {
+      yield* position(memory["strongholdEstimate"], "checkpoint.memory.strongholdEstimate");
+    }
+    if (
+      memory["emptyPortalFrames"] !== undefined &&
+      (typeof memory["emptyPortalFrames"] !== "number" ||
+        !Number.isInteger(memory["emptyPortalFrames"]) ||
+        memory["emptyPortalFrames"] < 0)
+    ) {
+      return yield* Result.fail(
+        new TypeError("checkpoint.memory.emptyPortalFrames must be a non-negative integer"),
+      );
+    }
+    if (memory["portalRoomCenter"] !== undefined) {
+      yield* position(memory["portalRoomCenter"], "checkpoint.memory.portalRoomCenter");
+    }
+    if (memory["respawnBed"] !== undefined) {
+      yield* position(memory["respawnBed"], "checkpoint.memory.respawnBed");
+    }
+    if (
+      memory["keepsInventoryOnDeath"] !== undefined &&
+      typeof memory["keepsInventoryOnDeath"] !== "boolean"
+    ) {
+      return yield* Result.fail(
+        new TypeError("checkpoint.memory.keepsInventoryOnDeath must be a boolean"),
+      );
+    }
+    return undefined;
+  });
+}
+
+function durableSkill(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const skill = yield* record(value, name);
+    yield* nonEmptyString(skill["skillId"], `${name}.skillId`);
+    yield* enumValue(skill["kind"], EffectRecord.values(BeatGameDurableSkillKind), `${name}.kind`);
+    yield* enumValue(skill["phase"], EffectRecord.values(BeatGamePhase), `${name}.phase`);
+    yield* nonEmptyString(skill["action"], `${name}.action`);
+    yield* enumValue(
+      skill["status"],
+      EffectRecord.values(BeatGameDurableSkillStatus),
+      `${name}.status`,
+    );
+    yield* nonEmptyString(skill["substep"], `${name}.substep`);
+    yield* positionArray(skill["targets"], `${name}.targets`);
+    yield* positionArray(skill["protectedBlocks"], `${name}.protectedBlocks`);
+    yield* stringArray(skill["protectedItemIds"], `${name}.protectedItemIds`);
+    yield* positionArray(skill["completedWorldChanges"], `${name}.completedWorldChanges`);
+    yield* nonNegativeIntegerRecord(skill["requiredResources"], `${name}.requiredResources`);
+    yield* nonNegativeIntegerRecord(skill["retries"], `${name}.retries`);
+    if (skill["completionEvidence"] !== undefined) {
+      yield* nonEmptyString(skill["completionEvidence"], `${name}.completionEvidence`);
+    }
+    if (skill["portalWorkspace"] !== undefined) {
+      yield* portalWorkspace(skill["portalWorkspace"], `${name}.portalWorkspace`);
+    }
+    yield* timestamp(skill["startedAt"], `${name}.startedAt`);
+    yield* timestamp(skill["updatedAt"], `${name}.updatedAt`);
+  });
+}
+
+function portalWorkspace(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const workspace = yield* record(value, name);
+    yield* nonEmptyString(workspace["workspaceId"], `${name}.workspaceId`);
+    yield* position(workspace["origin"], `${name}.origin`);
+    yield* enumValue(workspace["axis"], ["x", "z"], `${name}.axis`);
+    yield* enumValue(workspace["method"], ["OBSIDIAN", "CAST"], `${name}.method`);
+    yield* enumValue(
+      workspace["status"],
+      ["RESERVED", "BUILDING", "IGNITED", "ENTERING", "ENTERED", "ABANDONED"],
+      `${name}.status`,
+    );
+    yield* positionArray(workspace["targetFrame"], `${name}.targetFrame`);
+    yield* positionArray(workspace["observedFrame"], `${name}.observedFrame`);
+    yield* positionArray(workspace["interior"], `${name}.interior`);
+    yield* positionArray(workspace["protectedBlocks"], `${name}.protectedBlocks`);
+    yield* positionArray(workspace["candidateLavaSources"], `${name}.candidateLavaSources`);
+    yield* positionArray(workspace["rejectedLavaSources"], `${name}.rejectedLavaSources`);
+    if (workspace["waterSource"] !== undefined) {
+      yield* position(workspace["waterSource"], `${name}.waterSource`);
+    }
+    yield* positionArray(workspace["waterFlow"], `${name}.waterFlow`);
+    yield* enumValue(
+      workspace["bucketState"],
+      ["UNKNOWN", "EMPTY", "WATER", "LAVA"],
+      `${name}.bucketState`,
+    );
+    yield* enumValue(
+      workspace["ignitionState"],
+      ["NOT_ATTEMPTED", "IGNITED"],
+      `${name}.ignitionState`,
+    );
+    yield* enumValue(
+      workspace["interiorState"],
+      ["UNKNOWN", "CLEAR", "PORTAL"],
+      `${name}.interiorState`,
+    );
+    yield* nonNegativeInteger(workspace["entryAttempts"], `${name}.entryAttempts`);
+    yield* timestamp(workspace["observedAt"], `${name}.observedAt`);
+    yield* timestamp(workspace["updatedAt"], `${name}.updatedAt`);
+    if (workspace["abandonedReason"] !== undefined) {
+      yield* nonEmptyString(workspace["abandonedReason"], `${name}.abandonedReason`);
+    }
+  });
+}
+
+function positionArray(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    if (!Array.isArray(value)) {
+      return yield* Result.fail(new TypeError(`${name} must be an array`));
+    }
+    for (const [index, item] of value.entries()) {
+      yield* position(item, `${name}[${index}]`);
+    }
+    return undefined;
+  });
+}
+
+function nonNegativeIntegerRecord(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const values = yield* record(value, name);
+    for (const [key, count] of EffectRecord.toEntries(values)) {
+      yield* nonEmptyString(key, `${name} key`);
+      yield* nonNegativeInteger(count, `${name}.${key}`);
+    }
+  });
+}
+
+function deathPosition(value: unknown, path: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    yield* position(value, path);
+    const item = yield* record(value, path);
+    if (item["inventoryCounts"] !== undefined) {
+      const counts = yield* record(item["inventoryCounts"], `${path}.inventoryCounts`);
+      for (const [itemId, count] of EffectRecord.toEntries(counts)) {
+        yield* nonEmptyString(itemId, `${path}.inventoryCounts item ID`);
+        yield* nonNegativeInteger(count, `${path}.inventoryCounts.${itemId}`);
+      }
+    }
+    if (item["itemExpiresAt"] !== undefined) {
+      yield* timestamp(item["itemExpiresAt"], `${path}.itemExpiresAt`);
+    }
+  });
 }
 
 function memoryEntries(
   value: unknown,
   name: string,
-  validateValue: (value: unknown, name: string) => void,
-): void {
-  if (!Array.isArray(value)) {
-    throw new TypeError(`${name} must be an array`);
-  }
-  for (const [index, entry] of value.entries()) {
-    memoryEntry(entry, `${name}[${index}]`, validateValue);
-  }
+  validateValue: (value: unknown, name: string) => Result.Result<void, TypeError>,
+): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    if (!Array.isArray(value)) {
+      return yield* Result.fail(new TypeError(`${name} must be an array`));
+    }
+    for (const [index, entry] of value.entries()) {
+      yield* memoryEntry(entry, `${name}[${index}]`, validateValue);
+    }
+    return undefined;
+  });
 }
 
 function memoryEntry(
   value: unknown,
   name: string,
-  validateValue: (value: unknown, name: string) => void,
-): void {
-  const item = record(value, name);
-  nonEmptyString(item["key"], `${name}.key`);
-  validateValue(item["value"], `${name}.value`);
-  timestamp(item["observedAt"], `${name}.observedAt`);
-  if (item["expiresAt"] !== undefined) {
-    timestamp(item["expiresAt"], `${name}.expiresAt`);
-  }
-  confidence(item["confidence"], `${name}.confidence`);
-}
-
-function blockObservation(value: unknown, name: string): void {
-  const block = record(value, name);
-  nonEmptyString(block["blockId"], `${name}.blockId`);
-  position(block["position"], `${name}.position`);
-  const properties = record(block["properties"], `${name}.properties`);
-  for (const [key, property] of EffectRecord.toEntries(properties)) {
-    if (typeof property !== "string") {
-      throw new TypeError(`${name}.properties.${key} must be a string`);
+  validateValue: (value: unknown, name: string) => Result.Result<void, TypeError>,
+): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const item = yield* record(value, name);
+    yield* nonEmptyString(item["key"], `${name}.key`);
+    yield* validateValue(item["value"], `${name}.value`);
+    yield* timestamp(item["observedAt"], `${name}.observedAt`);
+    if (item["expiresAt"] !== undefined) {
+      yield* timestamp(item["expiresAt"], `${name}.expiresAt`);
     }
-  }
-  booleanValue(block["diggable"], `${name}.diggable`);
-  booleanValue(block["replaceable"], `${name}.replaceable`);
-  if (block["solid"] !== undefined) {
-    booleanValue(block["solid"], `${name}.solid`);
-  }
-  booleanValue(block["interactive"], `${name}.interactive`);
-  timestamp(block["observedAt"], `${name}.observedAt`);
+    yield* confidence(item["confidence"], `${name}.confidence`);
+  });
 }
 
-function entityObservation(value: unknown, name: string): void {
-  const entity = record(value, name);
-  nonEmptyString(entity["connectionEpoch"], `${name}.connectionEpoch`);
-  nonNegativeInteger(entity["networkId"], `${name}.networkId`);
-  nonEmptyString(entity["entityType"], `${name}.entityType`);
-  position(entity["position"], `${name}.position`);
-  vector(entity["velocity"], `${name}.velocity`);
-  booleanValue(entity["alive"], `${name}.alive`);
-  if (entity["uuid"] !== undefined) {
-    nonEmptyString(entity["uuid"], `${name}.uuid`);
-  }
-  if (entity["itemId"] !== undefined) {
-    nonEmptyString(entity["itemId"], `${name}.itemId`);
-  }
-  if (entity["health"] !== undefined) {
-    finiteNumber(entity["health"], `${name}.health`);
-  }
-  timestamp(entity["observedAt"], `${name}.observedAt`);
+function blockObservation(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const block = yield* record(value, name);
+    yield* nonEmptyString(block["blockId"], `${name}.blockId`);
+    yield* position(block["position"], `${name}.position`);
+    const properties = yield* record(block["properties"], `${name}.properties`);
+    for (const [key, property] of EffectRecord.toEntries(properties)) {
+      if (typeof property !== "string") {
+        return yield* Result.fail(new TypeError(`${name}.properties.${key} must be a string`));
+      }
+    }
+    yield* booleanValue(block["diggable"], `${name}.diggable`);
+    yield* booleanValue(block["replaceable"], `${name}.replaceable`);
+    if (block["solid"] !== undefined) {
+      yield* booleanValue(block["solid"], `${name}.solid`);
+    }
+    yield* booleanValue(block["interactive"], `${name}.interactive`);
+    yield* timestamp(block["observedAt"], `${name}.observedAt`);
+    return undefined;
+  });
 }
 
-function position(value: unknown, name: string): void {
-  const point = record(value, name);
-  vector(point, name);
-  nonEmptyString(point["dimension"], `${name}.dimension`);
+function entityObservation(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const entity = yield* record(value, name);
+    yield* nonEmptyString(entity["connectionEpoch"], `${name}.connectionEpoch`);
+    yield* nonNegativeInteger(entity["networkId"], `${name}.networkId`);
+    yield* nonEmptyString(entity["entityType"], `${name}.entityType`);
+    yield* position(entity["position"], `${name}.position`);
+    yield* vector(entity["velocity"], `${name}.velocity`);
+    yield* booleanValue(entity["alive"], `${name}.alive`);
+    if (entity["uuid"] !== undefined) {
+      yield* nonEmptyString(entity["uuid"], `${name}.uuid`);
+    }
+    if (entity["itemId"] !== undefined) {
+      yield* nonEmptyString(entity["itemId"], `${name}.itemId`);
+    }
+    if (entity["health"] !== undefined) {
+      yield* finiteNumber(entity["health"], `${name}.health`);
+    }
+    yield* timestamp(entity["observedAt"], `${name}.observedAt`);
+  });
 }
 
-function vector(value: unknown, name: string): void {
-  const point = record(value, name);
-  finiteNumber(point["x"], `${name}.x`);
-  finiteNumber(point["y"], `${name}.y`);
-  finiteNumber(point["z"], `${name}.z`);
+function position(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const point = yield* record(value, name);
+    yield* vector(point, name);
+    yield* nonEmptyString(point["dimension"], `${name}.dimension`);
+  });
+}
+
+function vector(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const point = yield* record(value, name);
+    yield* finiteNumber(point["x"], `${name}.x`);
+    yield* finiteNumber(point["y"], `${name}.y`);
+    yield* finiteNumber(point["z"], `${name}.z`);
+  });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function record(value: unknown, name: string): Record<string, unknown> {
-  if (!isRecord(value)) {
-    throw new TypeError(`${name} must be an object`);
-  }
-  return value;
+function record(value: unknown, name: string): Result.Result<Record<string, unknown>, TypeError> {
+  return Result.gen(function* () {
+    if (!isRecord(value)) {
+      return yield* Result.fail(new TypeError(`${name} must be an object`));
+    }
+    return value;
+  });
 }
 
-function nonEmptyString(value: unknown, name: string): string {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new TypeError(`${name} must be a non-empty string`);
-  }
-  return value;
+function nonEmptyString(value: unknown, name: string): Result.Result<string, TypeError> {
+  return Result.gen(function* () {
+    if (typeof value !== "string" || value.length === 0) {
+      return yield* Result.fail(new TypeError(`${name} must be a non-empty string`));
+    }
+    return value;
+  });
 }
 
-function unsignedIntegerString(value: unknown, name: string): void {
-  const source = nonEmptyString(value, name);
-  if (!/^(?:0|[1-9][0-9]*)$/u.test(source)) {
-    throw new TypeError(`${name} must be an unsigned integer string`);
-  }
+function unsignedIntegerString(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const source = yield* nonEmptyString(value, name);
+    if (!/^(?:0|[1-9][0-9]*)$/u.test(source)) {
+      return yield* Result.fail(new TypeError(`${name} must be an unsigned integer string`));
+    }
+    return undefined;
+  });
 }
 
-function stringArray(value: unknown, name: string): void {
-  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
-    throw new TypeError(`${name} must be an array of strings`);
-  }
+function stringArray(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+      return yield* Result.fail(new TypeError(`${name} must be an array of strings`));
+    }
+    return undefined;
+  });
 }
 
-function booleanValue(value: unknown, name: string): void {
-  if (typeof value !== "boolean") {
-    throw new TypeError(`${name} must be a boolean`);
-  }
+function booleanValue(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    if (typeof value !== "boolean") {
+      return yield* Result.fail(new TypeError(`${name} must be a boolean`));
+    }
+    return undefined;
+  });
 }
 
-function finiteNumber(value: unknown, name: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new TypeError(`${name} must be a finite number`);
-  }
-  return value;
+function finiteNumber(value: unknown, name: string): Result.Result<number, TypeError> {
+  return Result.gen(function* () {
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      return yield* Result.fail(new TypeError(`${name} must be a finite number`));
+    }
+    return value;
+  });
 }
 
-function positiveInteger(value: unknown, name: string): void {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
-    throw new TypeError(`${name} must be a positive safe integer`);
-  }
+function positiveInteger(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+      return yield* Result.fail(new TypeError(`${name} must be a positive safe integer`));
+    }
+    return undefined;
+  });
 }
 
-function nonNegativeInteger(value: unknown, name: string): void {
-  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
-    throw new TypeError(`${name} must be a non-negative safe integer`);
-  }
+function nonNegativeInteger(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+      return yield* Result.fail(new TypeError(`${name} must be a non-negative safe integer`));
+    }
+    return undefined;
+  });
 }
 
-function timestamp(value: unknown, name: string): void {
-  const source = nonEmptyString(value, name);
-  if (!Number.isFinite(Date.parse(source))) {
-    throw new TypeError(`${name} must be an ISO-8601 timestamp`);
-  }
+function timestamp(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const source = yield* nonEmptyString(value, name);
+    if (!Number.isFinite(Date.parse(source))) {
+      return yield* Result.fail(new TypeError(`${name} must be an ISO-8601 timestamp`));
+    }
+    return undefined;
+  });
 }
 
-function confidence(value: unknown, name: string): void {
-  const score = finiteNumber(value, name);
-  if (!EffectNumber.between(score, { minimum: 0, maximum: 1 })) {
-    throw new TypeError(`${name} must be between 0 and 1`);
-  }
+function confidence(value: unknown, name: string): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    const score = yield* finiteNumber(value, name);
+    if (!EffectNumber.between(score, { minimum: 0, maximum: 1 })) {
+      return yield* Result.fail(new TypeError(`${name} must be between 0 and 1`));
+    }
+    return undefined;
+  });
 }
 
-function enumValue(value: unknown, values: readonly unknown[], name: string): void {
-  if (!values.includes(value)) {
-    throw new TypeError(`${name} is not a supported value`);
-  }
+function enumValue(
+  value: unknown,
+  values: readonly unknown[],
+  name: string,
+): Result.Result<void, TypeError> {
+  return Result.gen(function* () {
+    if (!values.includes(value)) {
+      return yield* Result.fail(new TypeError(`${name} is not a supported value`));
+    }
+    return undefined;
+  });
 }
 
 function clone<T>(value: T): T {

@@ -7,7 +7,7 @@ import { mkdir, open, rename, rm, stat } from "node:fs/promises";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; install paths use node:path
 import path from "node:path";
 import net from "node:net";
-import { Effect, Stream } from "effect";
+import { Effect, Result, Stream } from "effect";
 
 import { extractTarGz, extractZip, ioOperations, type IoOperations } from "./archive.js";
 
@@ -137,19 +137,21 @@ export function resolveRelease<E>(
 export function resolveDedicatedAsset(
   release: Required<Pick<GitHubRelease, "assets" | "tag_name">>,
   requestedVersion: string | undefined,
-): Required<Pick<GitHubAsset, "browser_download_url" | "digest" | "name">> {
+): Result.Result<Required<Pick<GitHubAsset, "browser_download_url" | "digest" | "name">>, Error> {
   const expectedName = `SoulFireDedicated-${requestedVersion?.trim() ?? release.tag_name}.jar`;
   const asset =
     release.assets.find((candidate) => candidate.name === expectedName) ??
     release.assets.find((candidate) => /^SoulFireDedicated-.+\.jar$/u.test(candidate.name ?? ""));
   if (!asset?.name || !asset.browser_download_url || !asset.digest) {
-    throw new Error(`SoulFire release ${release.tag_name} has no verified dedicated server JAR`);
+    return Result.fail(
+      new Error(`SoulFire release ${release.tag_name} has no verified dedicated server JAR`),
+    );
   }
-  return {
+  return Result.succeed({
     browser_download_url: asset.browser_download_url,
     digest: asset.digest,
     name: asset.name,
-  };
+  });
 }
 
 export function ensureJvm<E>(
@@ -168,8 +170,8 @@ export function ensureJvm<E>(
       return javaPath;
     }
 
-    const os = yield* io.attempt(detectOs);
-    const architecture = yield* io.attempt(detectArchitecture);
+    const os = yield* io.check(detectOs);
+    const architecture = yield* io.check(detectArchitecture);
     const metadataUrl =
       "https://api.adoptium.net/v3/assets/latest/25/hotspot" +
       `?architecture=${architecture}&image_type=jre&os=${os}&vendor=eclipse`;
@@ -329,12 +331,11 @@ function downloadFile<E>(
   });
 }
 
-export function requireSha256Digest(digest: string, label: string): string {
+export function requireSha256Digest(digest: string, label: string): Result.Result<string, Error> {
   const match = /^sha256:([a-fA-F0-9]{64})$/u.exec(digest);
-  if (!match?.[1]) {
-    throw new Error(`${label} did not include a SHA-256 digest`);
-  }
-  return match[1].toLowerCase();
+  return match?.[1] === undefined
+    ? Result.fail(new Error(`${label} did not include a SHA-256 digest`))
+    : Result.succeed(match[1].toLowerCase());
 }
 
 function sha256File<E>(io: IoOperations<E>, filePath: string): Effect.Effect<string, E> {
@@ -380,48 +381,48 @@ function exists(target: string): Effect.Effect<boolean> {
   return Effect.isSuccess(ioOperations(() => undefined).promise(() => stat(target)));
 }
 
-function detectArchitecture(): string {
+function detectArchitecture(): Result.Result<string, Error> {
   switch (process.arch) {
     case "arm": {
-      return "arm";
+      return Result.succeed("arm");
     }
     case "arm64": {
-      return "aarch64";
+      return Result.succeed("aarch64");
     }
     case "ia32": {
-      return "x32";
+      return Result.succeed("x32");
     }
     case "ppc64": {
-      return "ppc64";
+      return Result.succeed("ppc64");
     }
     case "riscv64": {
-      return "riscv64";
+      return Result.succeed("riscv64");
     }
     case "s390x": {
-      return "s390x";
+      return Result.succeed("s390x");
     }
     case "x64": {
-      return "x64";
+      return Result.succeed("x64");
     }
     case "loong64":
     case "mips":
     case "mipsel":
     default: {
-      throw new Error(`Unsupported architecture: ${process.arch}`);
+      return Result.fail(new Error(`Unsupported architecture: ${process.arch}`));
     }
   }
 }
 
-function detectOs(): string {
+function detectOs(): Result.Result<string, Error> {
   switch (process.platform) {
     case "darwin": {
-      return "mac";
+      return Result.succeed("mac");
     }
     case "linux": {
-      return "linux";
+      return Result.succeed("linux");
     }
     case "win32": {
-      return "windows";
+      return Result.succeed("windows");
     }
     case "aix":
     case "android":
@@ -432,7 +433,7 @@ function detectOs(): string {
     case "openbsd":
     case "sunos":
     default: {
-      throw new Error(`Unsupported operating system: ${process.platform}`);
+      return Result.fail(new Error(`Unsupported operating system: ${process.platform}`));
     }
   }
 }

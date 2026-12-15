@@ -1,3 +1,4 @@
+import { throwPublished } from "./published.js";
 import { Record as EffectRecord } from "effect";
 import {
   BeatGamePhase,
@@ -735,10 +736,9 @@ function itemRequirement(
 }
 
 function nonNegativeInteger(value: number, name: string): number {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new TypeError(`${name} must be a non-negative finite number`);
-  }
-  return Math.floor(value);
+  return !Number.isFinite(value) || value < 0
+    ? throwPublished(new TypeError(`${name} must be a non-negative finite number`))
+    : Math.floor(value);
 }
 
 const DRAGON_BEDS_REQUIREMENT = itemRequirement(

@@ -6,7 +6,7 @@ import { ReplayBroadcast } from "../src/broadcast.js";
 describe("replay broadcasts", () => {
   effectTest("drains buffered events on completion and replays the tail to late readers", () =>
     Effect.gen(function* () {
-      const broadcast = new ReplayBroadcast<number>(2);
+      const broadcast = yield* ReplayBroadcast.make<number>(2);
       const started = yield* Deferred.make<undefined>();
       const release = yield* Deferred.make<undefined>();
       yield* broadcast.publish(1);
@@ -33,7 +33,7 @@ describe("replay broadcasts", () => {
 
   effectTest("completes without retaining history when replay is disabled", () =>
     Effect.gen(function* () {
-      const broadcast = new ReplayBroadcast<number>(0);
+      const broadcast = yield* ReplayBroadcast.make<number>(0);
       yield* broadcast.publish(1);
       yield* broadcast.end();
       yield* broadcast.end();

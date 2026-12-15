@@ -2,7 +2,7 @@
 
 import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
 import { Effect, Number as EffectNumber, Stream } from "effect";
-import { operationError, type SoulFireOperationError } from "./errors.js";
+import { operationError, type SoulFireOperationError, TaskInputError } from "./errors.js";
 import type {
   PathfindGoalSchema,
   PathfindOptionsSchema,
@@ -851,10 +851,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { station, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => craftTaskInput({ recipeId, count, station }),
-          catch: (cause) => operationError("SoulFireTasks.craft", cause),
-        }),
+        craftTaskInput({ recipeId, count, station }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.craft", cause)),
+        ),
         (taskInput) => this.start(CraftTaskSchema, taskInput, CraftTaskResultSchema, taskOptions),
       );
     });
@@ -875,13 +874,10 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { station, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => craftTaskInput({ recipeId, count, station }),
-            catch: (cause) => operationError("SoulFireTasks.runCraft", cause),
-          }),
-          (taskInput) => this.run(CraftTaskSchema, taskInput, taskOptions),
-        );
+        return Effect.mapBoth(craftTaskInput({ recipeId, count, station }), {
+          onFailure: (cause) => operationError("SoulFireTasks.runCraft", cause),
+          onSuccess: (taskInput) => this.run(CraftTaskSchema, taskInput, taskOptions),
+        });
       }),
     );
   }
@@ -901,10 +897,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { fuel, station, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => smeltTaskInput({ input, count, fuel, station }),
-          catch: (cause) => operationError("SoulFireTasks.smelt", cause),
-        }),
+        smeltTaskInput({ input, count, fuel, station }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.smelt", cause)),
+        ),
         (taskInput) => this.start(SmeltTaskSchema, taskInput, SmeltTaskResultSchema, taskOptions),
       );
     });
@@ -925,13 +920,10 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { fuel, station, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => smeltTaskInput({ input, count, fuel, station }),
-            catch: (cause) => operationError("SoulFireTasks.runSmelt", cause),
-          }),
-          (taskInput) => this.run(SmeltTaskSchema, taskInput, taskOptions),
-        );
+        return Effect.mapBoth(smeltTaskInput({ input, count, fuel, station }), {
+          onFailure: (cause) => operationError("SoulFireTasks.runSmelt", cause),
+          onSuccess: (taskInput) => this.run(SmeltTaskSchema, taskInput, taskOptions),
+        });
       }),
     );
   }
@@ -953,10 +945,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { fuel, station, expectedResult, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => brewTaskInput({ input, ingredient, count, fuel, station, expectedResult }),
-          catch: (cause) => operationError("SoulFireTasks.brew", cause),
-        }),
+        brewTaskInput({ input, ingredient, count, fuel, station, expectedResult }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.brew", cause)),
+        ),
         (taskInput) => this.start(BrewTaskSchema, taskInput, BrewTaskResultSchema, taskOptions),
       );
     });
@@ -979,12 +970,12 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { fuel, station, expectedResult, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => brewTaskInput({ input, ingredient, count, fuel, station, expectedResult }),
-            catch: (cause) => operationError("SoulFireTasks.runBrew", cause),
-          }),
-          (taskInput) => this.run(BrewTaskSchema, taskInput, taskOptions),
+        return Effect.mapBoth(
+          brewTaskInput({ input, ingredient, count, fuel, station, expectedResult }),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runBrew", cause),
+            onSuccess: (taskInput) => this.run(BrewTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1005,10 +996,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { expectedResult, closeWhenDone = false, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => villagerTradeTaskInput({ offerIndex, count, expectedResult, closeWhenDone }),
-          catch: (cause) => operationError("SoulFireTasks.villagerTrade", cause),
-        }),
+        villagerTradeTaskInput({ offerIndex, count, expectedResult, closeWhenDone }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.villagerTrade", cause)),
+        ),
         (taskInput) =>
           this.start(
             VillagerTradeTaskSchema,
@@ -1035,12 +1025,12 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { expectedResult, closeWhenDone = false, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => villagerTradeTaskInput({ offerIndex, count, expectedResult, closeWhenDone }),
-            catch: (cause) => operationError("SoulFireTasks.runVillagerTrade", cause),
-          }),
-          (taskInput) => this.run(VillagerTradeTaskSchema, taskInput, taskOptions),
+        return Effect.mapBoth(
+          villagerTradeTaskInput({ offerIndex, count, expectedResult, closeWhenDone }),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runVillagerTrade", cause),
+            onSuccess: (taskInput) => this.run(VillagerTradeTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1059,10 +1049,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { path, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => goToTaskInput({ goal, path }),
-          catch: (cause) => operationError("SoulFireTasks.goTo", cause),
-        }),
+        goToTaskInput({ goal, path }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.goTo", cause)),
+        ),
         (taskInput) => this.start(GoToTaskSchema, taskInput, GoToTaskResultSchema, taskOptions),
       );
     });
@@ -1081,13 +1070,10 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { path, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => goToTaskInput({ goal, path }),
-            catch: (cause) => operationError("SoulFireTasks.runGoTo", cause),
-          }),
-          (taskInput) => this.run(GoToTaskSchema, taskInput, taskOptions),
-        );
+        return Effect.mapBoth(goToTaskInput({ goal, path }), {
+          onFailure: (cause) => operationError("SoulFireTasks.runGoTo", cause),
+          onSuccess: (taskInput) => this.run(GoToTaskSchema, taskInput, taskOptions),
+        });
       }),
     );
   }
@@ -1107,11 +1093,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { path, targetUnavailableTimeoutSeconds = 0, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            followEntityTaskInput({ target, distance, path, targetUnavailableTimeoutSeconds }),
-          catch: (cause) => operationError("SoulFireTasks.followEntity", cause),
-        }),
+        followEntityTaskInput({ target, distance, path, targetUnavailableTimeoutSeconds }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.followEntity", cause)),
+        ),
         (taskInput) =>
           this.start(FollowEntityTaskSchema, taskInput, FollowEntityTaskResultSchema, taskOptions),
       );
@@ -1133,13 +1117,12 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { path, targetUnavailableTimeoutSeconds = 0, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              followEntityTaskInput({ target, distance, path, targetUnavailableTimeoutSeconds }),
-            catch: (cause) => operationError("SoulFireTasks.runFollowEntity", cause),
-          }),
-          (taskInput) => this.run(FollowEntityTaskSchema, taskInput, taskOptions),
+        return Effect.mapBoth(
+          followEntityTaskInput({ target, distance, path, targetUnavailableTimeoutSeconds }),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runFollowEntity", cause),
+            onSuccess: (taskInput) => this.run(FollowEntityTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1169,22 +1152,18 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            attackEntityTaskInput({
-              target,
-              path,
-              attackRange,
-              sprinting,
-              maximumAttacks,
-              targetUnavailableTimeoutSeconds,
-              selectBestWeapon,
-              weapon,
-              restoreSelectedSlot,
-              useOffhandShield,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.attackEntity", cause),
-        }),
+        attackEntityTaskInput({
+          target,
+          path,
+          attackRange,
+          sprinting,
+          maximumAttacks,
+          targetUnavailableTimeoutSeconds,
+          selectBestWeapon,
+          weapon,
+          restoreSelectedSlot,
+          useOffhandShield,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.attackEntity", cause))),
         (taskInput) =>
           this.start(AttackEntityTaskSchema, taskInput, AttackEntityTaskResultSchema, taskOptions),
       );
@@ -1215,24 +1194,23 @@ export abstract class GeneratedSoulFireTasks {
           useOffhandShield = false,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              attackEntityTaskInput({
-                target,
-                path,
-                attackRange,
-                sprinting,
-                maximumAttacks,
-                targetUnavailableTimeoutSeconds,
-                selectBestWeapon,
-                weapon,
-                restoreSelectedSlot,
-                useOffhandShield,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runAttackEntity", cause),
+        return Effect.mapBoth(
+          attackEntityTaskInput({
+            target,
+            path,
+            attackRange,
+            sprinting,
+            maximumAttacks,
+            targetUnavailableTimeoutSeconds,
+            selectBestWeapon,
+            weapon,
+            restoreSelectedSlot,
+            useOffhandShield,
           }),
-          (taskInput) => this.run(AttackEntityTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runAttackEntity", cause),
+            onSuccess: (taskInput) => this.run(AttackEntityTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1264,24 +1242,20 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            attackNearestTaskInput({
-              selector,
-              radius,
-              path,
-              attackRange,
-              sprinting,
-              maximumAttacks,
-              maximumTargets,
-              noTargetTimeoutSeconds,
-              completeWhenNoTarget,
-              selectBestWeapon,
-              weapon,
-              restoreSelectedSlot,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.attackNearest", cause),
-        }),
+        attackNearestTaskInput({
+          selector,
+          radius,
+          path,
+          attackRange,
+          sprinting,
+          maximumAttacks,
+          maximumTargets,
+          noTargetTimeoutSeconds,
+          completeWhenNoTarget,
+          selectBestWeapon,
+          weapon,
+          restoreSelectedSlot,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.attackNearest", cause))),
         (taskInput) =>
           this.start(
             AttackNearestTaskSchema,
@@ -1319,26 +1293,25 @@ export abstract class GeneratedSoulFireTasks {
           restoreSelectedSlot = true,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              attackNearestTaskInput({
-                selector,
-                radius,
-                path,
-                attackRange,
-                sprinting,
-                maximumAttacks,
-                maximumTargets,
-                noTargetTimeoutSeconds,
-                completeWhenNoTarget,
-                selectBestWeapon,
-                weapon,
-                restoreSelectedSlot,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runAttackNearest", cause),
+        return Effect.mapBoth(
+          attackNearestTaskInput({
+            selector,
+            radius,
+            path,
+            attackRange,
+            sprinting,
+            maximumAttacks,
+            maximumTargets,
+            noTargetTimeoutSeconds,
+            completeWhenNoTarget,
+            selectBestWeapon,
+            weapon,
+            restoreSelectedSlot,
           }),
-          (taskInput) => this.run(AttackNearestTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runAttackNearest", cause),
+            onSuccess: (taskInput) => this.run(AttackNearestTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1370,24 +1343,20 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            rangedAttackTaskInput({
-              target,
-              path,
-              minimumRange,
-              maximumRange,
-              maximumShots,
-              targetUnavailableTimeoutSeconds,
-              weapon,
-              bowDrawTicks,
-              leadTarget,
-              compensateGravity,
-              strafe,
-              restoreSelectedSlot,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.rangedAttack", cause),
-        }),
+        rangedAttackTaskInput({
+          target,
+          path,
+          minimumRange,
+          maximumRange,
+          maximumShots,
+          targetUnavailableTimeoutSeconds,
+          weapon,
+          bowDrawTicks,
+          leadTarget,
+          compensateGravity,
+          strafe,
+          restoreSelectedSlot,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.rangedAttack", cause))),
         (taskInput) =>
           this.start(RangedAttackTaskSchema, taskInput, RangedAttackTaskResultSchema, taskOptions),
       );
@@ -1420,26 +1389,25 @@ export abstract class GeneratedSoulFireTasks {
           restoreSelectedSlot = true,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              rangedAttackTaskInput({
-                target,
-                path,
-                minimumRange,
-                maximumRange,
-                maximumShots,
-                targetUnavailableTimeoutSeconds,
-                weapon,
-                bowDrawTicks,
-                leadTarget,
-                compensateGravity,
-                strafe,
-                restoreSelectedSlot,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runRangedAttack", cause),
+        return Effect.mapBoth(
+          rangedAttackTaskInput({
+            target,
+            path,
+            minimumRange,
+            maximumRange,
+            maximumShots,
+            targetUnavailableTimeoutSeconds,
+            weapon,
+            bowDrawTicks,
+            leadTarget,
+            compensateGravity,
+            strafe,
+            restoreSelectedSlot,
           }),
-          (taskInput) => this.run(RangedAttackTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runRangedAttack", cause),
+            onSuccess: (taskInput) => this.run(RangedAttackTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1466,19 +1434,15 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            fleeTaskInput({
-              threats,
-              triggerRadius,
-              safeDistance,
-              path,
-              safeSeconds,
-              completeWhenSafe,
-              maximumEscapes,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.flee", cause),
-        }),
+        fleeTaskInput({
+          threats,
+          triggerRadius,
+          safeDistance,
+          path,
+          safeSeconds,
+          completeWhenSafe,
+          maximumEscapes,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.flee", cause))),
         (taskInput) => this.start(FleeTaskSchema, taskInput, FleeTaskResultSchema, taskOptions),
       );
     });
@@ -1505,21 +1469,20 @@ export abstract class GeneratedSoulFireTasks {
           maximumEscapes = 0,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              fleeTaskInput({
-                threats,
-                triggerRadius,
-                safeDistance,
-                path,
-                safeSeconds,
-                completeWhenSafe,
-                maximumEscapes,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runFlee", cause),
+        return Effect.mapBoth(
+          fleeTaskInput({
+            threats,
+            triggerRadius,
+            safeDistance,
+            path,
+            safeSeconds,
+            completeWhenSafe,
+            maximumEscapes,
           }),
-          (taskInput) => this.run(FleeTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runFlee", cause),
+            onSuccess: (taskInput) => this.run(FleeTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1555,27 +1518,23 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            guardTaskInput({
-              position,
-              threats,
-              guardRadius,
-              maximumPursuitDistance,
-              returnRadius,
-              path,
-              attackRange,
-              sprinting,
-              maximumAttacks,
-              maximumTargets,
-              completeWhenClear,
-              clearSeconds,
-              selectBestWeapon,
-              weapon,
-              restoreSelectedSlot,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.guard", cause),
-        }),
+        guardTaskInput({
+          position,
+          threats,
+          guardRadius,
+          maximumPursuitDistance,
+          returnRadius,
+          path,
+          attackRange,
+          sprinting,
+          maximumAttacks,
+          maximumTargets,
+          completeWhenClear,
+          clearSeconds,
+          selectBestWeapon,
+          weapon,
+          restoreSelectedSlot,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.guard", cause))),
         (taskInput) => this.start(GuardTaskSchema, taskInput, GuardTaskResultSchema, taskOptions),
       );
     });
@@ -1611,29 +1570,28 @@ export abstract class GeneratedSoulFireTasks {
           restoreSelectedSlot = true,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              guardTaskInput({
-                position,
-                threats,
-                guardRadius,
-                maximumPursuitDistance,
-                returnRadius,
-                path,
-                attackRange,
-                sprinting,
-                maximumAttacks,
-                maximumTargets,
-                completeWhenClear,
-                clearSeconds,
-                selectBestWeapon,
-                weapon,
-                restoreSelectedSlot,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runGuard", cause),
+        return Effect.mapBoth(
+          guardTaskInput({
+            position,
+            threats,
+            guardRadius,
+            maximumPursuitDistance,
+            returnRadius,
+            path,
+            attackRange,
+            sprinting,
+            maximumAttacks,
+            maximumTargets,
+            completeWhenClear,
+            clearSeconds,
+            selectBestWeapon,
+            weapon,
+            restoreSelectedSlot,
           }),
-          (taskInput) => this.run(GuardTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runGuard", cause),
+            onSuccess: (taskInput) => this.run(GuardTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1669,27 +1627,23 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            protectTaskInput({
-              entity,
-              threats,
-              guardRadius,
-              maximumPursuitDistance,
-              returnRadius,
-              path,
-              attackRange,
-              sprinting,
-              maximumAttacks,
-              maximumTargets,
-              completeWhenClear,
-              clearSeconds,
-              selectBestWeapon,
-              weapon,
-              restoreSelectedSlot,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.protect", cause),
-        }),
+        protectTaskInput({
+          entity,
+          threats,
+          guardRadius,
+          maximumPursuitDistance,
+          returnRadius,
+          path,
+          attackRange,
+          sprinting,
+          maximumAttacks,
+          maximumTargets,
+          completeWhenClear,
+          clearSeconds,
+          selectBestWeapon,
+          weapon,
+          restoreSelectedSlot,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.protect", cause))),
         (taskInput) => this.start(GuardTaskSchema, taskInput, GuardTaskResultSchema, taskOptions),
       );
     });
@@ -1725,29 +1679,28 @@ export abstract class GeneratedSoulFireTasks {
           restoreSelectedSlot = true,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              protectTaskInput({
-                entity,
-                threats,
-                guardRadius,
-                maximumPursuitDistance,
-                returnRadius,
-                path,
-                attackRange,
-                sprinting,
-                maximumAttacks,
-                maximumTargets,
-                completeWhenClear,
-                clearSeconds,
-                selectBestWeapon,
-                weapon,
-                restoreSelectedSlot,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runProtect", cause),
+        return Effect.mapBoth(
+          protectTaskInput({
+            entity,
+            threats,
+            guardRadius,
+            maximumPursuitDistance,
+            returnRadius,
+            path,
+            attackRange,
+            sprinting,
+            maximumAttacks,
+            maximumTargets,
+            completeWhenClear,
+            clearSeconds,
+            selectBestWeapon,
+            weapon,
+            restoreSelectedSlot,
           }),
-          (taskInput) => this.run(GuardTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runProtect", cause),
+            onSuccess: (taskInput) => this.run(GuardTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1771,11 +1724,9 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            sleepTaskInput({ bed, searchRadius, path, waitUntilPossible, retryIntervalTicks }),
-          catch: (cause) => operationError("SoulFireTasks.sleep", cause),
-        }),
+        sleepTaskInput({ bed, searchRadius, path, waitUntilPossible, retryIntervalTicks }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.sleep", cause)),
+        ),
         (taskInput) => this.start(SleepTaskSchema, taskInput, SleepTaskResultSchema, taskOptions),
       );
     });
@@ -1799,13 +1750,12 @@ export abstract class GeneratedSoulFireTasks {
           retryIntervalTicks = 20,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              sleepTaskInput({ bed, searchRadius, path, waitUntilPossible, retryIntervalTicks }),
-            catch: (cause) => operationError("SoulFireTasks.runSleep", cause),
-          }),
-          (taskInput) => this.run(SleepTaskSchema, taskInput, taskOptions),
+        return Effect.mapBoth(
+          sleepTaskInput({ bed, searchRadius, path, waitUntilPossible, retryIntervalTicks }),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runSleep", cause),
+            onSuccess: (taskInput) => this.run(SleepTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1831,19 +1781,15 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            fishTaskInput({
-              maximumCatches,
-              rod,
-              castTimeoutTicks,
-              biteTimeoutTicks,
-              completeWhenNoRod,
-              restoreSelectedSlot,
-              maximumFailedCasts,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.fish", cause),
-        }),
+        fishTaskInput({
+          maximumCatches,
+          rod,
+          castTimeoutTicks,
+          biteTimeoutTicks,
+          completeWhenNoRod,
+          restoreSelectedSlot,
+          maximumFailedCasts,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.fish", cause))),
         (taskInput) => this.start(FishTaskSchema, taskInput, FishTaskResultSchema, taskOptions),
       );
     });
@@ -1869,21 +1815,20 @@ export abstract class GeneratedSoulFireTasks {
           maximumFailedCasts = 0,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              fishTaskInput({
-                maximumCatches,
-                rod,
-                castTimeoutTicks,
-                biteTimeoutTicks,
-                completeWhenNoRod,
-                restoreSelectedSlot,
-                maximumFailedCasts,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runFish", cause),
+        return Effect.mapBoth(
+          fishTaskInput({
+            maximumCatches,
+            rod,
+            castTimeoutTicks,
+            biteTimeoutTicks,
+            completeWhenNoRod,
+            restoreSelectedSlot,
+            maximumFailedCasts,
           }),
-          (taskInput) => this.run(FishTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runFish", cause),
+            onSuccess: (taskInput) => this.run(FishTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1911,21 +1856,17 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            farmTaskInput({
-              cropIds,
-              center,
-              radius,
-              maximumHarvests,
-              replant,
-              completeWhenNoMatureCrops,
-              path,
-              rescanIntervalTicks,
-              restoreSelectedSlot,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.farm", cause),
-        }),
+        farmTaskInput({
+          cropIds,
+          center,
+          radius,
+          maximumHarvests,
+          replant,
+          completeWhenNoMatureCrops,
+          path,
+          rescanIntervalTicks,
+          restoreSelectedSlot,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.farm", cause))),
         (taskInput) => this.start(FarmTaskSchema, taskInput, FarmTaskResultSchema, taskOptions),
       );
     });
@@ -1953,23 +1894,22 @@ export abstract class GeneratedSoulFireTasks {
           restoreSelectedSlot = true,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              farmTaskInput({
-                cropIds,
-                center,
-                radius,
-                maximumHarvests,
-                replant,
-                completeWhenNoMatureCrops,
-                path,
-                rescanIntervalTicks,
-                restoreSelectedSlot,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runFarm", cause),
+        return Effect.mapBoth(
+          farmTaskInput({
+            cropIds,
+            center,
+            radius,
+            maximumHarvests,
+            replant,
+            completeWhenNoMatureCrops,
+            path,
+            rescanIntervalTicks,
+            restoreSelectedSlot,
           }),
-          (taskInput) => this.run(FarmTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runFarm", cause),
+            onSuccess: (taskInput) => this.run(FarmTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -1999,23 +1939,19 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            breedTaskInput({
-              animals,
-              food,
-              center,
-              radius,
-              maximumPairs,
-              completeWhenNoPair,
-              completeWhenNoFood,
-              path,
-              rescanIntervalTicks,
-              breedingTimeoutTicks,
-              restoreSelectedSlot,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.breed", cause),
-        }),
+        breedTaskInput({
+          animals,
+          food,
+          center,
+          radius,
+          maximumPairs,
+          completeWhenNoPair,
+          completeWhenNoFood,
+          path,
+          rescanIntervalTicks,
+          breedingTimeoutTicks,
+          restoreSelectedSlot,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.breed", cause))),
         (taskInput) => this.start(BreedTaskSchema, taskInput, BreedTaskResultSchema, taskOptions),
       );
     });
@@ -2045,25 +1981,24 @@ export abstract class GeneratedSoulFireTasks {
           restoreSelectedSlot = true,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              breedTaskInput({
-                animals,
-                food,
-                center,
-                radius,
-                maximumPairs,
-                completeWhenNoPair,
-                completeWhenNoFood,
-                path,
-                rescanIntervalTicks,
-                breedingTimeoutTicks,
-                restoreSelectedSlot,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runBreed", cause),
+        return Effect.mapBoth(
+          breedTaskInput({
+            animals,
+            food,
+            center,
+            radius,
+            maximumPairs,
+            completeWhenNoPair,
+            completeWhenNoFood,
+            path,
+            rescanIntervalTicks,
+            breedingTimeoutTicks,
+            restoreSelectedSlot,
           }),
-          (taskInput) => this.run(BreedTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runBreed", cause),
+            onSuccess: (taskInput) => this.run(BreedTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -2089,19 +2024,15 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            exploreTaskInput({
-              origin,
-              radius,
-              waypointSpacing,
-              maximumWaypoints,
-              path,
-              returnToOrigin,
-              purpose,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.explore", cause),
-        }),
+        exploreTaskInput({
+          origin,
+          radius,
+          waypointSpacing,
+          maximumWaypoints,
+          path,
+          returnToOrigin,
+          purpose,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.explore", cause))),
         (taskInput) =>
           this.start(ExploreTaskSchema, taskInput, ExploreTaskResultSchema, taskOptions),
       );
@@ -2128,21 +2059,20 @@ export abstract class GeneratedSoulFireTasks {
           purpose = "sdk-explore",
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              exploreTaskInput({
-                origin,
-                radius,
-                waypointSpacing,
-                maximumWaypoints,
-                path,
-                returnToOrigin,
-                purpose,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runExplore", cause),
+        return Effect.mapBoth(
+          exploreTaskInput({
+            origin,
+            radius,
+            waypointSpacing,
+            maximumWaypoints,
+            path,
+            returnToOrigin,
+            purpose,
           }),
-          (taskInput) => this.run(ExploreTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runExplore", cause),
+            onSuccess: (taskInput) => this.run(ExploreTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -2163,10 +2093,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { path, closeContainer = true, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => stashTaskInput({ container, operations, path, closeContainer }),
-          catch: (cause) => operationError("SoulFireTasks.stash", cause),
-        }),
+        stashTaskInput({ container, operations, path, closeContainer }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.stash", cause)),
+        ),
         (taskInput) =>
           this.start(
             ContainerTransferTaskSchema,
@@ -2193,13 +2122,10 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { path, closeContainer = true, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => stashTaskInput({ container, operations, path, closeContainer }),
-            catch: (cause) => operationError("SoulFireTasks.runStash", cause),
-          }),
-          (taskInput) => this.run(ContainerTransferTaskSchema, taskInput, taskOptions),
-        );
+        return Effect.mapBoth(stashTaskInput({ container, operations, path, closeContainer }), {
+          onFailure: (cause) => operationError("SoulFireTasks.runStash", cause),
+          onSuccess: (taskInput) => this.run(ContainerTransferTaskSchema, taskInput, taskOptions),
+        });
       }),
     );
   }
@@ -2219,10 +2145,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { path, closeContainer = true, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => withdrawTaskInput({ container, operations, path, closeContainer }),
-          catch: (cause) => operationError("SoulFireTasks.withdraw", cause),
-        }),
+        withdrawTaskInput({ container, operations, path, closeContainer }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.withdraw", cause)),
+        ),
         (taskInput) =>
           this.start(
             ContainerTransferTaskSchema,
@@ -2249,13 +2174,10 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { path, closeContainer = true, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => withdrawTaskInput({ container, operations, path, closeContainer }),
-            catch: (cause) => operationError("SoulFireTasks.runWithdraw", cause),
-          }),
-          (taskInput) => this.run(ContainerTransferTaskSchema, taskInput, taskOptions),
-        );
+        return Effect.mapBoth(withdrawTaskInput({ container, operations, path, closeContainer }), {
+          onFailure: (cause) => operationError("SoulFireTasks.runWithdraw", cause),
+          onSuccess: (taskInput) => this.run(ContainerTransferTaskSchema, taskInput, taskOptions),
+        });
       }),
     );
   }
@@ -2280,18 +2202,14 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            autoEatTaskInput({
-              foodItemIds,
-              foodLevel,
-              checkIntervalTicks,
-              maximumMeals,
-              completeWhenNoFood,
-              restoreSelectedSlot,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.autoEat", cause),
-        }),
+        autoEatTaskInput({
+          foodItemIds,
+          foodLevel,
+          checkIntervalTicks,
+          maximumMeals,
+          completeWhenNoFood,
+          restoreSelectedSlot,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.autoEat", cause))),
         (taskInput) =>
           this.start(AutoEatTaskSchema, taskInput, AutoEatTaskResultSchema, taskOptions),
       );
@@ -2318,20 +2236,19 @@ export abstract class GeneratedSoulFireTasks {
           restoreSelectedSlot = true,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              autoEatTaskInput({
-                foodItemIds,
-                foodLevel,
-                checkIntervalTicks,
-                maximumMeals,
-                completeWhenNoFood,
-                restoreSelectedSlot,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runAutoEat", cause),
+        return Effect.mapBoth(
+          autoEatTaskInput({
+            foodItemIds,
+            foodLevel,
+            checkIntervalTicks,
+            maximumMeals,
+            completeWhenNoFood,
+            restoreSelectedSlot,
           }),
-          (taskInput) => this.run(AutoEatTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runAutoEat", cause),
+            onSuccess: (taskInput) => this.run(AutoEatTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -2348,10 +2265,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { respawnDelayTicks = 0, maximumRespawns = 0, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => autoRespawnTaskInput({ respawnDelayTicks, maximumRespawns }),
-          catch: (cause) => operationError("SoulFireTasks.autoRespawn", cause),
-        }),
+        autoRespawnTaskInput({ respawnDelayTicks, maximumRespawns }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.autoRespawn", cause)),
+        ),
         (taskInput) =>
           this.start(AutoRespawnTaskSchema, taskInput, AutoRespawnTaskResultSchema, taskOptions),
       );
@@ -2369,13 +2285,10 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { respawnDelayTicks = 0, maximumRespawns = 0, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => autoRespawnTaskInput({ respawnDelayTicks, maximumRespawns }),
-            catch: (cause) => operationError("SoulFireTasks.runAutoRespawn", cause),
-          }),
-          (taskInput) => this.run(AutoRespawnTaskSchema, taskInput, taskOptions),
-        );
+        return Effect.mapBoth(autoRespawnTaskInput({ respawnDelayTicks, maximumRespawns }), {
+          onFailure: (cause) => operationError("SoulFireTasks.runAutoRespawn", cause),
+          onSuccess: (taskInput) => this.run(AutoRespawnTaskSchema, taskInput, taskOptions),
+        });
       }),
     );
   }
@@ -2397,16 +2310,12 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            autoTotemTaskInput({
-              checkIntervalTicks,
-              maximumEquips,
-              completeWhenNoTotem,
-              replaceOccupiedOffhand,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.autoTotem", cause),
-        }),
+        autoTotemTaskInput({
+          checkIntervalTicks,
+          maximumEquips,
+          completeWhenNoTotem,
+          replaceOccupiedOffhand,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.autoTotem", cause))),
         (taskInput) =>
           this.start(AutoTotemTaskSchema, taskInput, AutoTotemTaskResultSchema, taskOptions),
       );
@@ -2430,18 +2339,17 @@ export abstract class GeneratedSoulFireTasks {
           replaceOccupiedOffhand = false,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              autoTotemTaskInput({
-                checkIntervalTicks,
-                maximumEquips,
-                completeWhenNoTotem,
-                replaceOccupiedOffhand,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runAutoTotem", cause),
+        return Effect.mapBoth(
+          autoTotemTaskInput({
+            checkIntervalTicks,
+            maximumEquips,
+            completeWhenNoTotem,
+            replaceOccupiedOffhand,
           }),
-          (taskInput) => this.run(AutoTotemTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runAutoTotem", cause),
+            onSuccess: (taskInput) => this.run(AutoTotemTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -2463,11 +2371,9 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            autoArmorTaskInput({ checkIntervalTicks, maximumEquips, completeWhenNoUpgrade }),
-          catch: (cause) => operationError("SoulFireTasks.autoArmor", cause),
-        }),
+        autoArmorTaskInput({ checkIntervalTicks, maximumEquips, completeWhenNoUpgrade }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.autoArmor", cause)),
+        ),
         (taskInput) =>
           this.start(AutoArmorTaskSchema, taskInput, AutoArmorTaskResultSchema, taskOptions),
       );
@@ -2490,13 +2396,12 @@ export abstract class GeneratedSoulFireTasks {
           completeWhenNoUpgrade = false,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              autoArmorTaskInput({ checkIntervalTicks, maximumEquips, completeWhenNoUpgrade }),
-            catch: (cause) => operationError("SoulFireTasks.runAutoArmor", cause),
-          }),
-          (taskInput) => this.run(AutoArmorTaskSchema, taskInput, taskOptions),
+        return Effect.mapBoth(
+          autoArmorTaskInput({ checkIntervalTicks, maximumEquips, completeWhenNoUpgrade }),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runAutoArmor", cause),
+            onSuccess: (taskInput) => this.run(AutoArmorTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -2524,20 +2429,16 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            collectBlocksTaskInput({
-              blockIds,
-              tags,
-              count,
-              searchRadius,
-              path,
-              avoidSubmergedTargets,
-              requireLineOfSight,
-              targetYRange,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.collectBlocks", cause),
-        }),
+        collectBlocksTaskInput({
+          blockIds,
+          tags,
+          count,
+          searchRadius,
+          path,
+          avoidSubmergedTargets,
+          requireLineOfSight,
+          targetYRange,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.collectBlocks", cause))),
         (taskInput) =>
           this.start(
             CollectBlocksTaskSchema,
@@ -2571,22 +2472,21 @@ export abstract class GeneratedSoulFireTasks {
           targetYRange,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              collectBlocksTaskInput({
-                blockIds,
-                tags,
-                count,
-                searchRadius,
-                path,
-                avoidSubmergedTargets,
-                requireLineOfSight,
-                targetYRange,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runCollectBlocks", cause),
+        return Effect.mapBoth(
+          collectBlocksTaskInput({
+            blockIds,
+            tags,
+            count,
+            searchRadius,
+            path,
+            avoidSubmergedTargets,
+            requireLineOfSight,
+            targetYRange,
           }),
-          (taskInput) => this.run(CollectBlocksTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runCollectBlocks", cause),
+            onSuccess: (taskInput) => this.run(CollectBlocksTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -2607,10 +2507,9 @@ export abstract class GeneratedSoulFireTasks {
     return Effect.suspend(() => {
       const { path, maximumBlocks = 0, ...taskOptions } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () => excavateTaskInput({ from, to, path, maximumBlocks }),
-          catch: (cause) => operationError("SoulFireTasks.excavate", cause),
-        }),
+        excavateTaskInput({ from, to, path, maximumBlocks }).pipe(
+          Effect.mapError((cause) => operationError("SoulFireTasks.excavate", cause)),
+        ),
         (taskInput) =>
           this.start(ExcavateTaskSchema, taskInput, ExcavateTaskResultSchema, taskOptions),
       );
@@ -2632,13 +2531,10 @@ export abstract class GeneratedSoulFireTasks {
     return Stream.unwrap(
       Effect.suspend(() => {
         const { path, maximumBlocks = 0, ...taskOptions } = options;
-        return Effect.map(
-          Effect.try({
-            try: () => excavateTaskInput({ from, to, path, maximumBlocks }),
-            catch: (cause) => operationError("SoulFireTasks.runExcavate", cause),
-          }),
-          (taskInput) => this.run(ExcavateTaskSchema, taskInput, taskOptions),
-        );
+        return Effect.mapBoth(excavateTaskInput({ from, to, path, maximumBlocks }), {
+          onFailure: (cause) => operationError("SoulFireTasks.runExcavate", cause),
+          onSuccess: (taskInput) => this.run(ExcavateTaskSchema, taskInput, taskOptions),
+        });
       }),
     );
   }
@@ -2668,22 +2564,18 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            buildTaskInput({
-              origin,
-              blocks,
-              rotation,
-              mirror,
-              substitutions,
-              path,
-              breakIncorrectBlocks,
-              restoreSelectedSlot,
-              partitionIndex,
-              partitionCount,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.build", cause),
-        }),
+        buildTaskInput({
+          origin,
+          blocks,
+          rotation,
+          mirror,
+          substitutions,
+          path,
+          breakIncorrectBlocks,
+          restoreSelectedSlot,
+          partitionIndex,
+          partitionCount,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.build", cause))),
         (taskInput) => this.start(BuildTaskSchema, taskInput, BuildTaskResultSchema, taskOptions),
       );
     });
@@ -2714,24 +2606,23 @@ export abstract class GeneratedSoulFireTasks {
           partitionCount = 1,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              buildTaskInput({
-                origin,
-                blocks,
-                rotation,
-                mirror,
-                substitutions,
-                path,
-                breakIncorrectBlocks,
-                restoreSelectedSlot,
-                partitionIndex,
-                partitionCount,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runBuild", cause),
+        return Effect.mapBoth(
+          buildTaskInput({
+            origin,
+            blocks,
+            rotation,
+            mirror,
+            substitutions,
+            path,
+            breakIncorrectBlocks,
+            restoreSelectedSlot,
+            partitionIndex,
+            partitionCount,
           }),
-          (taskInput) => this.run(BuildTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runBuild", cause),
+            onSuccess: (taskInput) => this.run(BuildTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -2759,19 +2650,15 @@ export abstract class GeneratedSoulFireTasks {
         ...taskOptions
       } = options;
       return Effect.flatMap(
-        Effect.try({
-          try: () =>
-            maintainLoadoutTaskInput({
-              container,
-              requirements,
-              path,
-              checkIntervalTicks,
-              maximumRebalances,
-              completeWhenSatisfied,
-              closeContainer,
-            }),
-          catch: (cause) => operationError("SoulFireTasks.maintainLoadout", cause),
-        }),
+        maintainLoadoutTaskInput({
+          container,
+          requirements,
+          path,
+          checkIntervalTicks,
+          maximumRebalances,
+          completeWhenSatisfied,
+          closeContainer,
+        }).pipe(Effect.mapError((cause) => operationError("SoulFireTasks.maintainLoadout", cause))),
         (taskInput) =>
           this.start(
             MaintainLoadoutTaskSchema,
@@ -2805,21 +2692,20 @@ export abstract class GeneratedSoulFireTasks {
           closeContainer = true,
           ...taskOptions
         } = options;
-        return Effect.map(
-          Effect.try({
-            try: () =>
-              maintainLoadoutTaskInput({
-                container,
-                requirements,
-                path,
-                checkIntervalTicks,
-                maximumRebalances,
-                completeWhenSatisfied,
-                closeContainer,
-              }),
-            catch: (cause) => operationError("SoulFireTasks.runMaintainLoadout", cause),
+        return Effect.mapBoth(
+          maintainLoadoutTaskInput({
+            container,
+            requirements,
+            path,
+            checkIntervalTicks,
+            maximumRebalances,
+            completeWhenSatisfied,
+            closeContainer,
           }),
-          (taskInput) => this.run(MaintainLoadoutTaskSchema, taskInput, taskOptions),
+          {
+            onFailure: (cause) => operationError("SoulFireTasks.runMaintainLoadout", cause),
+            onSuccess: (taskInput) => this.run(MaintainLoadoutTaskSchema, taskInput, taskOptions),
+          },
         );
       }),
     );
@@ -2830,23 +2716,25 @@ function craftTaskInput(params: {
   recipeId: string;
   count: number;
   station: MessageInitShape<typeof BlockPositionSchema> | undefined;
-}): MessageInitShape<typeof CraftTaskSchema> {
-  const { recipeId, count, station } = params;
-  if (!Number.isInteger(count)) {
-    throw new RangeError("count must be an integer");
-  }
-  if (count < 1) {
-    throw new RangeError("count must be positive");
-  }
-  const taskInput = {
-    recipeId,
-    count,
-    ...(station === undefined ? {} : { station }),
-  };
-  if (taskInput.recipeId.length === 0) {
-    throw new RangeError("recipeId must not be empty");
-  }
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof CraftTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { recipeId, count, station } = params;
+    if (!Number.isInteger(count)) {
+      return yield* new TaskInputError({ message: "count must be an integer" });
+    }
+    if (count < 1) {
+      return yield* new TaskInputError({ message: "count must be positive" });
+    }
+    const taskInput = {
+      recipeId,
+      count,
+      ...(station === undefined ? {} : { station }),
+    };
+    if (taskInput.recipeId.length === 0) {
+      return yield* new TaskInputError({ message: "recipeId must not be empty" });
+    }
+    return taskInput;
+  });
 }
 
 function smeltTaskInput(params: {
@@ -2854,21 +2742,23 @@ function smeltTaskInput(params: {
   count: number;
   fuel: MessageInitShape<typeof ItemSelectorSchema> | undefined;
   station: MessageInitShape<typeof BlockPositionSchema> | undefined;
-}): MessageInitShape<typeof SmeltTaskSchema> {
-  const { input, count, fuel, station } = params;
-  if (!Number.isInteger(count)) {
-    throw new RangeError("count must be an integer");
-  }
-  if (count < 1) {
-    throw new RangeError("count must be positive");
-  }
-  const taskInput = {
-    input,
-    count,
-    ...(fuel === undefined ? {} : { fuel }),
-    ...(station === undefined ? {} : { station }),
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof SmeltTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { input, count, fuel, station } = params;
+    if (!Number.isInteger(count)) {
+      return yield* new TaskInputError({ message: "count must be an integer" });
+    }
+    if (count < 1) {
+      return yield* new TaskInputError({ message: "count must be positive" });
+    }
+    const taskInput = {
+      input,
+      count,
+      ...(fuel === undefined ? {} : { fuel }),
+      ...(station === undefined ? {} : { station }),
+    };
+    return taskInput;
+  });
 }
 
 function brewTaskInput(params: {
@@ -2878,23 +2768,25 @@ function brewTaskInput(params: {
   fuel: MessageInitShape<typeof ItemSelectorSchema> | undefined;
   station: MessageInitShape<typeof BlockPositionSchema> | undefined;
   expectedResult: MessageInitShape<typeof ItemSelectorSchema> | undefined;
-}): MessageInitShape<typeof BrewTaskSchema> {
-  const { input, ingredient, count, fuel, station, expectedResult } = params;
-  if (!Number.isInteger(count)) {
-    throw new RangeError("count must be an integer");
-  }
-  if (count < 1) {
-    throw new RangeError("count must be positive");
-  }
-  const taskInput = {
-    input,
-    ingredient,
-    count,
-    ...(fuel === undefined ? {} : { fuel }),
-    ...(station === undefined ? {} : { station }),
-    ...(expectedResult === undefined ? {} : { expectedResult }),
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof BrewTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { input, ingredient, count, fuel, station, expectedResult } = params;
+    if (!Number.isInteger(count)) {
+      return yield* new TaskInputError({ message: "count must be an integer" });
+    }
+    if (count < 1) {
+      return yield* new TaskInputError({ message: "count must be positive" });
+    }
+    const taskInput = {
+      input,
+      ingredient,
+      count,
+      ...(fuel === undefined ? {} : { fuel }),
+      ...(station === undefined ? {} : { station }),
+      ...(expectedResult === undefined ? {} : { expectedResult }),
+    };
+    return taskInput;
+  });
 }
 
 function villagerTradeTaskInput(params: {
@@ -2902,39 +2794,43 @@ function villagerTradeTaskInput(params: {
   count: number;
   expectedResult: MessageInitShape<typeof ItemSelectorSchema> | undefined;
   closeWhenDone: boolean;
-}): MessageInitShape<typeof VillagerTradeTaskSchema> {
-  const { offerIndex, count, expectedResult, closeWhenDone } = params;
-  if (!Number.isInteger(offerIndex)) {
-    throw new RangeError("offerIndex must be an integer");
-  }
-  if (offerIndex < 0) {
-    throw new RangeError("offerIndex must be non-negative");
-  }
-  if (!Number.isInteger(count)) {
-    throw new RangeError("count must be an integer");
-  }
-  if (count < 1) {
-    throw new RangeError("count must be positive");
-  }
-  const taskInput = {
-    offerIndex,
-    count,
-    ...(expectedResult === undefined ? {} : { expectedResult }),
-    closeWhenDone,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof VillagerTradeTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { offerIndex, count, expectedResult, closeWhenDone } = params;
+    if (!Number.isInteger(offerIndex)) {
+      return yield* new TaskInputError({ message: "offerIndex must be an integer" });
+    }
+    if (offerIndex < 0) {
+      return yield* new TaskInputError({ message: "offerIndex must be non-negative" });
+    }
+    if (!Number.isInteger(count)) {
+      return yield* new TaskInputError({ message: "count must be an integer" });
+    }
+    if (count < 1) {
+      return yield* new TaskInputError({ message: "count must be positive" });
+    }
+    const taskInput = {
+      offerIndex,
+      count,
+      ...(expectedResult === undefined ? {} : { expectedResult }),
+      closeWhenDone,
+    };
+    return taskInput;
+  });
 }
 
 function goToTaskInput(params: {
   goal: MessageInitShape<typeof PathfindGoalSchema>;
   path: MessageInitShape<typeof PathfindOptionsSchema> | undefined;
-}): MessageInitShape<typeof GoToTaskSchema> {
-  const { goal, path } = params;
-  const taskInput = {
-    goal,
-    ...(path === undefined ? {} : { options: path }),
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof GoToTaskSchema>, TaskInputError> {
+  return Effect.sync(() => {
+    const { goal, path } = params;
+    const taskInput = {
+      goal,
+      ...(path === undefined ? {} : { options: path }),
+    };
+    return taskInput;
+  });
 }
 
 function followEntityTaskInput(params: {
@@ -2942,23 +2838,29 @@ function followEntityTaskInput(params: {
   distance: number;
   path: MessageInitShape<typeof PathfindOptionsSchema> | undefined;
   targetUnavailableTimeoutSeconds: number;
-}): MessageInitShape<typeof FollowEntityTaskSchema> {
-  const { target, distance, path, targetUnavailableTimeoutSeconds } = params;
-  if (!Number.isFinite(distance) || distance <= 0) {
-    throw new RangeError("distance must be finite and greater than 0");
-  }
-  if (!Number.isInteger(targetUnavailableTimeoutSeconds)) {
-    throw new RangeError("targetUnavailableTimeoutSeconds must be an integer");
-  }
-  if (targetUnavailableTimeoutSeconds < 0) {
-    throw new RangeError("targetUnavailableTimeoutSeconds must be non-negative");
-  }
-  const taskInput = {
-    target: entityGoal(target, distance),
-    ...(path === undefined ? {} : { options: path }),
-    targetUnavailableTimeoutSeconds,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof FollowEntityTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { target, distance, path, targetUnavailableTimeoutSeconds } = params;
+    if (!Number.isFinite(distance) || distance <= 0) {
+      return yield* new TaskInputError({ message: "distance must be finite and greater than 0" });
+    }
+    if (!Number.isInteger(targetUnavailableTimeoutSeconds)) {
+      return yield* new TaskInputError({
+        message: "targetUnavailableTimeoutSeconds must be an integer",
+      });
+    }
+    if (targetUnavailableTimeoutSeconds < 0) {
+      return yield* new TaskInputError({
+        message: "targetUnavailableTimeoutSeconds must be non-negative",
+      });
+    }
+    const taskInput = {
+      target: yield* entityGoal(target, distance),
+      ...(path === undefined ? {} : { options: path }),
+      targetUnavailableTimeoutSeconds,
+    };
+    return taskInput;
+  });
 }
 
 function attackEntityTaskInput(params: {
@@ -2972,47 +2874,55 @@ function attackEntityTaskInput(params: {
   weapon: MessageInitShape<typeof ItemSelectorSchema> | undefined;
   restoreSelectedSlot: boolean;
   useOffhandShield: boolean;
-}): MessageInitShape<typeof AttackEntityTaskSchema> {
-  const {
-    target,
-    path,
-    attackRange,
-    sprinting,
-    maximumAttacks,
-    targetUnavailableTimeoutSeconds,
-    selectBestWeapon,
-    weapon,
-    restoreSelectedSlot,
-    useOffhandShield,
-  } = params;
-  if (!Number.isFinite(attackRange) || attackRange <= 0 || attackRange > 6) {
-    throw new RangeError("attackRange must be finite and greater than 0 and at most 6");
-  }
-  if (!Number.isInteger(maximumAttacks)) {
-    throw new RangeError("maximumAttacks must be an integer");
-  }
-  if (maximumAttacks < 0) {
-    throw new RangeError("maximumAttacks must be non-negative");
-  }
-  if (!Number.isInteger(targetUnavailableTimeoutSeconds)) {
-    throw new RangeError("targetUnavailableTimeoutSeconds must be an integer");
-  }
-  if (targetUnavailableTimeoutSeconds < 0) {
-    throw new RangeError("targetUnavailableTimeoutSeconds must be non-negative");
-  }
-  const taskInput = {
-    target: entityReference(target),
-    ...(path === undefined ? {} : { options: path }),
-    attackRange,
-    sprinting,
-    maximumAttacks,
-    targetUnavailableTimeoutSeconds,
-    selectBestWeapon,
-    ...(weapon === undefined ? {} : { weapon }),
-    restoreSelectedSlot,
-    useOffhandShield,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof AttackEntityTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      target,
+      path,
+      attackRange,
+      sprinting,
+      maximumAttacks,
+      targetUnavailableTimeoutSeconds,
+      selectBestWeapon,
+      weapon,
+      restoreSelectedSlot,
+      useOffhandShield,
+    } = params;
+    if (!Number.isFinite(attackRange) || attackRange <= 0 || attackRange > 6) {
+      return yield* new TaskInputError({
+        message: "attackRange must be finite and greater than 0 and at most 6",
+      });
+    }
+    if (!Number.isInteger(maximumAttacks)) {
+      return yield* new TaskInputError({ message: "maximumAttacks must be an integer" });
+    }
+    if (maximumAttacks < 0) {
+      return yield* new TaskInputError({ message: "maximumAttacks must be non-negative" });
+    }
+    if (!Number.isInteger(targetUnavailableTimeoutSeconds)) {
+      return yield* new TaskInputError({
+        message: "targetUnavailableTimeoutSeconds must be an integer",
+      });
+    }
+    if (targetUnavailableTimeoutSeconds < 0) {
+      return yield* new TaskInputError({
+        message: "targetUnavailableTimeoutSeconds must be non-negative",
+      });
+    }
+    const taskInput = {
+      target: yield* entityReference(target),
+      ...(path === undefined ? {} : { options: path }),
+      attackRange,
+      sprinting,
+      maximumAttacks,
+      targetUnavailableTimeoutSeconds,
+      selectBestWeapon,
+      ...(weapon === undefined ? {} : { weapon }),
+      restoreSelectedSlot,
+      useOffhandShield,
+    };
+    return taskInput;
+  });
 }
 
 function attackNearestTaskInput(params: {
@@ -3028,60 +2938,66 @@ function attackNearestTaskInput(params: {
   selectBestWeapon: boolean;
   weapon: MessageInitShape<typeof ItemSelectorSchema> | undefined;
   restoreSelectedSlot: boolean;
-}): MessageInitShape<typeof AttackNearestTaskSchema> {
-  const {
-    selector,
-    radius,
-    path,
-    attackRange,
-    sprinting,
-    maximumAttacks,
-    maximumTargets,
-    noTargetTimeoutSeconds,
-    completeWhenNoTarget,
-    selectBestWeapon,
-    weapon,
-    restoreSelectedSlot,
-  } = params;
-  if (!Number.isFinite(radius) || radius <= 0 || radius > 128) {
-    throw new RangeError("radius must be finite and greater than 0 and at most 128");
-  }
-  if (!Number.isFinite(attackRange) || attackRange <= 0 || attackRange > 6) {
-    throw new RangeError("attackRange must be finite and greater than 0 and at most 6");
-  }
-  if (!Number.isInteger(maximumAttacks)) {
-    throw new RangeError("maximumAttacks must be an integer");
-  }
-  if (maximumAttacks < 0) {
-    throw new RangeError("maximumAttacks must be non-negative");
-  }
-  if (!Number.isInteger(maximumTargets)) {
-    throw new RangeError("maximumTargets must be an integer");
-  }
-  if (maximumTargets < 0) {
-    throw new RangeError("maximumTargets must be non-negative");
-  }
-  if (!Number.isInteger(noTargetTimeoutSeconds)) {
-    throw new RangeError("noTargetTimeoutSeconds must be an integer");
-  }
-  if (noTargetTimeoutSeconds < 0) {
-    throw new RangeError("noTargetTimeoutSeconds must be non-negative");
-  }
-  const taskInput = {
-    selector,
-    radius,
-    ...(path === undefined ? {} : { options: path }),
-    attackRange,
-    sprinting,
-    maximumAttacks,
-    maximumTargets,
-    noTargetTimeoutSeconds,
-    completeWhenNoTarget,
-    selectBestWeapon,
-    ...(weapon === undefined ? {} : { weapon }),
-    restoreSelectedSlot,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof AttackNearestTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      selector,
+      radius,
+      path,
+      attackRange,
+      sprinting,
+      maximumAttacks,
+      maximumTargets,
+      noTargetTimeoutSeconds,
+      completeWhenNoTarget,
+      selectBestWeapon,
+      weapon,
+      restoreSelectedSlot,
+    } = params;
+    if (!Number.isFinite(radius) || radius <= 0 || radius > 128) {
+      return yield* new TaskInputError({
+        message: "radius must be finite and greater than 0 and at most 128",
+      });
+    }
+    if (!Number.isFinite(attackRange) || attackRange <= 0 || attackRange > 6) {
+      return yield* new TaskInputError({
+        message: "attackRange must be finite and greater than 0 and at most 6",
+      });
+    }
+    if (!Number.isInteger(maximumAttacks)) {
+      return yield* new TaskInputError({ message: "maximumAttacks must be an integer" });
+    }
+    if (maximumAttacks < 0) {
+      return yield* new TaskInputError({ message: "maximumAttacks must be non-negative" });
+    }
+    if (!Number.isInteger(maximumTargets)) {
+      return yield* new TaskInputError({ message: "maximumTargets must be an integer" });
+    }
+    if (maximumTargets < 0) {
+      return yield* new TaskInputError({ message: "maximumTargets must be non-negative" });
+    }
+    if (!Number.isInteger(noTargetTimeoutSeconds)) {
+      return yield* new TaskInputError({ message: "noTargetTimeoutSeconds must be an integer" });
+    }
+    if (noTargetTimeoutSeconds < 0) {
+      return yield* new TaskInputError({ message: "noTargetTimeoutSeconds must be non-negative" });
+    }
+    const taskInput = {
+      selector,
+      radius,
+      ...(path === undefined ? {} : { options: path }),
+      attackRange,
+      sprinting,
+      maximumAttacks,
+      maximumTargets,
+      noTargetTimeoutSeconds,
+      completeWhenNoTarget,
+      selectBestWeapon,
+      ...(weapon === undefined ? {} : { weapon }),
+      restoreSelectedSlot,
+    };
+    return taskInput;
+  });
 }
 
 function rangedAttackTaskInput(params: {
@@ -3097,62 +3013,70 @@ function rangedAttackTaskInput(params: {
   compensateGravity: boolean;
   strafe: boolean;
   restoreSelectedSlot: boolean;
-}): MessageInitShape<typeof RangedAttackTaskSchema> {
-  const {
-    target,
-    path,
-    minimumRange,
-    maximumRange,
-    maximumShots,
-    targetUnavailableTimeoutSeconds,
-    weapon,
-    bowDrawTicks,
-    leadTarget,
-    compensateGravity,
-    strafe,
-    restoreSelectedSlot,
-  } = params;
-  if (!Number.isFinite(minimumRange) || minimumRange <= 0 || minimumRange >= 64) {
-    throw new RangeError("minimumRange must be finite and greater than 0 and less than 64");
-  }
-  if (!Number.isFinite(maximumRange) || maximumRange <= minimumRange || maximumRange > 64) {
-    throw new RangeError(
-      "maximumRange must be finite and greater than minimumRange and at most 64",
-    );
-  }
-  if (!Number.isInteger(maximumShots)) {
-    throw new RangeError("maximumShots must be an integer");
-  }
-  if (maximumShots < 0) {
-    throw new RangeError("maximumShots must be non-negative");
-  }
-  if (!Number.isInteger(targetUnavailableTimeoutSeconds)) {
-    throw new RangeError("targetUnavailableTimeoutSeconds must be an integer");
-  }
-  if (!EffectNumber.between(targetUnavailableTimeoutSeconds, { minimum: 1, maximum: 3600 })) {
-    throw new RangeError("targetUnavailableTimeoutSeconds must be between 1 and 3,600");
-  }
-  if (!Number.isInteger(bowDrawTicks)) {
-    throw new RangeError("bowDrawTicks must be an integer");
-  }
-  if (!EffectNumber.between(bowDrawTicks, { minimum: 3, maximum: 20 })) {
-    throw new RangeError("bowDrawTicks must be between 3 and 20");
-  }
-  const taskInput = {
-    target: entityReference(target),
-    ...(path === undefined ? {} : { options: path }),
-    minimumRange,
-    maximumRange,
-    maximumShots,
-    targetUnavailableTimeoutSeconds,
-    ...(weapon === undefined ? {} : { weapon }),
-    bowDrawTicks,
-    leadTarget,
-    compensateGravity,
-    strafe,
-    restoreSelectedSlot,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof RangedAttackTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      target,
+      path,
+      minimumRange,
+      maximumRange,
+      maximumShots,
+      targetUnavailableTimeoutSeconds,
+      weapon,
+      bowDrawTicks,
+      leadTarget,
+      compensateGravity,
+      strafe,
+      restoreSelectedSlot,
+    } = params;
+    if (!Number.isFinite(minimumRange) || minimumRange <= 0 || minimumRange >= 64) {
+      return yield* new TaskInputError({
+        message: "minimumRange must be finite and greater than 0 and less than 64",
+      });
+    }
+    if (!Number.isFinite(maximumRange) || maximumRange <= minimumRange || maximumRange > 64) {
+      return yield* new TaskInputError({
+        message: "maximumRange must be finite and greater than minimumRange and at most 64",
+      });
+    }
+    if (!Number.isInteger(maximumShots)) {
+      return yield* new TaskInputError({ message: "maximumShots must be an integer" });
+    }
+    if (maximumShots < 0) {
+      return yield* new TaskInputError({ message: "maximumShots must be non-negative" });
+    }
+    if (!Number.isInteger(targetUnavailableTimeoutSeconds)) {
+      return yield* new TaskInputError({
+        message: "targetUnavailableTimeoutSeconds must be an integer",
+      });
+    }
+    if (!EffectNumber.between(targetUnavailableTimeoutSeconds, { minimum: 1, maximum: 3600 })) {
+      return yield* new TaskInputError({
+        message: "targetUnavailableTimeoutSeconds must be between 1 and 3,600",
+      });
+    }
+    if (!Number.isInteger(bowDrawTicks)) {
+      return yield* new TaskInputError({ message: "bowDrawTicks must be an integer" });
+    }
+    if (!EffectNumber.between(bowDrawTicks, { minimum: 3, maximum: 20 })) {
+      return yield* new TaskInputError({ message: "bowDrawTicks must be between 3 and 20" });
+    }
+    const taskInput = {
+      target: yield* entityReference(target),
+      ...(path === undefined ? {} : { options: path }),
+      minimumRange,
+      maximumRange,
+      maximumShots,
+      targetUnavailableTimeoutSeconds,
+      ...(weapon === undefined ? {} : { weapon }),
+      bowDrawTicks,
+      leadTarget,
+      compensateGravity,
+      strafe,
+      restoreSelectedSlot,
+    };
+    return taskInput;
+  });
 }
 
 function fleeTaskInput(params: {
@@ -3163,46 +3087,50 @@ function fleeTaskInput(params: {
   safeSeconds: number;
   completeWhenSafe: boolean;
   maximumEscapes: number;
-}): MessageInitShape<typeof FleeTaskSchema> {
-  const {
-    threats,
-    triggerRadius,
-    safeDistance,
-    path,
-    safeSeconds,
-    completeWhenSafe,
-    maximumEscapes,
-  } = params;
-  if (!Number.isFinite(triggerRadius) || triggerRadius <= 0 || triggerRadius > 128) {
-    throw new RangeError("triggerRadius must be finite and greater than 0 and at most 128");
-  }
-  if (!Number.isFinite(safeDistance) || safeDistance <= triggerRadius || safeDistance > 128) {
-    throw new RangeError(
-      "safeDistance must be finite and greater than triggerRadius and at most 128",
-    );
-  }
-  if (!Number.isInteger(safeSeconds)) {
-    throw new RangeError("safeSeconds must be an integer");
-  }
-  if (safeSeconds < 1) {
-    throw new RangeError("safeSeconds must be positive");
-  }
-  if (!Number.isInteger(maximumEscapes)) {
-    throw new RangeError("maximumEscapes must be an integer");
-  }
-  if (maximumEscapes < 0) {
-    throw new RangeError("maximumEscapes must be non-negative");
-  }
-  const taskInput = {
-    threats,
-    triggerRadius,
-    safeDistance,
-    ...(path === undefined ? {} : { options: path }),
-    safeSeconds,
-    completeWhenSafe,
-    maximumEscapes,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof FleeTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      threats,
+      triggerRadius,
+      safeDistance,
+      path,
+      safeSeconds,
+      completeWhenSafe,
+      maximumEscapes,
+    } = params;
+    if (!Number.isFinite(triggerRadius) || triggerRadius <= 0 || triggerRadius > 128) {
+      return yield* new TaskInputError({
+        message: "triggerRadius must be finite and greater than 0 and at most 128",
+      });
+    }
+    if (!Number.isFinite(safeDistance) || safeDistance <= triggerRadius || safeDistance > 128) {
+      return yield* new TaskInputError({
+        message: "safeDistance must be finite and greater than triggerRadius and at most 128",
+      });
+    }
+    if (!Number.isInteger(safeSeconds)) {
+      return yield* new TaskInputError({ message: "safeSeconds must be an integer" });
+    }
+    if (safeSeconds < 1) {
+      return yield* new TaskInputError({ message: "safeSeconds must be positive" });
+    }
+    if (!Number.isInteger(maximumEscapes)) {
+      return yield* new TaskInputError({ message: "maximumEscapes must be an integer" });
+    }
+    if (maximumEscapes < 0) {
+      return yield* new TaskInputError({ message: "maximumEscapes must be non-negative" });
+    }
+    const taskInput = {
+      threats,
+      triggerRadius,
+      safeDistance,
+      ...(path === undefined ? {} : { options: path }),
+      safeSeconds,
+      completeWhenSafe,
+      maximumEscapes,
+    };
+    return taskInput;
+  });
 }
 
 function guardTaskInput(params: {
@@ -3221,77 +3149,85 @@ function guardTaskInput(params: {
   selectBestWeapon: boolean;
   weapon: MessageInitShape<typeof ItemSelectorSchema> | undefined;
   restoreSelectedSlot: boolean;
-}): MessageInitShape<typeof GuardTaskSchema> {
-  const {
-    position,
-    threats,
-    guardRadius,
-    maximumPursuitDistance,
-    returnRadius,
-    path,
-    attackRange,
-    sprinting,
-    maximumAttacks,
-    maximumTargets,
-    completeWhenClear,
-    clearSeconds,
-    selectBestWeapon,
-    weapon,
-    restoreSelectedSlot,
-  } = params;
-  if (!Number.isFinite(guardRadius) || guardRadius <= 0 || guardRadius > 128) {
-    throw new RangeError("guardRadius must be finite and greater than 0 and at most 128");
-  }
-  if (
-    !Number.isFinite(maximumPursuitDistance) ||
-    !EffectNumber.between(maximumPursuitDistance, { minimum: guardRadius, maximum: 256 })
-  ) {
-    throw new RangeError(
-      "maximumPursuitDistance must be finite and at least guardRadius and at most 256",
-    );
-  }
-  if (!Number.isFinite(returnRadius) || returnRadius <= 0 || returnRadius > guardRadius) {
-    throw new RangeError("returnRadius must be finite and greater than 0 and at most guardRadius");
-  }
-  if (!Number.isFinite(attackRange) || attackRange <= 0 || attackRange > 6) {
-    throw new RangeError("attackRange must be finite and greater than 0 and at most 6");
-  }
-  if (!Number.isInteger(maximumAttacks)) {
-    throw new RangeError("maximumAttacks must be an integer");
-  }
-  if (maximumAttacks < 0) {
-    throw new RangeError("maximumAttacks must be non-negative");
-  }
-  if (!Number.isInteger(maximumTargets)) {
-    throw new RangeError("maximumTargets must be an integer");
-  }
-  if (maximumTargets < 0) {
-    throw new RangeError("maximumTargets must be non-negative");
-  }
-  if (!Number.isInteger(clearSeconds)) {
-    throw new RangeError("clearSeconds must be an integer");
-  }
-  if (clearSeconds < 1) {
-    throw new RangeError("clearSeconds must be positive");
-  }
-  const taskInput = {
-    subject: { case: "position" as const, value: position },
-    threats,
-    guardRadius,
-    maximumPursuitDistance,
-    returnRadius,
-    ...(path === undefined ? {} : { options: path }),
-    attackRange,
-    sprinting,
-    maximumAttacks,
-    maximumTargets,
-    completeWhenClear,
-    clearSeconds,
-    selectBestWeapon,
-    ...(weapon === undefined ? {} : { weapon }),
-    restoreSelectedSlot,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof GuardTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      position,
+      threats,
+      guardRadius,
+      maximumPursuitDistance,
+      returnRadius,
+      path,
+      attackRange,
+      sprinting,
+      maximumAttacks,
+      maximumTargets,
+      completeWhenClear,
+      clearSeconds,
+      selectBestWeapon,
+      weapon,
+      restoreSelectedSlot,
+    } = params;
+    if (!Number.isFinite(guardRadius) || guardRadius <= 0 || guardRadius > 128) {
+      return yield* new TaskInputError({
+        message: "guardRadius must be finite and greater than 0 and at most 128",
+      });
+    }
+    if (
+      !Number.isFinite(maximumPursuitDistance) ||
+      !EffectNumber.between(maximumPursuitDistance, { minimum: guardRadius, maximum: 256 })
+    ) {
+      return yield* new TaskInputError({
+        message: "maximumPursuitDistance must be finite and at least guardRadius and at most 256",
+      });
+    }
+    if (!Number.isFinite(returnRadius) || returnRadius <= 0 || returnRadius > guardRadius) {
+      return yield* new TaskInputError({
+        message: "returnRadius must be finite and greater than 0 and at most guardRadius",
+      });
+    }
+    if (!Number.isFinite(attackRange) || attackRange <= 0 || attackRange > 6) {
+      return yield* new TaskInputError({
+        message: "attackRange must be finite and greater than 0 and at most 6",
+      });
+    }
+    if (!Number.isInteger(maximumAttacks)) {
+      return yield* new TaskInputError({ message: "maximumAttacks must be an integer" });
+    }
+    if (maximumAttacks < 0) {
+      return yield* new TaskInputError({ message: "maximumAttacks must be non-negative" });
+    }
+    if (!Number.isInteger(maximumTargets)) {
+      return yield* new TaskInputError({ message: "maximumTargets must be an integer" });
+    }
+    if (maximumTargets < 0) {
+      return yield* new TaskInputError({ message: "maximumTargets must be non-negative" });
+    }
+    if (!Number.isInteger(clearSeconds)) {
+      return yield* new TaskInputError({ message: "clearSeconds must be an integer" });
+    }
+    if (clearSeconds < 1) {
+      return yield* new TaskInputError({ message: "clearSeconds must be positive" });
+    }
+    const taskInput = {
+      subject: { case: "position" as const, value: position },
+      threats,
+      guardRadius,
+      maximumPursuitDistance,
+      returnRadius,
+      ...(path === undefined ? {} : { options: path }),
+      attackRange,
+      sprinting,
+      maximumAttacks,
+      maximumTargets,
+      completeWhenClear,
+      clearSeconds,
+      selectBestWeapon,
+      ...(weapon === undefined ? {} : { weapon }),
+      restoreSelectedSlot,
+    };
+    return taskInput;
+  });
 }
 
 function protectTaskInput(params: {
@@ -3310,77 +3246,85 @@ function protectTaskInput(params: {
   selectBestWeapon: boolean;
   weapon: MessageInitShape<typeof ItemSelectorSchema> | undefined;
   restoreSelectedSlot: boolean;
-}): MessageInitShape<typeof GuardTaskSchema> {
-  const {
-    entity,
-    threats,
-    guardRadius,
-    maximumPursuitDistance,
-    returnRadius,
-    path,
-    attackRange,
-    sprinting,
-    maximumAttacks,
-    maximumTargets,
-    completeWhenClear,
-    clearSeconds,
-    selectBestWeapon,
-    weapon,
-    restoreSelectedSlot,
-  } = params;
-  if (!Number.isFinite(guardRadius) || guardRadius <= 0 || guardRadius > 128) {
-    throw new RangeError("guardRadius must be finite and greater than 0 and at most 128");
-  }
-  if (
-    !Number.isFinite(maximumPursuitDistance) ||
-    !EffectNumber.between(maximumPursuitDistance, { minimum: guardRadius, maximum: 256 })
-  ) {
-    throw new RangeError(
-      "maximumPursuitDistance must be finite and at least guardRadius and at most 256",
-    );
-  }
-  if (!Number.isFinite(returnRadius) || returnRadius <= 0 || returnRadius > guardRadius) {
-    throw new RangeError("returnRadius must be finite and greater than 0 and at most guardRadius");
-  }
-  if (!Number.isFinite(attackRange) || attackRange <= 0 || attackRange > 6) {
-    throw new RangeError("attackRange must be finite and greater than 0 and at most 6");
-  }
-  if (!Number.isInteger(maximumAttacks)) {
-    throw new RangeError("maximumAttacks must be an integer");
-  }
-  if (maximumAttacks < 0) {
-    throw new RangeError("maximumAttacks must be non-negative");
-  }
-  if (!Number.isInteger(maximumTargets)) {
-    throw new RangeError("maximumTargets must be an integer");
-  }
-  if (maximumTargets < 0) {
-    throw new RangeError("maximumTargets must be non-negative");
-  }
-  if (!Number.isInteger(clearSeconds)) {
-    throw new RangeError("clearSeconds must be an integer");
-  }
-  if (clearSeconds < 1) {
-    throw new RangeError("clearSeconds must be positive");
-  }
-  const taskInput = {
-    subject: { case: "entity" as const, value: entityReference(entity) },
-    threats,
-    guardRadius,
-    maximumPursuitDistance,
-    returnRadius,
-    ...(path === undefined ? {} : { options: path }),
-    attackRange,
-    sprinting,
-    maximumAttacks,
-    maximumTargets,
-    completeWhenClear,
-    clearSeconds,
-    selectBestWeapon,
-    ...(weapon === undefined ? {} : { weapon }),
-    restoreSelectedSlot,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof GuardTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      entity,
+      threats,
+      guardRadius,
+      maximumPursuitDistance,
+      returnRadius,
+      path,
+      attackRange,
+      sprinting,
+      maximumAttacks,
+      maximumTargets,
+      completeWhenClear,
+      clearSeconds,
+      selectBestWeapon,
+      weapon,
+      restoreSelectedSlot,
+    } = params;
+    if (!Number.isFinite(guardRadius) || guardRadius <= 0 || guardRadius > 128) {
+      return yield* new TaskInputError({
+        message: "guardRadius must be finite and greater than 0 and at most 128",
+      });
+    }
+    if (
+      !Number.isFinite(maximumPursuitDistance) ||
+      !EffectNumber.between(maximumPursuitDistance, { minimum: guardRadius, maximum: 256 })
+    ) {
+      return yield* new TaskInputError({
+        message: "maximumPursuitDistance must be finite and at least guardRadius and at most 256",
+      });
+    }
+    if (!Number.isFinite(returnRadius) || returnRadius <= 0 || returnRadius > guardRadius) {
+      return yield* new TaskInputError({
+        message: "returnRadius must be finite and greater than 0 and at most guardRadius",
+      });
+    }
+    if (!Number.isFinite(attackRange) || attackRange <= 0 || attackRange > 6) {
+      return yield* new TaskInputError({
+        message: "attackRange must be finite and greater than 0 and at most 6",
+      });
+    }
+    if (!Number.isInteger(maximumAttacks)) {
+      return yield* new TaskInputError({ message: "maximumAttacks must be an integer" });
+    }
+    if (maximumAttacks < 0) {
+      return yield* new TaskInputError({ message: "maximumAttacks must be non-negative" });
+    }
+    if (!Number.isInteger(maximumTargets)) {
+      return yield* new TaskInputError({ message: "maximumTargets must be an integer" });
+    }
+    if (maximumTargets < 0) {
+      return yield* new TaskInputError({ message: "maximumTargets must be non-negative" });
+    }
+    if (!Number.isInteger(clearSeconds)) {
+      return yield* new TaskInputError({ message: "clearSeconds must be an integer" });
+    }
+    if (clearSeconds < 1) {
+      return yield* new TaskInputError({ message: "clearSeconds must be positive" });
+    }
+    const taskInput = {
+      subject: { case: "entity" as const, value: yield* entityReference(entity) },
+      threats,
+      guardRadius,
+      maximumPursuitDistance,
+      returnRadius,
+      ...(path === undefined ? {} : { options: path }),
+      attackRange,
+      sprinting,
+      maximumAttacks,
+      maximumTargets,
+      completeWhenClear,
+      clearSeconds,
+      selectBestWeapon,
+      ...(weapon === undefined ? {} : { weapon }),
+      restoreSelectedSlot,
+    };
+    return taskInput;
+  });
 }
 
 function sleepTaskInput(params: {
@@ -3389,28 +3333,32 @@ function sleepTaskInput(params: {
   path: MessageInitShape<typeof PathfindOptionsSchema> | undefined;
   waitUntilPossible: boolean;
   retryIntervalTicks: number;
-}): MessageInitShape<typeof SleepTaskSchema> {
-  const { bed, searchRadius, path, waitUntilPossible, retryIntervalTicks } = params;
-  if (!Number.isInteger(searchRadius)) {
-    throw new RangeError("searchRadius must be an integer");
-  }
-  if (!EffectNumber.between(searchRadius, { minimum: 1, maximum: 32 })) {
-    throw new RangeError("searchRadius must be between 1 and 32");
-  }
-  if (!Number.isInteger(retryIntervalTicks)) {
-    throw new RangeError("retryIntervalTicks must be an integer");
-  }
-  if (!EffectNumber.between(retryIntervalTicks, { minimum: 1, maximum: 1200 })) {
-    throw new RangeError("retryIntervalTicks must be between 1 and 1,200");
-  }
-  const taskInput = {
-    ...(bed === undefined ? {} : { bed }),
-    searchRadius,
-    ...(path === undefined ? {} : { options: path }),
-    waitUntilPossible,
-    retryIntervalTicks,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof SleepTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { bed, searchRadius, path, waitUntilPossible, retryIntervalTicks } = params;
+    if (!Number.isInteger(searchRadius)) {
+      return yield* new TaskInputError({ message: "searchRadius must be an integer" });
+    }
+    if (!EffectNumber.between(searchRadius, { minimum: 1, maximum: 32 })) {
+      return yield* new TaskInputError({ message: "searchRadius must be between 1 and 32" });
+    }
+    if (!Number.isInteger(retryIntervalTicks)) {
+      return yield* new TaskInputError({ message: "retryIntervalTicks must be an integer" });
+    }
+    if (!EffectNumber.between(retryIntervalTicks, { minimum: 1, maximum: 1200 })) {
+      return yield* new TaskInputError({
+        message: "retryIntervalTicks must be between 1 and 1,200",
+      });
+    }
+    const taskInput = {
+      ...(bed === undefined ? {} : { bed }),
+      searchRadius,
+      ...(path === undefined ? {} : { options: path }),
+      waitUntilPossible,
+      retryIntervalTicks,
+    };
+    return taskInput;
+  });
 }
 
 function fishTaskInput(params: {
@@ -3421,50 +3369,54 @@ function fishTaskInput(params: {
   completeWhenNoRod: boolean;
   restoreSelectedSlot: boolean;
   maximumFailedCasts: number;
-}): MessageInitShape<typeof FishTaskSchema> {
-  const {
-    maximumCatches,
-    rod,
-    castTimeoutTicks,
-    biteTimeoutTicks,
-    completeWhenNoRod,
-    restoreSelectedSlot,
-    maximumFailedCasts,
-  } = params;
-  if (!Number.isInteger(maximumCatches)) {
-    throw new RangeError("maximumCatches must be an integer");
-  }
-  if (maximumCatches < 0) {
-    throw new RangeError("maximumCatches must be non-negative");
-  }
-  if (!Number.isInteger(castTimeoutTicks)) {
-    throw new RangeError("castTimeoutTicks must be an integer");
-  }
-  if (!EffectNumber.between(castTimeoutTicks, { minimum: 1, maximum: 1200 })) {
-    throw new RangeError("castTimeoutTicks must be between 1 and 1,200");
-  }
-  if (!Number.isInteger(biteTimeoutTicks)) {
-    throw new RangeError("biteTimeoutTicks must be an integer");
-  }
-  if (!EffectNumber.between(biteTimeoutTicks, { minimum: 1, maximum: 72_000 })) {
-    throw new RangeError("biteTimeoutTicks must be between 1 and 72,000");
-  }
-  if (!Number.isInteger(maximumFailedCasts)) {
-    throw new RangeError("maximumFailedCasts must be an integer");
-  }
-  if (maximumFailedCasts < 0) {
-    throw new RangeError("maximumFailedCasts must be non-negative");
-  }
-  const taskInput = {
-    maximumCatches,
-    ...(rod === undefined ? {} : { rod }),
-    castTimeoutTicks,
-    biteTimeoutTicks,
-    completeWhenNoRod,
-    restoreSelectedSlot,
-    maximumFailedCasts,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof FishTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      maximumCatches,
+      rod,
+      castTimeoutTicks,
+      biteTimeoutTicks,
+      completeWhenNoRod,
+      restoreSelectedSlot,
+      maximumFailedCasts,
+    } = params;
+    if (!Number.isInteger(maximumCatches)) {
+      return yield* new TaskInputError({ message: "maximumCatches must be an integer" });
+    }
+    if (maximumCatches < 0) {
+      return yield* new TaskInputError({ message: "maximumCatches must be non-negative" });
+    }
+    if (!Number.isInteger(castTimeoutTicks)) {
+      return yield* new TaskInputError({ message: "castTimeoutTicks must be an integer" });
+    }
+    if (!EffectNumber.between(castTimeoutTicks, { minimum: 1, maximum: 1200 })) {
+      return yield* new TaskInputError({ message: "castTimeoutTicks must be between 1 and 1,200" });
+    }
+    if (!Number.isInteger(biteTimeoutTicks)) {
+      return yield* new TaskInputError({ message: "biteTimeoutTicks must be an integer" });
+    }
+    if (!EffectNumber.between(biteTimeoutTicks, { minimum: 1, maximum: 72_000 })) {
+      return yield* new TaskInputError({
+        message: "biteTimeoutTicks must be between 1 and 72,000",
+      });
+    }
+    if (!Number.isInteger(maximumFailedCasts)) {
+      return yield* new TaskInputError({ message: "maximumFailedCasts must be an integer" });
+    }
+    if (maximumFailedCasts < 0) {
+      return yield* new TaskInputError({ message: "maximumFailedCasts must be non-negative" });
+    }
+    const taskInput = {
+      maximumCatches,
+      ...(rod === undefined ? {} : { rod }),
+      castTimeoutTicks,
+      biteTimeoutTicks,
+      completeWhenNoRod,
+      restoreSelectedSlot,
+      maximumFailedCasts,
+    };
+    return taskInput;
+  });
 }
 
 function farmTaskInput(params: {
@@ -3477,48 +3429,52 @@ function farmTaskInput(params: {
   path: MessageInitShape<typeof PathfindOptionsSchema> | undefined;
   rescanIntervalTicks: number;
   restoreSelectedSlot: boolean;
-}): MessageInitShape<typeof FarmTaskSchema> {
-  const {
-    cropIds,
-    center,
-    radius,
-    maximumHarvests,
-    replant,
-    completeWhenNoMatureCrops,
-    path,
-    rescanIntervalTicks,
-    restoreSelectedSlot,
-  } = params;
-  if (!Number.isInteger(radius)) {
-    throw new RangeError("radius must be an integer");
-  }
-  if (!EffectNumber.between(radius, { minimum: 1, maximum: 48 })) {
-    throw new RangeError("radius must be between 1 and 48");
-  }
-  if (!Number.isInteger(maximumHarvests)) {
-    throw new RangeError("maximumHarvests must be an integer");
-  }
-  if (maximumHarvests < 0) {
-    throw new RangeError("maximumHarvests must be non-negative");
-  }
-  if (!Number.isInteger(rescanIntervalTicks)) {
-    throw new RangeError("rescanIntervalTicks must be an integer");
-  }
-  if (!EffectNumber.between(rescanIntervalTicks, { minimum: 1, maximum: 72_000 })) {
-    throw new RangeError("rescanIntervalTicks must be between 1 and 72,000");
-  }
-  const taskInput = {
-    cropIds: [...cropIds],
-    ...(center === undefined ? {} : { center }),
-    radius,
-    maximumHarvests,
-    replant,
-    completeWhenNoMatureCrops,
-    ...(path === undefined ? {} : { options: path }),
-    rescanIntervalTicks,
-    restoreSelectedSlot,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof FarmTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      cropIds,
+      center,
+      radius,
+      maximumHarvests,
+      replant,
+      completeWhenNoMatureCrops,
+      path,
+      rescanIntervalTicks,
+      restoreSelectedSlot,
+    } = params;
+    if (!Number.isInteger(radius)) {
+      return yield* new TaskInputError({ message: "radius must be an integer" });
+    }
+    if (!EffectNumber.between(radius, { minimum: 1, maximum: 48 })) {
+      return yield* new TaskInputError({ message: "radius must be between 1 and 48" });
+    }
+    if (!Number.isInteger(maximumHarvests)) {
+      return yield* new TaskInputError({ message: "maximumHarvests must be an integer" });
+    }
+    if (maximumHarvests < 0) {
+      return yield* new TaskInputError({ message: "maximumHarvests must be non-negative" });
+    }
+    if (!Number.isInteger(rescanIntervalTicks)) {
+      return yield* new TaskInputError({ message: "rescanIntervalTicks must be an integer" });
+    }
+    if (!EffectNumber.between(rescanIntervalTicks, { minimum: 1, maximum: 72_000 })) {
+      return yield* new TaskInputError({
+        message: "rescanIntervalTicks must be between 1 and 72,000",
+      });
+    }
+    const taskInput = {
+      cropIds: [...cropIds],
+      ...(center === undefined ? {} : { center }),
+      radius,
+      maximumHarvests,
+      replant,
+      completeWhenNoMatureCrops,
+      ...(path === undefined ? {} : { options: path }),
+      rescanIntervalTicks,
+      restoreSelectedSlot,
+    };
+    return taskInput;
+  });
 }
 
 function breedTaskInput(params: {
@@ -3533,58 +3489,64 @@ function breedTaskInput(params: {
   rescanIntervalTicks: number;
   breedingTimeoutTicks: number;
   restoreSelectedSlot: boolean;
-}): MessageInitShape<typeof BreedTaskSchema> {
-  const {
-    animals,
-    food,
-    center,
-    radius,
-    maximumPairs,
-    completeWhenNoPair,
-    completeWhenNoFood,
-    path,
-    rescanIntervalTicks,
-    breedingTimeoutTicks,
-    restoreSelectedSlot,
-  } = params;
-  if (!Number.isInteger(radius)) {
-    throw new RangeError("radius must be an integer");
-  }
-  if (!EffectNumber.between(radius, { minimum: 1, maximum: 64 })) {
-    throw new RangeError("radius must be between 1 and 64");
-  }
-  if (!Number.isInteger(maximumPairs)) {
-    throw new RangeError("maximumPairs must be an integer");
-  }
-  if (maximumPairs < 0) {
-    throw new RangeError("maximumPairs must be non-negative");
-  }
-  if (!Number.isInteger(rescanIntervalTicks)) {
-    throw new RangeError("rescanIntervalTicks must be an integer");
-  }
-  if (!EffectNumber.between(rescanIntervalTicks, { minimum: 1, maximum: 72_000 })) {
-    throw new RangeError("rescanIntervalTicks must be between 1 and 72,000");
-  }
-  if (!Number.isInteger(breedingTimeoutTicks)) {
-    throw new RangeError("breedingTimeoutTicks must be an integer");
-  }
-  if (!EffectNumber.between(breedingTimeoutTicks, { minimum: 1, maximum: 1200 })) {
-    throw new RangeError("breedingTimeoutTicks must be between 1 and 1,200");
-  }
-  const taskInput = {
-    ...(animals === undefined ? {} : { animals }),
-    ...(food === undefined ? {} : { food }),
-    ...(center === undefined ? {} : { center }),
-    radius,
-    maximumPairs,
-    completeWhenNoPair,
-    completeWhenNoFood,
-    ...(path === undefined ? {} : { options: path }),
-    rescanIntervalTicks,
-    breedingTimeoutTicks,
-    restoreSelectedSlot,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof BreedTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      animals,
+      food,
+      center,
+      radius,
+      maximumPairs,
+      completeWhenNoPair,
+      completeWhenNoFood,
+      path,
+      rescanIntervalTicks,
+      breedingTimeoutTicks,
+      restoreSelectedSlot,
+    } = params;
+    if (!Number.isInteger(radius)) {
+      return yield* new TaskInputError({ message: "radius must be an integer" });
+    }
+    if (!EffectNumber.between(radius, { minimum: 1, maximum: 64 })) {
+      return yield* new TaskInputError({ message: "radius must be between 1 and 64" });
+    }
+    if (!Number.isInteger(maximumPairs)) {
+      return yield* new TaskInputError({ message: "maximumPairs must be an integer" });
+    }
+    if (maximumPairs < 0) {
+      return yield* new TaskInputError({ message: "maximumPairs must be non-negative" });
+    }
+    if (!Number.isInteger(rescanIntervalTicks)) {
+      return yield* new TaskInputError({ message: "rescanIntervalTicks must be an integer" });
+    }
+    if (!EffectNumber.between(rescanIntervalTicks, { minimum: 1, maximum: 72_000 })) {
+      return yield* new TaskInputError({
+        message: "rescanIntervalTicks must be between 1 and 72,000",
+      });
+    }
+    if (!Number.isInteger(breedingTimeoutTicks)) {
+      return yield* new TaskInputError({ message: "breedingTimeoutTicks must be an integer" });
+    }
+    if (!EffectNumber.between(breedingTimeoutTicks, { minimum: 1, maximum: 1200 })) {
+      return yield* new TaskInputError({
+        message: "breedingTimeoutTicks must be between 1 and 1,200",
+      });
+    }
+    const taskInput = {
+      ...(animals === undefined ? {} : { animals }),
+      ...(food === undefined ? {} : { food }),
+      ...(center === undefined ? {} : { center }),
+      radius,
+      maximumPairs,
+      completeWhenNoPair,
+      completeWhenNoFood,
+      ...(path === undefined ? {} : { options: path }),
+      rescanIntervalTicks,
+      breedingTimeoutTicks,
+      restoreSelectedSlot,
+    };
+    return taskInput;
+  });
 }
 
 function exploreTaskInput(params: {
@@ -3595,41 +3557,45 @@ function exploreTaskInput(params: {
   path: MessageInitShape<typeof PathfindOptionsSchema> | undefined;
   returnToOrigin: boolean;
   purpose: string;
-}): MessageInitShape<typeof ExploreTaskSchema> {
-  const { origin, radius, waypointSpacing, maximumWaypoints, path, returnToOrigin, purpose } =
-    params;
-  if (!Number.isInteger(radius)) {
-    throw new RangeError("radius must be an integer");
-  }
-  if (!EffectNumber.between(radius, { minimum: 1, maximum: 4096 })) {
-    throw new RangeError("radius must be between 1 and 4,096");
-  }
-  if (!Number.isInteger(waypointSpacing)) {
-    throw new RangeError("waypointSpacing must be an integer");
-  }
-  if (!EffectNumber.between(waypointSpacing, { minimum: 8, maximum: 512 })) {
-    throw new RangeError("waypointSpacing must be between 8 and 512");
-  }
-  if (!Number.isInteger(maximumWaypoints)) {
-    throw new RangeError("maximumWaypoints must be an integer");
-  }
-  if (maximumWaypoints < 0) {
-    throw new RangeError("maximumWaypoints must be non-negative");
-  }
-  const taskInput = {
-    ...(origin === undefined ? {} : { origin }),
-    radius,
-    waypointSpacing,
-    maximumWaypoints,
-    ...(path === undefined ? {} : { options: path }),
-    returnToOrigin,
-    purpose,
-  };
-  if (taskInput.purpose.length === 0 || taskInput.purpose.length > 64) {
-    throw new RangeError("purpose must contain between 1 and 64 characters");
-  }
-  validateExploreTask(taskInput);
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof ExploreTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { origin, radius, waypointSpacing, maximumWaypoints, path, returnToOrigin, purpose } =
+      params;
+    if (!Number.isInteger(radius)) {
+      return yield* new TaskInputError({ message: "radius must be an integer" });
+    }
+    if (!EffectNumber.between(radius, { minimum: 1, maximum: 4096 })) {
+      return yield* new TaskInputError({ message: "radius must be between 1 and 4,096" });
+    }
+    if (!Number.isInteger(waypointSpacing)) {
+      return yield* new TaskInputError({ message: "waypointSpacing must be an integer" });
+    }
+    if (!EffectNumber.between(waypointSpacing, { minimum: 8, maximum: 512 })) {
+      return yield* new TaskInputError({ message: "waypointSpacing must be between 8 and 512" });
+    }
+    if (!Number.isInteger(maximumWaypoints)) {
+      return yield* new TaskInputError({ message: "maximumWaypoints must be an integer" });
+    }
+    if (maximumWaypoints < 0) {
+      return yield* new TaskInputError({ message: "maximumWaypoints must be non-negative" });
+    }
+    const taskInput = {
+      ...(origin === undefined ? {} : { origin }),
+      radius,
+      waypointSpacing,
+      maximumWaypoints,
+      ...(path === undefined ? {} : { options: path }),
+      returnToOrigin,
+      purpose,
+    };
+    if (taskInput.purpose.length === 0 || taskInput.purpose.length > 64) {
+      return yield* new TaskInputError({
+        message: "purpose must contain between 1 and 64 characters",
+      });
+    }
+    yield* validateExploreTask(taskInput);
+    return taskInput;
+  });
 }
 
 function stashTaskInput(params: {
@@ -3637,19 +3603,23 @@ function stashTaskInput(params: {
   operations: readonly ContainerTransferSpec[];
   path: MessageInitShape<typeof PathfindOptionsSchema> | undefined;
   closeContainer: boolean;
-}): MessageInitShape<typeof ContainerTransferTaskSchema> {
-  const { container, operations, path, closeContainer } = params;
-  const taskInput = {
-    container,
-    operations: containerTransferOperations(operations),
-    ...(path === undefined ? {} : { options: path }),
-    closeContainer,
-    direction: ContainerTransferDirection.DEPOSIT,
-  };
-  if (taskInput.operations.length === 0 || taskInput.operations.length > 64) {
-    throw new RangeError("operations must contain between 1 and 64 items");
-  }
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof ContainerTransferTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { container, operations, path, closeContainer } = params;
+    const taskInput = {
+      container,
+      operations: yield* containerTransferOperations(operations),
+      ...(path === undefined ? {} : { options: path }),
+      closeContainer,
+      direction: ContainerTransferDirection.DEPOSIT,
+    };
+    if (taskInput.operations.length === 0 || taskInput.operations.length > 64) {
+      return yield* new TaskInputError({
+        message: "operations must contain between 1 and 64 items",
+      });
+    }
+    return taskInput;
+  });
 }
 
 function withdrawTaskInput(params: {
@@ -3657,19 +3627,23 @@ function withdrawTaskInput(params: {
   operations: readonly ContainerTransferSpec[];
   path: MessageInitShape<typeof PathfindOptionsSchema> | undefined;
   closeContainer: boolean;
-}): MessageInitShape<typeof ContainerTransferTaskSchema> {
-  const { container, operations, path, closeContainer } = params;
-  const taskInput = {
-    container,
-    operations: containerTransferOperations(operations),
-    ...(path === undefined ? {} : { options: path }),
-    closeContainer,
-    direction: ContainerTransferDirection.WITHDRAW,
-  };
-  if (taskInput.operations.length === 0 || taskInput.operations.length > 64) {
-    throw new RangeError("operations must contain between 1 and 64 items");
-  }
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof ContainerTransferTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { container, operations, path, closeContainer } = params;
+    const taskInput = {
+      container,
+      operations: yield* containerTransferOperations(operations),
+      ...(path === undefined ? {} : { options: path }),
+      closeContainer,
+      direction: ContainerTransferDirection.WITHDRAW,
+    };
+    if (taskInput.operations.length === 0 || taskInput.operations.length > 64) {
+      return yield* new TaskInputError({
+        message: "operations must contain between 1 and 64 items",
+      });
+    }
+    return taskInput;
+  });
 }
 
 function autoEatTaskInput(params: {
@@ -3679,66 +3653,70 @@ function autoEatTaskInput(params: {
   maximumMeals: number;
   completeWhenNoFood: boolean;
   restoreSelectedSlot: boolean;
-}): MessageInitShape<typeof AutoEatTaskSchema> {
-  const {
-    foodItemIds,
-    foodLevel,
-    checkIntervalTicks,
-    maximumMeals,
-    completeWhenNoFood,
-    restoreSelectedSlot,
-  } = params;
-  if (!Number.isInteger(foodLevel)) {
-    throw new RangeError("foodLevel must be an integer");
-  }
-  if (!EffectNumber.between(foodLevel, { minimum: 0, maximum: 20 })) {
-    throw new RangeError("foodLevel must be between 0 and 20");
-  }
-  if (!Number.isInteger(checkIntervalTicks)) {
-    throw new RangeError("checkIntervalTicks must be an integer");
-  }
-  if (checkIntervalTicks < 1) {
-    throw new RangeError("checkIntervalTicks must be positive");
-  }
-  if (!Number.isInteger(maximumMeals)) {
-    throw new RangeError("maximumMeals must be an integer");
-  }
-  if (maximumMeals < 0) {
-    throw new RangeError("maximumMeals must be non-negative");
-  }
-  const taskInput = {
-    foodItemIds: [...foodItemIds],
-    foodLevel,
-    checkIntervalTicks,
-    maximumMeals,
-    completeWhenNoFood,
-    restoreSelectedSlot,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof AutoEatTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      foodItemIds,
+      foodLevel,
+      checkIntervalTicks,
+      maximumMeals,
+      completeWhenNoFood,
+      restoreSelectedSlot,
+    } = params;
+    if (!Number.isInteger(foodLevel)) {
+      return yield* new TaskInputError({ message: "foodLevel must be an integer" });
+    }
+    if (!EffectNumber.between(foodLevel, { minimum: 0, maximum: 20 })) {
+      return yield* new TaskInputError({ message: "foodLevel must be between 0 and 20" });
+    }
+    if (!Number.isInteger(checkIntervalTicks)) {
+      return yield* new TaskInputError({ message: "checkIntervalTicks must be an integer" });
+    }
+    if (checkIntervalTicks < 1) {
+      return yield* new TaskInputError({ message: "checkIntervalTicks must be positive" });
+    }
+    if (!Number.isInteger(maximumMeals)) {
+      return yield* new TaskInputError({ message: "maximumMeals must be an integer" });
+    }
+    if (maximumMeals < 0) {
+      return yield* new TaskInputError({ message: "maximumMeals must be non-negative" });
+    }
+    const taskInput = {
+      foodItemIds: [...foodItemIds],
+      foodLevel,
+      checkIntervalTicks,
+      maximumMeals,
+      completeWhenNoFood,
+      restoreSelectedSlot,
+    };
+    return taskInput;
+  });
 }
 
 function autoRespawnTaskInput(params: {
   respawnDelayTicks: number;
   maximumRespawns: number;
-}): MessageInitShape<typeof AutoRespawnTaskSchema> {
-  const { respawnDelayTicks, maximumRespawns } = params;
-  if (!Number.isInteger(respawnDelayTicks)) {
-    throw new RangeError("respawnDelayTicks must be an integer");
-  }
-  if (respawnDelayTicks < 0) {
-    throw new RangeError("respawnDelayTicks must be non-negative");
-  }
-  if (!Number.isInteger(maximumRespawns)) {
-    throw new RangeError("maximumRespawns must be an integer");
-  }
-  if (maximumRespawns < 0) {
-    throw new RangeError("maximumRespawns must be non-negative");
-  }
-  const taskInput = {
-    respawnDelayTicks,
-    maximumRespawns,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof AutoRespawnTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { respawnDelayTicks, maximumRespawns } = params;
+    if (!Number.isInteger(respawnDelayTicks)) {
+      return yield* new TaskInputError({ message: "respawnDelayTicks must be an integer" });
+    }
+    if (respawnDelayTicks < 0) {
+      return yield* new TaskInputError({ message: "respawnDelayTicks must be non-negative" });
+    }
+    if (!Number.isInteger(maximumRespawns)) {
+      return yield* new TaskInputError({ message: "maximumRespawns must be an integer" });
+    }
+    if (maximumRespawns < 0) {
+      return yield* new TaskInputError({ message: "maximumRespawns must be non-negative" });
+    }
+    const taskInput = {
+      respawnDelayTicks,
+      maximumRespawns,
+    };
+    return taskInput;
+  });
 }
 
 function autoTotemTaskInput(params: {
@@ -3746,53 +3724,58 @@ function autoTotemTaskInput(params: {
   maximumEquips: number;
   completeWhenNoTotem: boolean;
   replaceOccupiedOffhand: boolean;
-}): MessageInitShape<typeof AutoTotemTaskSchema> {
-  const { checkIntervalTicks, maximumEquips, completeWhenNoTotem, replaceOccupiedOffhand } = params;
-  if (!Number.isInteger(checkIntervalTicks)) {
-    throw new RangeError("checkIntervalTicks must be an integer");
-  }
-  if (checkIntervalTicks < 1) {
-    throw new RangeError("checkIntervalTicks must be positive");
-  }
-  if (!Number.isInteger(maximumEquips)) {
-    throw new RangeError("maximumEquips must be an integer");
-  }
-  if (maximumEquips < 0) {
-    throw new RangeError("maximumEquips must be non-negative");
-  }
-  const taskInput = {
-    checkIntervalTicks,
-    maximumEquips,
-    completeWhenNoTotem,
-    replaceOccupiedOffhand,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof AutoTotemTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { checkIntervalTicks, maximumEquips, completeWhenNoTotem, replaceOccupiedOffhand } =
+      params;
+    if (!Number.isInteger(checkIntervalTicks)) {
+      return yield* new TaskInputError({ message: "checkIntervalTicks must be an integer" });
+    }
+    if (checkIntervalTicks < 1) {
+      return yield* new TaskInputError({ message: "checkIntervalTicks must be positive" });
+    }
+    if (!Number.isInteger(maximumEquips)) {
+      return yield* new TaskInputError({ message: "maximumEquips must be an integer" });
+    }
+    if (maximumEquips < 0) {
+      return yield* new TaskInputError({ message: "maximumEquips must be non-negative" });
+    }
+    const taskInput = {
+      checkIntervalTicks,
+      maximumEquips,
+      completeWhenNoTotem,
+      replaceOccupiedOffhand,
+    };
+    return taskInput;
+  });
 }
 
 function autoArmorTaskInput(params: {
   checkIntervalTicks: number;
   maximumEquips: number;
   completeWhenNoUpgrade: boolean;
-}): MessageInitShape<typeof AutoArmorTaskSchema> {
-  const { checkIntervalTicks, maximumEquips, completeWhenNoUpgrade } = params;
-  if (!Number.isInteger(checkIntervalTicks)) {
-    throw new RangeError("checkIntervalTicks must be an integer");
-  }
-  if (checkIntervalTicks < 1) {
-    throw new RangeError("checkIntervalTicks must be positive");
-  }
-  if (!Number.isInteger(maximumEquips)) {
-    throw new RangeError("maximumEquips must be an integer");
-  }
-  if (maximumEquips < 0) {
-    throw new RangeError("maximumEquips must be non-negative");
-  }
-  const taskInput = {
-    checkIntervalTicks,
-    maximumEquips,
-    completeWhenNoUpgrade,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof AutoArmorTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { checkIntervalTicks, maximumEquips, completeWhenNoUpgrade } = params;
+    if (!Number.isInteger(checkIntervalTicks)) {
+      return yield* new TaskInputError({ message: "checkIntervalTicks must be an integer" });
+    }
+    if (checkIntervalTicks < 1) {
+      return yield* new TaskInputError({ message: "checkIntervalTicks must be positive" });
+    }
+    if (!Number.isInteger(maximumEquips)) {
+      return yield* new TaskInputError({ message: "maximumEquips must be an integer" });
+    }
+    if (maximumEquips < 0) {
+      return yield* new TaskInputError({ message: "maximumEquips must be non-negative" });
+    }
+    const taskInput = {
+      checkIntervalTicks,
+      maximumEquips,
+      completeWhenNoUpgrade,
+    };
+    return taskInput;
+  });
 }
 
 function collectBlocksTaskInput(params: {
@@ -3804,41 +3787,43 @@ function collectBlocksTaskInput(params: {
   avoidSubmergedTargets: boolean;
   requireLineOfSight: boolean;
   targetYRange: MessageInitShape<typeof IntRangeSchema> | undefined;
-}): MessageInitShape<typeof CollectBlocksTaskSchema> {
-  const {
-    blockIds,
-    tags,
-    count,
-    searchRadius,
-    path,
-    avoidSubmergedTargets,
-    requireLineOfSight,
-    targetYRange,
-  } = params;
-  if (!Number.isInteger(count)) {
-    throw new RangeError("count must be an integer");
-  }
-  if (count < 1) {
-    throw new RangeError("count must be positive");
-  }
-  if (!Number.isInteger(searchRadius)) {
-    throw new RangeError("searchRadius must be an integer");
-  }
-  if (searchRadius < 1) {
-    throw new RangeError("searchRadius must be positive");
-  }
-  const taskInput = {
-    blockIds: selectorBlockIds(blockIds),
-    tags: selectorTags(tags, blockIds),
-    count,
-    searchRadius,
-    ...(path === undefined ? {} : { options: path }),
-    avoidSubmergedTargets,
-    requireLineOfSight,
-    ...(targetYRange === undefined ? {} : { targetYRange }),
-  };
-  validateCollectBlocksTask(taskInput);
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof CollectBlocksTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      blockIds,
+      tags,
+      count,
+      searchRadius,
+      path,
+      avoidSubmergedTargets,
+      requireLineOfSight,
+      targetYRange,
+    } = params;
+    if (!Number.isInteger(count)) {
+      return yield* new TaskInputError({ message: "count must be an integer" });
+    }
+    if (count < 1) {
+      return yield* new TaskInputError({ message: "count must be positive" });
+    }
+    if (!Number.isInteger(searchRadius)) {
+      return yield* new TaskInputError({ message: "searchRadius must be an integer" });
+    }
+    if (searchRadius < 1) {
+      return yield* new TaskInputError({ message: "searchRadius must be positive" });
+    }
+    const taskInput = {
+      blockIds: yield* selectorBlockIds(blockIds),
+      tags: yield* selectorTags(tags, blockIds),
+      count,
+      searchRadius,
+      ...(path === undefined ? {} : { options: path }),
+      avoidSubmergedTargets,
+      requireLineOfSight,
+      ...(targetYRange === undefined ? {} : { targetYRange }),
+    };
+    yield* validateCollectBlocksTask(taskInput);
+    return taskInput;
+  });
 }
 
 function excavateTaskInput(params: {
@@ -3846,21 +3831,23 @@ function excavateTaskInput(params: {
   to: MessageInitShape<typeof BlockPositionSchema>;
   path: MessageInitShape<typeof PathfindOptionsSchema> | undefined;
   maximumBlocks: number;
-}): MessageInitShape<typeof ExcavateTaskSchema> {
-  const { from, to, path, maximumBlocks } = params;
-  if (!Number.isInteger(maximumBlocks)) {
-    throw new RangeError("maximumBlocks must be an integer");
-  }
-  if (maximumBlocks < 0) {
-    throw new RangeError("maximumBlocks must be non-negative");
-  }
-  const taskInput = {
-    cornerA: from,
-    cornerB: to,
-    ...(path === undefined ? {} : { options: path }),
-    maximumBlocks,
-  };
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof ExcavateTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const { from, to, path, maximumBlocks } = params;
+    if (!Number.isInteger(maximumBlocks)) {
+      return yield* new TaskInputError({ message: "maximumBlocks must be an integer" });
+    }
+    if (maximumBlocks < 0) {
+      return yield* new TaskInputError({ message: "maximumBlocks must be non-negative" });
+    }
+    const taskInput = {
+      cornerA: from,
+      cornerB: to,
+      ...(path === undefined ? {} : { options: path }),
+      maximumBlocks,
+    };
+    return taskInput;
+  });
 }
 
 function buildTaskInput(params: {
@@ -3874,47 +3861,51 @@ function buildTaskInput(params: {
   restoreSelectedSlot: boolean;
   partitionIndex: number;
   partitionCount: number;
-}): MessageInitShape<typeof BuildTaskSchema> {
-  const {
-    origin,
-    blocks,
-    rotation,
-    mirror,
-    substitutions,
-    path,
-    breakIncorrectBlocks,
-    restoreSelectedSlot,
-    partitionIndex,
-    partitionCount,
-  } = params;
-  if (!Number.isInteger(partitionIndex)) {
-    throw new RangeError("partitionIndex must be an integer");
-  }
-  if (partitionIndex < 0 || partitionIndex >= partitionCount) {
-    throw new RangeError("partitionIndex must be non-negative and less than partitionCount");
-  }
-  if (!Number.isInteger(partitionCount)) {
-    throw new RangeError("partitionCount must be an integer");
-  }
-  if (partitionCount < 1) {
-    throw new RangeError("partitionCount must be positive");
-  }
-  const taskInput = {
-    origin,
-    blocks: buildBlocks(blocks),
-    rotation,
-    mirror,
-    substitutions: buildSubstitutions(substitutions),
-    ...(path === undefined ? {} : { options: path }),
-    breakIncorrectBlocks,
-    restoreSelectedSlot,
-    partitionIndex,
-    partitionCount,
-  };
-  if (taskInput.blocks.length === 0) {
-    throw new RangeError("blocks must not be empty");
-  }
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof BuildTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      origin,
+      blocks,
+      rotation,
+      mirror,
+      substitutions,
+      path,
+      breakIncorrectBlocks,
+      restoreSelectedSlot,
+      partitionIndex,
+      partitionCount,
+    } = params;
+    if (!Number.isInteger(partitionIndex)) {
+      return yield* new TaskInputError({ message: "partitionIndex must be an integer" });
+    }
+    if (partitionIndex < 0 || partitionIndex >= partitionCount) {
+      return yield* new TaskInputError({
+        message: "partitionIndex must be non-negative and less than partitionCount",
+      });
+    }
+    if (!Number.isInteger(partitionCount)) {
+      return yield* new TaskInputError({ message: "partitionCount must be an integer" });
+    }
+    if (partitionCount < 1) {
+      return yield* new TaskInputError({ message: "partitionCount must be positive" });
+    }
+    const taskInput = {
+      origin,
+      blocks: yield* buildBlocks(blocks),
+      rotation,
+      mirror,
+      substitutions: yield* buildSubstitutions(substitutions),
+      ...(path === undefined ? {} : { options: path }),
+      breakIncorrectBlocks,
+      restoreSelectedSlot,
+      partitionIndex,
+      partitionCount,
+    };
+    if (taskInput.blocks.length === 0) {
+      return yield* new TaskInputError({ message: "blocks must not be empty" });
+    }
+    return taskInput;
+  });
 }
 
 function maintainLoadoutTaskInput(params: {
@@ -3925,39 +3916,43 @@ function maintainLoadoutTaskInput(params: {
   maximumRebalances: number;
   completeWhenSatisfied: boolean;
   closeContainer: boolean;
-}): MessageInitShape<typeof MaintainLoadoutTaskSchema> {
-  const {
-    container,
-    requirements,
-    path,
-    checkIntervalTicks,
-    maximumRebalances,
-    completeWhenSatisfied,
-    closeContainer,
-  } = params;
-  if (!Number.isInteger(checkIntervalTicks)) {
-    throw new RangeError("checkIntervalTicks must be an integer");
-  }
-  if (checkIntervalTicks < 1) {
-    throw new RangeError("checkIntervalTicks must be positive");
-  }
-  if (!Number.isInteger(maximumRebalances)) {
-    throw new RangeError("maximumRebalances must be an integer");
-  }
-  if (maximumRebalances < 0) {
-    throw new RangeError("maximumRebalances must be non-negative");
-  }
-  const taskInput = {
-    container,
-    requirements: loadoutRequirements(requirements),
-    ...(path === undefined ? {} : { options: path }),
-    checkIntervalTicks,
-    maximumRebalances,
-    completeWhenSatisfied,
-    closeContainer,
-  };
-  if (taskInput.requirements.length === 0 || taskInput.requirements.length > 64) {
-    throw new RangeError("requirements must contain between 1 and 64 items");
-  }
-  return taskInput;
+}): Effect.Effect<MessageInitShape<typeof MaintainLoadoutTaskSchema>, TaskInputError> {
+  return Effect.gen(function* () {
+    const {
+      container,
+      requirements,
+      path,
+      checkIntervalTicks,
+      maximumRebalances,
+      completeWhenSatisfied,
+      closeContainer,
+    } = params;
+    if (!Number.isInteger(checkIntervalTicks)) {
+      return yield* new TaskInputError({ message: "checkIntervalTicks must be an integer" });
+    }
+    if (checkIntervalTicks < 1) {
+      return yield* new TaskInputError({ message: "checkIntervalTicks must be positive" });
+    }
+    if (!Number.isInteger(maximumRebalances)) {
+      return yield* new TaskInputError({ message: "maximumRebalances must be an integer" });
+    }
+    if (maximumRebalances < 0) {
+      return yield* new TaskInputError({ message: "maximumRebalances must be non-negative" });
+    }
+    const taskInput = {
+      container,
+      requirements: yield* loadoutRequirements(requirements),
+      ...(path === undefined ? {} : { options: path }),
+      checkIntervalTicks,
+      maximumRebalances,
+      completeWhenSatisfied,
+      closeContainer,
+    };
+    if (taskInput.requirements.length === 0 || taskInput.requirements.length > 64) {
+      return yield* new TaskInputError({
+        message: "requirements must contain between 1 and 64 items",
+      });
+    }
+    return taskInput;
+  });
 }

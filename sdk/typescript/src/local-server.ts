@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import { Schema, DateTime, Effect, Semaphore, type Scope } from "effect";
+import { Schema, DateTime, Effect, Result, Semaphore, type Scope } from "effect";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the managed server process is spawned with node:child_process
 import { spawn, type ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- published SDK must not depend on unstable Effect platform modules; the server token is signed with node:crypto
@@ -104,15 +104,13 @@ export function installLocalServer(
       const release = yield* installStep("install.release", (onError) =>
         resolveRelease(options.version, fetchImplementation, onError),
       );
-      const jar = yield* Effect.try({
-        try: () => resolveDedicatedAsset(release, options.version),
-        catch: (cause) => operationError("install.release", cause),
-      });
+      const jar = yield* Effect.fromResult(resolveDedicatedAsset(release, options.version)).pipe(
+        Effect.mapError((cause) => operationError("install.release", cause)),
+      );
       jarPath = path.join(directory, "jars", jar.name);
-      const digest = yield* Effect.try({
-        try: () => requireSha256Digest(jar.digest, "SoulFire release"),
-        catch: (cause) => operationError("install.release", cause),
-      });
+      const digest = yield* Effect.fromResult(
+        requireSha256Digest(jar.digest, "SoulFire release"),
+      ).pipe(Effect.mapError((cause) => operationError("install.release", cause)));
       yield* installStep("install.download", (onError) =>
         ensureDownload(jar.browser_download_url, jarPath, digest, fetchImplementation, onError),
       );
@@ -146,11 +144,8 @@ export function installLocalServer(
       const line = stripVTControlCharacters(rawLine).trim();
       if (line.length === 0) return;
       logs.push(line);
-      try {
-        options.onLog?.(line);
-      } catch {
-        /* Keep draining process output if a log consumer fails. */
-      }
+      // Keep draining process output if a log consumer fails.
+      Result.try(() => options.onLog?.(line));
     };
 
     const start = Effect.fn("SoulFire.install.start")(function* () {

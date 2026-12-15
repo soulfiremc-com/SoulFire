@@ -14,16 +14,20 @@ export class BoundedLog {
   readonly #lock = Semaphore.makeUnsafe(1);
   #bytes: number | undefined;
 
-  public constructor(filename: string, options: BoundedLogOptions) {
-    if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes < 1) {
-      throw new RangeError("maximumBytes must be a positive safe integer");
-    }
-    if (!Number.isSafeInteger(options.files) || options.files < 1) {
-      throw new RangeError("files must be a positive safe integer");
-    }
+  private constructor(filename: string, options: BoundedLogOptions) {
     this.#filename = filename;
     this.#maximumBytes = options.maximumBytes;
     this.#files = options.files;
+  }
+
+  public static make(filename: string, options: BoundedLogOptions): Effect.Effect<BoundedLog> {
+    if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes < 1) {
+      return Effect.die(new RangeError("maximumBytes must be a positive safe integer"));
+    }
+    if (!Number.isSafeInteger(options.files) || options.files < 1) {
+      return Effect.die(new RangeError("files must be a positive safe integer"));
+    }
+    return Effect.sync(() => new BoundedLog(filename, options));
   }
 
   /// Appends in call order. A failed append does not block later appends.

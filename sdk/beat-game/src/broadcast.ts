@@ -7,11 +7,14 @@ export class ReplayBroadcast<A> {
   readonly #mutex = Semaphore.makeUnsafe(1);
   #ended = false;
 
-  public constructor(replay: number) {
+  private constructor(replay: number) {
     this.replay = replay;
-    if (!Number.isSafeInteger(replay) || replay < 0) {
-      throw new RangeError("replay must be a non-negative safe integer");
-    }
+  }
+
+  public static make<A>(replay: number): Effect.Effect<ReplayBroadcast<A>> {
+    return !Number.isSafeInteger(replay) || replay < 0
+      ? Effect.die(new RangeError("replay must be a non-negative safe integer"))
+      : Effect.sync(() => new ReplayBroadcast<A>(replay));
   }
 
   public readonly stream: Stream.Stream<A> = Stream.unwrap(

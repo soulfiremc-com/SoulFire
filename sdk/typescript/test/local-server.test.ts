@@ -1,5 +1,16 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Clock, Deferred, Effect, Exit, Fiber, FileSystem, Option, Path, Stream } from "effect";
+import {
+  Clock,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Option,
+  Path,
+  Result,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
@@ -28,12 +39,8 @@ function temporaryInstall() {
 }
 
 function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+  // Signal 0 only checks that the process exists; kill throws when it does not.
+  return Result.isSuccess(Result.try(() => process.kill(pid, 0)));
 }
 
 /// Waits up to `timeoutMs` for `pid` to exit. Kills it if it is still running,

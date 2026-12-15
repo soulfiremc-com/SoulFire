@@ -1,3 +1,4 @@
+import { throwPublished } from "./published.js";
 import {
   createFileRegistry,
   fromBinary,
@@ -16,7 +17,7 @@ import {
 import { FileDescriptorSetSchema } from "@bufbuild/protobuf/wkt";
 import { createClient, type CallOptions, type Client, type Transport } from "@connectrpc/connect";
 import { createAsyncIterable } from "@connectrpc/connect/protocol";
-import { Effect, Stream } from "effect";
+import { Effect, Result, Stream } from "effect";
 import { operationError, SoulFirePluginError, type SoulFireOperationError } from "./errors.js";
 import { rpc, rpcStream, withSignal } from "./transport.js";
 
@@ -115,10 +116,9 @@ export class ReflectivePlugin {
     options?: CallOptions,
   ): Effect.Effect<ReflectiveMessage, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const method = yield* Effect.try({
-        try: () => this.#method(serviceName, methodName),
-        catch: (cause) => operationError("plugin.call", cause),
-      });
+      const method = yield* Effect.fromResult(this.#method(serviceName, methodName)).pipe(
+        Effect.mapError((cause) => operationError("plugin.call", cause)),
+      );
       if (method.methodKind !== "unary")
         return yield* Effect.fail(
           operationError(
@@ -159,10 +159,9 @@ export class ReflectivePlugin {
   ): Stream.Stream<ReflectiveMessage, SoulFireOperationError> {
     return Stream.unwrap(
       Effect.gen({ self: this }, function* () {
-        const method = yield* Effect.try({
-          try: () => this.#method(serviceName, methodName),
-          catch: (cause) => operationError("plugin.stream", cause),
-        });
+        const method = yield* Effect.fromResult(this.#method(serviceName, methodName)).pipe(
+          Effect.mapError((cause) => operationError("plugin.stream", cause)),
+        );
         if (method.methodKind !== "server_streaming")
           return yield* Effect.fail(
             operationError(
@@ -258,59 +257,66 @@ export class ReflectivePlugin {
           ),
         );
       }
-      const { inputSchema, resultSchema, value } = yield* Effect.try({
-        try: () => {
-          const parsedInputSchema = this.#message(task.inputTypeUrl);
-          const parsedResultSchema = this.#message(task.resultTypeUrl);
-          const parsedValue = fromJson(parsedInputSchema, input, { registry: this.registry });
-          return {
-            inputSchema: parsedInputSchema,
-            resultSchema: parsedResultSchema,
-            value: parsedValue,
-          };
-        },
-        catch: (cause) => operationError("ReflectivePlugin.startTask", cause),
+
+      const inputSchema = yield* Effect.fromResult(this.#message(task.inputTypeUrl)).pipe(
+        Effect.mapError(startTaskError),
+      );
+      const resultSchema = yield* Effect.fromResult(this.#message(task.resultTypeUrl)).pipe(
+        Effect.mapError(startTaskError),
+      );
+      const value = yield* Effect.try({
+        try: () => fromJson(inputSchema, input, { registry: this.registry }),
+        catch: startTaskError,
       });
       return yield* tasks.start(inputSchema, value, resultSchema, options);
     });
   }
 
-  #message(typeUrl: string): DescMessage {
+  #message(typeUrl: string): Result.Result<DescMessage, SoulFirePluginDescriptorError> {
     const typeName = typeUrl.includes("/") ? typeUrl.slice(typeUrl.lastIndexOf("/") + 1) : typeUrl;
     const message = this.registry.getMessage(typeName);
-    if (message === undefined) {
-      throw new SoulFirePluginDescriptorError(
-        this.descriptor.pluginId,
-        `Plugin descriptor does not contain message ${typeName}`,
-      );
-    }
-    return message;
+    return message === undefined
+      ? Result.fail(
+          new SoulFirePluginDescriptorError(
+            this.descriptor.pluginId,
+            `Plugin descriptor does not contain message ${typeName}`,
+          ),
+        )
+      : Result.succeed(message);
   }
 
-  #method(serviceName: string, methodName: string): DescMethod {
+  #method(
+    serviceName: string,
+    methodName: string,
+  ): Result.Result<DescMethod, SoulFirePluginDescriptorError | SoulFirePluginCompatibilityError> {
     const service = this.registry.getService(serviceName);
     if (service === undefined) {
-      throw new SoulFirePluginDescriptorError(
-        this.descriptor.pluginId,
-        `Plugin ${this.descriptor.pluginId} does not describe service ${serviceName}`,
+      return Result.fail(
+        new SoulFirePluginDescriptorError(
+          this.descriptor.pluginId,
+          `Plugin ${this.descriptor.pluginId} does not describe service ${serviceName}`,
+        ),
       );
     }
     if (!this.descriptor.services.some((candidate) => candidate.fullName === serviceName)) {
-      throw new SoulFirePluginCompatibilityError(
-        this.descriptor.pluginId,
-        `Plugin ${this.descriptor.pluginId} does not expose ${serviceName}`,
+      return Result.fail(
+        new SoulFirePluginCompatibilityError(
+          this.descriptor.pluginId,
+          `Plugin ${this.descriptor.pluginId} does not expose ${serviceName}`,
+        ),
       );
     }
     const method = service.methods.find(
       (candidate) => candidate.name === methodName || candidate.localName === methodName,
     );
-    if (method === undefined) {
-      throw new SoulFirePluginDescriptorError(
-        this.descriptor.pluginId,
-        `Service ${serviceName} does not describe method ${methodName}`,
-      );
-    }
-    return method;
+    return method === undefined
+      ? Result.fail(
+          new SoulFirePluginDescriptorError(
+            this.descriptor.pluginId,
+            `Service ${serviceName} does not describe method ${methodName}`,
+          ),
+        )
+      : Result.succeed(method);
   }
 }
 
@@ -351,36 +357,51 @@ export class PluginCatalog {
   }
 
   public requireDescriptor(pluginId: string): PluginApiDescriptor {
+    return Result.getOrElse(this.#descriptor(pluginId), (error) => throwPublished(error));
+  }
+
+  #descriptor(pluginId: string): Result.Result<PluginApiDescriptor, SoulFirePluginNotFoundError> {
     const descriptor = this.get(pluginId);
-    if (descriptor === undefined) {
-      throw new SoulFirePluginNotFoundError(pluginId);
-    }
-    return descriptor;
+    return descriptor === undefined
+      ? Result.fail(new SoulFirePluginNotFoundError(pluginId))
+      : Result.succeed(descriptor);
   }
 
   public require<T extends SoulFireExtension>(
     module: SoulFirePluginModule<T>,
   ): Effect.Effect<T, SoulFirePluginError> {
-    return Effect.try({
-      try: () => {
-        const descriptor = this.requireDescriptor(module.pluginId);
-        if (module.isCompatible !== undefined && !module.isCompatible(descriptor))
-          throw new SoulFirePluginCompatibilityError(
+    return Effect.gen({ self: this }, function* () {
+      const descriptor = yield* Effect.fromResult(this.#descriptor(module.pluginId));
+      if (module.isCompatible !== undefined && !module.isCompatible(descriptor)) {
+        return yield* Effect.fail(
+          new SoulFirePluginCompatibilityError(
             module.pluginId,
             "Installed plugin is incompatible with its SDK module",
-          );
-        return module.create(this, descriptor);
-      },
-      catch: (cause) => new SoulFirePluginError({ pluginId: module.pluginId, cause }),
-    });
+          ),
+        );
+      }
+      // create is plugin code and may throw, for example from catalog.service.
+      return yield* Effect.try({
+        try: () => module.create(this, descriptor),
+        catch: (cause) => new SoulFirePluginError({ pluginId: module.pluginId, cause }),
+      });
+    }).pipe(
+      Effect.mapError((cause) =>
+        cause instanceof SoulFirePluginError
+          ? cause
+          : new SoulFirePluginError({ pluginId: module.pluginId, cause }),
+      ),
+    );
   }
 
   public service<T extends DescService>(pluginId: string, service: T): Client<T> {
     const descriptor = this.requireDescriptor(pluginId);
     if (!descriptor.services.some((registered) => registered.fullName === service.typeName)) {
-      throw new SoulFirePluginCompatibilityError(
-        pluginId,
-        `Plugin ${pluginId} does not expose ${service.typeName}`,
+      throwPublished(
+        new SoulFirePluginCompatibilityError(
+          pluginId,
+          `Plugin ${pluginId} does not expose ${service.typeName}`,
+        ),
       );
     }
     return createClient(service, this.#transport);
@@ -403,10 +424,9 @@ export class PluginCatalog {
     options?: CallOptions,
   ): Effect.Effect<Uint8Array, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const descriptor = yield* Effect.try({
-        try: () => this.requireDescriptor(pluginId),
-        catch: (cause) => operationError("PluginCatalog.descriptorSet", cause),
-      });
+      const descriptor = yield* Effect.fromResult(this.#descriptor(pluginId)).pipe(
+        Effect.mapError((cause) => operationError("PluginCatalog.descriptorSet", cause)),
+      );
       const response = yield* rpc("PluginCatalog.descriptorSet", (signal) =>
         this.#client.getPluginDescriptorSet(
           {
@@ -442,10 +462,9 @@ export class PluginCatalog {
     options?: CallOptions,
   ): Effect.Effect<ReflectivePlugin, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const descriptor = yield* Effect.try({
-        try: () => this.requireDescriptor(pluginId),
-        catch: (cause) => operationError("PluginCatalog.reflective", cause),
-      });
+      const descriptor = yield* Effect.fromResult(this.#descriptor(pluginId)).pipe(
+        Effect.mapError((cause) => operationError("PluginCatalog.reflective", cause)),
+      );
       const cached = this.#reflective.get(pluginId);
       if (cached?.hash === descriptor.descriptorSha256) {
         return cached.plugin;
@@ -521,10 +540,9 @@ export class PluginCatalog {
     return Stream.unwrap(
       Effect.gen({ self: this }, function* () {
         const typeUrl = typeUrlFor(schema);
-        const descriptor = yield* Effect.try({
-          try: () => this.requireDescriptor(pluginId),
-          catch: (cause) => operationError("PluginCatalog.typedEvents", cause),
-        });
+        const descriptor = yield* Effect.fromResult(this.#descriptor(pluginId)).pipe(
+          Effect.mapError((cause) => operationError("PluginCatalog.typedEvents", cause)),
+        );
         const eventTypeUrls = new Set([
           ...descriptor.eventTypeUrls,
           ...descriptor.eventTypes.map((event) => event.typeUrl),
@@ -583,20 +601,25 @@ function mapTypedEvents<T extends DescMessage>(
 ): Stream.Stream<TypedPluginEvent<T>, SoulFireOperationError> {
   const expectedTypeUrl = typeUrlFor(schema);
   return events.pipe(
-    Stream.mapEffect((event) =>
-      Effect.try({
-        try: (): TypedPluginEvent<T> => {
-          if (event.payload === undefined) return { event };
-          if (event.typeUrl !== expectedTypeUrl || event.payload.typeUrl !== expectedTypeUrl)
-            throw new SoulFirePluginDescriptorError(
+    Stream.mapEffect((event): Effect.Effect<TypedPluginEvent<T>, SoulFireOperationError> => {
+      const { payload } = event;
+      if (payload === undefined) return Effect.succeed({ event });
+      if (event.typeUrl !== expectedTypeUrl || payload.typeUrl !== expectedTypeUrl) {
+        return Effect.fail(
+          operationError(
+            "plugins.typedEvents",
+            new SoulFirePluginDescriptorError(
               pluginId,
-              `Expected ${expectedTypeUrl}, received ${event.typeUrl ?? event.payload.typeUrl}`,
-            );
-          return { event, value: fromBinary(schema, event.payload.value) };
-        },
+              `Expected ${expectedTypeUrl}, received ${event.typeUrl ?? payload.typeUrl}`,
+            ),
+          ),
+        );
+      }
+      return Effect.try({
+        try: () => ({ event, value: fromBinary(schema, payload.value) }),
         catch: (cause) => operationError("plugins.typedEvents", cause),
-      }),
-    ),
+      });
+    }),
   );
 }
 
@@ -607,22 +630,30 @@ function mapReflectiveEvents(
 ): Stream.Stream<ReflectivePluginEvent, SoulFireOperationError> {
   return events.pipe(
     Stream.mapEffect((event) =>
-      Effect.try({
-        try: (): ReflectivePluginEvent => {
-          if (event.payload === undefined) return { event };
-          const typeName = typeNameFromUrl(event.typeUrl ?? event.payload.typeUrl);
-          const schema = registry.getMessage(typeName);
-          if (schema === undefined)
-            throw new SoulFirePluginDescriptorError(
-              pluginId,
-              `Plugin descriptor does not contain event type ${typeName}`,
-            );
-          return {
+      Effect.gen(function* () {
+        const { payload } = event;
+        if (payload === undefined) return { event };
+        const typeName = yield* Effect.fromResult(
+          typeNameFromUrl(pluginId, event.typeUrl ?? payload.typeUrl),
+        ).pipe(Effect.mapError(reflectiveEventError));
+        const schema = registry.getMessage(typeName);
+        if (schema === undefined) {
+          return yield* Effect.fail(
+            reflectiveEventError(
+              new SoulFirePluginDescriptorError(
+                pluginId,
+                `Plugin descriptor does not contain event type ${typeName}`,
+              ),
+            ),
+          );
+        }
+        return yield* Effect.try({
+          try: (): ReflectivePluginEvent => ({
             event,
-            message: reflectiveMessage(schema, fromBinary(schema, event.payload.value), registry),
-          };
-        },
-        catch: (cause) => operationError("plugins.reflectiveEvents", cause),
+            message: reflectiveMessage(schema, fromBinary(schema, payload.value), registry),
+          }),
+          catch: reflectiveEventError,
+        });
       }),
     ),
   );
@@ -632,13 +663,17 @@ function typeUrlFor(schema: DescMessage): string {
   return `type.googleapis.com/${schema.typeName}`;
 }
 
-function typeNameFromUrl(typeUrl: string): string {
+function typeNameFromUrl(
+  pluginId: string,
+  typeUrl: string,
+): Result.Result<string, SoulFirePluginDescriptorError> {
   const separator = typeUrl.lastIndexOf("/");
   const typeName = separator === -1 ? typeUrl : typeUrl.slice(separator + 1);
-  if (typeName.length === 0) {
-    throw new Error(`Invalid protobuf type URL: ${typeUrl}`);
-  }
-  return typeName;
+  return typeName.length === 0
+    ? Result.fail(
+        new SoulFirePluginDescriptorError(pluginId, `Invalid protobuf type URL: ${typeUrl}`),
+      )
+    : Result.succeed(typeName);
 }
 
 function unique(values: readonly string[]): string[] {
@@ -655,6 +690,10 @@ export function defineSoulFirePlugin<T extends SoulFireExtension>(
   module: SoulFirePluginModule<T>,
 ): SoulFirePluginModule<T> {
   if (module.pluginId.trim().length === 0)
-    throw new TypeError("SoulFire plugin modules require a non-empty pluginId");
+    throwPublished(new TypeError("SoulFire plugin modules require a non-empty pluginId"));
   return Object.freeze(module);
 }
+
+const startTaskError = (cause: unknown) => operationError("ReflectivePlugin.startTask", cause);
+
+const reflectiveEventError = (cause: unknown) => operationError("plugins.reflectiveEvents", cause);

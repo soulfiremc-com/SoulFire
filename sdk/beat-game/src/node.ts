@@ -8,11 +8,12 @@ import { Clock, Effect, Schema } from "effect";
 import type { BeatGameCheckpointError } from "./errors.js";
 import type { BeatGameCheckpoint } from "./model.js";
 import {
-  assertValidCheckpoint,
   makeCheckpointError,
+  validateCheckpoint,
   validateCheckpointRevision,
   type BeatGameCheckpointStore,
 } from "./stores.js";
+import { throwPublished } from "./published.js";
 import { randomUuid } from "./uuid.js";
 
 export interface JsonFileCheckpointStoreOptions {
@@ -70,12 +71,9 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
     this.#withLock(
       checkpoint.runId,
       Effect.gen({ self: this }, function* () {
-        yield* Effect.try({
-          try: () => {
-            assertValidCheckpoint(checkpoint);
-          },
-          catch: (cause) => CheckpointFileError.make({ cause }),
-        });
+        yield* Effect.fromResult(validateCheckpoint(checkpoint)).pipe(
+          Effect.mapError((cause) => CheckpointFileError.make({ cause })),
+        );
         const current = yield* this.#read(checkpoint.runId);
         yield* validateCheckpointRevision(checkpoint, current, expectedRevision);
         const source = yield* encodeCheckpointJson(checkpoint).pipe(
@@ -163,13 +161,9 @@ export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore 
       const value = yield* decodeCheckpointJson(source).pipe(
         Effect.mapError((cause) => CheckpointFileError.make({ cause })),
       );
-      return yield* Effect.try({
-        try: () => {
-          assertValidCheckpoint(value, runId);
-          return value;
-        },
-        catch: (cause) => CheckpointFileError.make({ cause }),
-      });
+      return yield* Effect.fromResult(validateCheckpoint(value, runId)).pipe(
+        Effect.mapError((cause) => CheckpointFileError.make({ cause })),
+      );
     });
   }
 
@@ -281,8 +275,7 @@ function syncDirectory(directory: string): Effect.Effect<void, CheckpointFileErr
 }
 
 function positiveInteger(value: number, name: string): number {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive safe integer`);
-  }
-  return value;
+  return !Number.isSafeInteger(value) || value <= 0
+    ? throwPublished(new RangeError(`${name} must be a positive safe integer`))
+    : value;
 }

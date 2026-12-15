@@ -1,6 +1,7 @@
 // The end-to-end harness: a real Minecraft server (Docker) with a void world, SoulFire started from
 // a local jar, and one bot on that server. Tests build their scene with server commands (RCON),
 // drive the bot through the SDK and check the result.
+import assert from "node:assert/strict";
 import { create, type DescEnum } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { type Code, ConnectError } from "@connectrpc/connect";
@@ -88,11 +89,9 @@ export const present = <T>(
 export const enumName = (schema: DescEnum, enumValue: number): string | undefined =>
   schema.value[enumValue]?.localName;
 
-/** Returns `item`, or throws when something the test depends on is missing. */
+/** Returns `item`, or fails the test when something the test depends on is missing. */
 export const required = <T>(item: T | null | undefined, what: string): T => {
-  if (item === undefined || item === null) {
-    throw new Error(`Expected ${what} to be present`);
-  }
+  assert.ok(item !== undefined && item !== null, `Expected ${what} to be present`);
   return item;
 };
 

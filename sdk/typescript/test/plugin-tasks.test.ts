@@ -1,5 +1,5 @@
 import { create, createRegistry, type Registry } from "@bufbuild/protobuf";
-import { anyPack, anyUnpack } from "@bufbuild/protobuf/wkt";
+import { anyPack } from "@bufbuild/protobuf/wkt";
 import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect } from "effect";
 import { describe, expect } from "bun:test";
@@ -18,7 +18,7 @@ import {
   SoulFirePluginDescriptorError,
 } from "../src/plugins.js";
 import { SoulFireTasks } from "../src/tasks.js";
-import { taskInput, unpacked } from "./task-input.js";
+import { unpackTaskInput } from "./task-input.js";
 
 const inputTypeUrl = `type.googleapis.com/${EchoRequestSchema.typeName}`;
 
@@ -27,7 +27,7 @@ function fixture(registry: Registry = createRegistry(file_soulfire_plugin_exampl
   const transport = createRouterTransport(({ service }) => {
     service(BotTaskService, {
       startBotTask(request) {
-        const input = unpacked(anyUnpack(taskInput(request), EchoRequestSchema));
+        const input = unpackTaskInput(request, EchoRequestSchema);
         inputs.push(input);
         return create(BotTaskSchema, {
           instanceId: request.instanceId,
@@ -93,8 +93,9 @@ describe("reflective plugin tasks", () => {
       const { plugin, tasks, inputs } = fixture(registry());
       const error = yield* Effect.flip(plugin.startTask(tasks, inputTypeUrl, {}));
       expect(error).toBeInstanceOf(SoulFireStateError);
-      if (!(error instanceof SoulFireStateError)) throw error;
-      expect(error.cause).toBeInstanceOf(SoulFirePluginDescriptorError);
+      expect(error).toHaveProperty("cause");
+      if (error instanceof SoulFireStateError)
+        expect(error.cause).toBeInstanceOf(SoulFirePluginDescriptorError);
       expect(inputs).toHaveLength(0);
     }),
   );
@@ -106,8 +107,9 @@ describe("reflective plugin tasks", () => {
         plugin.startTask(tasks, "type.googleapis.com/unknown.Task", {}),
       );
       expect(error).toBeInstanceOf(SoulFireStateError);
-      if (!(error instanceof SoulFireStateError)) throw error;
-      expect(error.cause).toBeInstanceOf(SoulFirePluginCompatibilityError);
+      expect(error).toHaveProperty("cause");
+      if (error instanceof SoulFireStateError)
+        expect(error.cause).toBeInstanceOf(SoulFirePluginCompatibilityError);
       expect(inputs).toHaveLength(0);
     }),
   );

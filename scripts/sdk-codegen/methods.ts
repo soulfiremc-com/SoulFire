@@ -13,6 +13,7 @@ import { Effect, Schema } from "effect";
 
 import {
   camelCase,
+  SdkCodegenError,
   decodeFieldBehaviors,
   decodeParamOptions,
   encodeJsonString,
@@ -206,24 +207,24 @@ function pyParams(method: RpcMethod): Param[] {
   return method.params.filter((param) => !pySkipped.has(param));
 }
 
-function requireField(message: DescMessage, name: string): DescField {
+const requireField = Effect.fn("requireField")(function* (message: DescMessage, name: string) {
   const field = message.fields.find((candidate) => candidate.name === name);
   if (field === undefined) {
-    throw new Error(`${message.typeName}: unknown field ${name}`);
+    return yield* SdkCodegenError.make({ message: `${message.typeName}: unknown field ${name}` });
   }
   return field;
-}
+});
 
-function optionalField(message: DescMessage, name: string): DescField | undefined {
-  return name === "" ? undefined : requireField(message, name);
-}
+const optionalField = Effect.fn("optionalField")(function* (message: DescMessage, name: string) {
+  return name === "" ? undefined : yield* requireField(message, name);
+});
 
 export const collectMethods = Effect.fn("collectMethods")(function* (
   files: FileRegistry,
   fileNames: readonly string[],
 ) {
-  const methodExtension = requireExtension(files, "soulfire.v1.sdk_method");
-  const behaviorExtension = requireExtension(files, "google.api.field_behavior");
+  const methodExtension = yield* requireExtension(files, "soulfire.v1.sdk_method");
+  const behaviorExtension = yield* requireExtension(files, "google.api.field_behavior");
   const collected: RpcMethod[] = [];
   for (const fileName of fileNames) {
     for (const service of files.getFile(fileName)?.services ?? []) {
@@ -231,7 +232,9 @@ export const collectMethods = Effect.fn("collectMethods")(function* (
         for (const options of yield* decodeMethodOptions(getOption(method, methodExtension))) {
           const target = TARGETS[options.target];
           if (target === undefined) {
-            throw new Error(`${method.name}: unknown target ${options.target}`);
+            return yield* SdkCodegenError.make({
+              message: `${method.name}: unknown target ${options.target}`,
+            });
           }
           const request = method.input;
           const paramOptions = yield* Effect.forEach(
@@ -239,24 +242,35 @@ export const collectMethods = Effect.fn("collectMethods")(function* (
             (value) => decodeParamOptions(value),
             { concurrency: 1 },
           );
-          const scope = options.scope.map(({ field, source }) => {
+          const scope: RpcMethod["scope"] = [];
+          for (const { field, source } of options.scope) {
             const [name = "", nestedName] = field.split(".");
-            const top = requireField(request, name);
+            const top = yield* requireField(request, name);
             if (nestedName === undefined) {
-              return { field: top, nested: undefined, source };
+              scope.push({ field: top, nested: undefined, source });
+              continue;
             }
             if (top.fieldKind !== "message") {
-              throw new Error(`${method.name}: ${name} is not a message`);
+              return yield* SdkCodegenError.make({
+                message: `${method.name}: ${name} is not a message`,
+              });
             }
-            return { field: top, nested: requireField(top.message, nestedName), source };
-          });
-          const fixed = options.fixed.map(({ field, value }) => {
+            scope.push({
+              field: top,
+              nested: yield* requireField(top.message, nestedName),
+              source,
+            });
+          }
+          const fixed: RpcMethod["fixed"] = [];
+          for (const { field, value } of options.fixed) {
             const fixedValue = valueOf(value);
             if (fixedValue === undefined) {
-              throw new Error(`${method.name}: empty fixed value for ${field}`);
+              return yield* SdkCodegenError.make({
+                message: `${method.name}: empty fixed value for ${field}`,
+              });
             }
-            return { field: requireField(request, field), value: fixedValue };
-          });
+            fixed.push({ field: yield* requireField(request, field), value: fixedValue });
+          }
           const filled = new Set([...scope, ...fixed].map(({ field }) => field.name));
           const params: Param[] = [];
           for (const field of request.fields) {
@@ -273,7 +287,7 @@ export const collectMethods = Effect.fn("collectMethods")(function* (
             const base = fieldOptions ?? emptyParamOptions;
             const required = behaviors.includes(FIELD_BEHAVIOR_REQUIRED) || base.required;
             const zero = required ? undefined : zeroValue(field);
-            const param = toParam(
+            const param = yield* toParam(
               base.defaultValue === undefined && zero !== undefined
                 ? { ...base, defaultValue: { kind: zero } }
                 : base,
@@ -303,10 +317,10 @@ export const collectMethods = Effect.fn("collectMethods")(function* (
             tsRequestObject: options.tsRequestObject,
             pyRequestObject: options.pyRequestObject,
             requestOptional: options.requestOptional,
-            returnsField: optionalField(method.output, options.returnsField),
+            returnsField: yield* optionalField(method.output, options.returnsField),
             returnsVoid: options.returnsVoid,
             check: options.check,
-            checkField: optionalField(method.output, options.checkField),
+            checkField: yield* optionalField(method.output, options.checkField),
             returnsCheck: options.returnsCheck,
             control: options.control,
             checkMessage: options.checkMessage,
@@ -410,7 +424,7 @@ function tsClientAccessor(service: DescService): string {
   return `${camelCase(snakeCase(service.name))}Client`;
 }
 
-function tsFieldType(field: DescField, imports: TsImports): string {
+const tsFieldType = Effect.fn("tsFieldType")(function* (field: DescField, imports: TsImports) {
   if (field.fieldKind === "scalar") {
     return tsScalar(field.scalar);
   }
@@ -427,24 +441,26 @@ function tsFieldType(field: DescField, imports: TsImports): string {
     const element = field.listKind === "enum" ? field.enum : field.message;
     return `${imports.type(tsModule(element), tsLocalName(element))}[]`;
   }
-  throw new Error(`${field.name}: map fields are not supported`);
-}
+  return yield* SdkCodegenError.make({ message: `${field.name}: map fields are not supported` });
+});
 
-function tsReturnType(method: RpcMethod, imports: TsImports): string {
+const tsReturnType = Effect.fn("tsReturnType")(function* (method: RpcMethod, imports: TsImports) {
   if (method.returnsVoid) {
     return "void";
   }
   if (method.returnsCheck) {
     if (method.checkField === undefined) {
-      throw new Error(`${method.method.name}: returns_check needs check_field`);
+      return yield* SdkCodegenError.make({
+        message: `${method.method.name}: returns_check needs check_field`,
+      });
     }
-    return tsFieldType(method.checkField, imports);
+    return yield* tsFieldType(method.checkField, imports);
   }
   if (method.returnsField !== undefined) {
-    return tsFieldType(method.returnsField, imports);
+    return yield* tsFieldType(method.returnsField, imports);
   }
   return imports.type(tsModule(method.method.output), tsLocalName(method.method.output));
-}
+});
 
 function tsRequestType(method: RpcMethod, imports: TsImports): string {
   const omitted = [
@@ -525,11 +541,11 @@ const tsMethod = Effect.fn("tsMethod")(function* (method: RpcMethod, imports: Ts
       continue;
     }
     if (!param.tsPositional) {
-      throw new Error(
-        `${method.method.name}: TypeScript needs ${param.snakeName} to be positional`,
-      );
+      return yield* SdkCodegenError.make({
+        message: `${method.method.name}: TypeScript needs ${param.snakeName} to be positional`,
+      });
     }
-    const type = tsType(param, imports);
+    const type = yield* tsType(param, imports);
     if (param.startDefault !== undefined) {
       const value = yield* tsValue(param.startDefault, param.field, imports);
       signature.push(
@@ -594,16 +610,12 @@ const tsMethod = Effect.fn("tsMethod")(function* (method: RpcMethod, imports: Ts
       method.checkMessage === ""
         ? checked
         : `${checked}, ${yield* encodeJsonString(method.checkMessage)}`;
-    const catchCause = `catch: (cause) => operationError(${quotedOperation}, cause)`;
-    if (method.returnsCheck) {
-      steps.push(
-        `Effect.flatMap((rpcResponse) => Effect.try({ try: () => ${check}(${checkArguments}), ${catchCause} }))`,
-      );
-    } else {
-      steps.push(
-        `Effect.tap((rpcResponse) => Effect.try({ try: () => { ${check}(${checkArguments}); }, ${catchCause} }))`,
-      );
-    }
+    const checkedEffect = `${check}(${checkArguments}).pipe(Effect.mapError((cause) => operationError(${quotedOperation}, cause)))`;
+    steps.push(
+      method.returnsCheck
+        ? `Effect.flatMap((rpcResponse) => ${checkedEffect})`
+        : `Effect.tap((rpcResponse) => ${checkedEffect})`,
+    );
   }
   const returnsChecked = method.check !== "" && method.returnsCheck;
   if (!returnsChecked && method.returnsField !== undefined && !method.returnsVoid) {
@@ -618,9 +630,10 @@ const tsMethod = Effect.fn("tsMethod")(function* (method: RpcMethod, imports: Ts
   } else {
     imports.type("effect", "Effect");
   }
+  const returnType = yield* tsReturnType(method, imports);
   return [
     ...docs,
-    `  public ${method.tsName}(${signature.join(", ")}): Effect.Effect<${tsReturnType(method, imports)}, SoulFireOperationError> {`,
+    `  public ${method.tsName}(${signature.join(", ")}): Effect.Effect<${returnType}, SoulFireOperationError> {`,
     `    return ${body};`,
     "  }",
     "",
@@ -683,7 +696,7 @@ function pyClientAccessor(service: DescService): string {
   return `_${snakeCase(service.name)}_client`;
 }
 
-function pyFieldType(field: DescField, imports: PyImports): string {
+const pyFieldType = Effect.fn("pyFieldType")(function* (field: DescField, imports: PyImports) {
   if (field.fieldKind === "scalar") {
     return pyScalar(field.scalar);
   }
@@ -700,21 +713,21 @@ function pyFieldType(field: DescField, imports: PyImports): string {
         : pyDescType(field.listKind === "enum" ? field.enum : field.message, imports);
     return `list[${element}]`;
   }
-  throw new Error(`${field.name}: map fields are not supported`);
-}
+  return yield* SdkCodegenError.make({ message: `${field.name}: map fields are not supported` });
+});
 
-function pyReturnType(method: RpcMethod, imports: PyImports): string {
+const pyReturnType = Effect.fn("pyReturnType")(function* (method: RpcMethod, imports: PyImports) {
   if (method.returnsVoid) {
     return "None";
   }
   if (method.returnsCheck && method.checkField !== undefined) {
-    return pyFieldType(method.checkField, imports);
+    return yield* pyFieldType(method.checkField, imports);
   }
   if (method.returnsField !== undefined) {
-    return pyFieldType(method.returnsField, imports);
+    return yield* pyFieldType(method.returnsField, imports);
   }
   return pyDescType(method.method.output, imports);
-}
+});
 
 function pyFieldValue(field: DescField, name: string): string {
   return field.fieldKind === "list" ? `list(${name})` : name;
@@ -989,10 +1002,11 @@ const pyMethod = Effect.fn("pyMethod")(function* (method: RpcMethod, imports: Py
   if (method.returnsVoid && method.check === "") {
     rpcLines[0] = "        yield from rpc(";
   }
+  const returnType = yield* pyReturnType(method, imports);
   return [
     `    @fn(${operation})`,
     ...header,
-    `    ) -> EffectGen[${pyReturnType(method, imports)}, SoulFireOperationError]:`,
+    `    ) -> EffectGen[${returnType}, SoulFireOperationError]:`,
     ...docs,
     ...build,
     ...rpcLines,

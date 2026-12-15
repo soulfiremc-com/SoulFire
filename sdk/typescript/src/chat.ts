@@ -87,10 +87,9 @@ export class SoulFireChat {
           withSignal(this.actionOptions(options.call), signal),
         ),
       );
-      return yield* Effect.try({
-        try: () => requireCompletedAction(response.result),
-        catch: (cause) => operationError("SoulFireChat.send", cause),
-      });
+      return yield* requireCompletedAction(response.result).pipe(
+        Effect.mapError((cause) => operationError("SoulFireChat.send", cause)),
+      );
     });
   }
 
@@ -114,10 +113,9 @@ export class SoulFireChat {
           withSignal(this.actionOptions(options.call), signal),
         ),
       );
-      return yield* Effect.try({
-        try: () => requireCompletedAction(response.result),
-        catch: (cause) => operationError("SoulFireChat.command", cause),
-      });
+      return yield* requireCompletedAction(response.result).pipe(
+        Effect.mapError((cause) => operationError("SoulFireChat.command", cause)),
+      );
     });
   }
 
@@ -143,10 +141,9 @@ export class SoulFireChat {
           withSignal(this.actionOptions(options.call), signal),
         ),
       );
-      return yield* Effect.try({
-        try: () => requireCompletedAction(response.result),
-        catch: (cause) => operationError("SoulFireChat.whisper", cause),
-      });
+      return yield* requireCompletedAction(response.result).pipe(
+        Effect.mapError((cause) => operationError("SoulFireChat.whisper", cause)),
+      );
     });
   }
 

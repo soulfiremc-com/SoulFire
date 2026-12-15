@@ -20,6 +20,8 @@ SoulFire is a multi-module Gradle build targeting Java 25. `mod/` holds the Fabr
 
 Use `./gradlew build` for a full compile, remap, and documentation aggregation. Run `./gradlew test` to execute the JUnit 5 suite with production classpaths. `./gradlew :mod:remapJar` emits the Fabric-ready artifact in `mod/build/libs`, while `./gradlew spotlessCheck`/`spotlessApply` enforce formatting.
 
+For the TypeScript in `sdk/`, `e2e/` and `scripts/`, run `bun run check`. It includes `bun run lint:effect`, the type-aware Effect pass from `.oxlint-effect.json`, which must report zero findings. The Effect pass also bans `throw` and `try` statements (`effect-native/no-throw` and `effect-native/no-try`, from the local Oxlint plugin `lint/effect-native.mjs`) and Promise chains with `.then`, `.catch` or `.finally` (`effect-native/no-promise-chain`). Fail with a tagged error, use `Effect.try`, `Effect.tryPromise` or `Effect.ensuring`, and compose Effects. The published SDK keeps its synchronous and Promise APIs: their misuse errors go through `throwPublished` in `sdk/typescript/src/published.ts` and `sdk/beat-game/src/published.ts`. Allow any other exception only where an outside API requires it, with a reason.
+
 ## Coding Style & Naming Conventions
 
 `.editorconfig` and Spotless enforce two-space indentation, LF endings, trimmed whitespace, and the license header in `file_header.txt`. Keep imports sorted (``, `javax|java`, then `#`), avoid wildcards, and prefer `var` for locals to match existing code. Packages stay under `com.soulfiremc`, fields use camelCase, constants use `UPPER_SNAKE_CASE`, and method names should remain descriptive verbs. Import the IntelliJ inspection profile in `config/intellij_inspections.xml` before submitting.

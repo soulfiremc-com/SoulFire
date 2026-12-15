@@ -1,0 +1,71 @@
+import { NodeServices } from "@effect/platform-node";
+import { Effect, FileSystem, Path, Schema } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { expect } from "bun:test";
+import { effectTest } from "./effect-test.js";
+
+const Report = Schema.fromJsonString(
+  Schema.Struct({ diagnostics: Schema.Array(Schema.Struct({ code: Schema.String })) }),
+);
+
+/** Lints `source` with the Effect pass config and returns the sorted rule codes it reports. */
+const lint = (source: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const root = path.join(import.meta.dirname, "..", "..", "..");
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "effect-native-" });
+    const file = path.join(directory, "fixture.ts");
+    yield* fs.writeFileString(file, source);
+    const output = yield* spawner.string(
+      ChildProcess.make(
+        path.join(root, "node_modules", ".bin", "oxlint"),
+        ["-c", path.join(root, ".oxlint-effect.json"), "--format", "json", file],
+        { cwd: root },
+      ),
+    );
+    const report = yield* Schema.decodeEffect(Report)(output);
+    return report.diagnostics.map((diagnostic) => diagnostic.code).toSorted();
+  });
+
+effectTest(
+  "the Effect pass reports throw, try and Promise chains",
+  () =>
+    Effect.gen(function* () {
+      const codes = yield* lint(
+        [
+          "export function fail(): never {",
+          '  throw new Error("boom");',
+          "}",
+          "export function attempt(run: () => void): void {",
+          "  try {",
+          "    run();",
+          "  } catch {}",
+          "}",
+          "export const chained = Promise.resolve(1).then(String);",
+          "export const returned = (p: Promise<number>) => p.catch(String);",
+          "export const cleanup = (p: Promise<number>) => p.finally(String);",
+          "",
+        ].join("\n"),
+      );
+      expect(codes).toEqual([
+        "effect-native(no-promise-chain)",
+        "effect-native(no-promise-chain)",
+        "effect-native(no-promise-chain)",
+        "effect-native(no-throw)",
+        "effect-native(no-try)",
+      ]);
+    }),
+  { layer: NodeServices.layer, timeout: 30_000 },
+);
+
+effectTest(
+  "the Effect pass accepts code without them",
+  () =>
+    Effect.gen(function* () {
+      const codes = yield* lint("export const recover = Effect.catch(handler);\n");
+      expect(codes).toEqual([]);
+    }),
+  { layer: NodeServices.layer, timeout: 30_000 },
+);

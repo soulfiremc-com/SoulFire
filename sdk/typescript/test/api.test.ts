@@ -110,6 +110,7 @@ describe("SoulFire", () => {
       const transport = createRouterTransport(({ service }) => {
         service(BotLiveService, {
           sendChat() {
+            // oxlint-disable-next-line effect-native/no-throw -- ConnectRPC router handlers report RPC errors by throwing ConnectError
             throw new ConnectError(
               "temporarily unavailable",
               Code.Unavailable,
@@ -433,8 +434,7 @@ describe("SoulFire", () => {
       const response = yield* Effect.promise(() =>
         fetch("https://soulfire.example.com/", { signal: controller.signal }),
       );
-      const reader = response.body?.getReader();
-      if (reader === undefined) throw new Error("The response has no body");
+      const reader = yield* Effect.fromNullishOr(response.body?.getReader());
       yield* Effect.promise(() => reader.read());
       // Let the body fill its queue, so nothing reads it when the signal aborts, as when a
       // stream consumer stops early.
@@ -466,8 +466,7 @@ describe("SoulFire", () => {
       const response = yield* Effect.promise(() =>
         fetch("https://soulfire.example.com/", { signal: controller.signal }),
       );
-      const reader = response.body?.getReader();
-      if (reader === undefined) throw new Error("The response has no body");
+      const reader = yield* Effect.fromNullishOr(response.body?.getReader());
       const first = yield* Effect.promise(() => reader.read());
       expect(first.value).toStrictEqual(new Uint8Array([1]));
       controller.abort(reason);

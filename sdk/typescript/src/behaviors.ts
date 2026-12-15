@@ -1,3 +1,4 @@
+import { throwPublished } from "./published.js";
 import { Data, Duration, Effect, Option, Schedule, Stream, type Cause } from "effect";
 
 import type { SoulFireBot } from "./client.js";
@@ -211,7 +212,10 @@ export function fallback<A, E, R>(
 ): BotBehavior<A, E, R> {
   return defineBehavior((bot) =>
     alternatives.reduce(
-      (current, alternative) => current.pipe(Effect.catch(() => alternative.run(bot))),
+      (current, alternative) =>
+        current.pipe(
+          Effect.matchEffect({ onFailure: () => alternative.run(bot), onSuccess: Effect.succeed }),
+        ),
       primary.run(bot),
     ),
   );
@@ -451,23 +455,21 @@ function completeTask(
   );
 }
 
+// The published combinators check their options when called, like other synchronous SDK APIs.
 function positiveInteger(value: number, name: string): number {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive safe integer`);
-  }
-  return value;
+  return !Number.isSafeInteger(value) || value <= 0
+    ? throwPublished(new RangeError(`${name} must be a positive safe integer`))
+    : value;
 }
 
 function nonNegativeFinite(value: number, name: string): number {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be a finite non-negative number`);
-  }
-  return value;
+  return !Number.isFinite(value) || value < 0
+    ? throwPublished(new RangeError(`${name} must be a finite non-negative number`))
+    : value;
 }
 
 function positiveFinite(value: number, name: string): number {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be a finite positive number`);
-  }
-  return value;
+  return !Number.isFinite(value) || value <= 0
+    ? throwPublished(new RangeError(`${name} must be a finite positive number`))
+    : value;
 }

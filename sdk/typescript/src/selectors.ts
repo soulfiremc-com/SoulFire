@@ -1,4 +1,7 @@
+import { throwPublished } from "./published.js";
 import type { MessageInitShape } from "@bufbuild/protobuf";
+import { Effect, Result } from "effect";
+import { TaskInputError } from "./errors.js";
 import type { ItemSelectorSchema } from "./generated/soulfire/inventory_pb.js";
 
 export type ItemSelectorInput = string | MessageInitShape<typeof ItemSelectorSchema>;
@@ -7,28 +10,39 @@ export type ItemSelectorInput = string | MessageInitShape<typeof ItemSelectorSch
 export function itemSelector(
   input: ItemSelectorInput,
 ): MessageInitShape<typeof ItemSelectorSchema> {
-  if (typeof input !== "string") return input;
+  const selector = parseItemSelector(input);
+  return Result.getOrElse(selector, (error) => throwPublished(new TypeError(error.message)));
+}
+
+/** The checked form of `itemSelector` for SDK code. */
+export function parseItemSelector(
+  input: ItemSelectorInput,
+): Result.Result<MessageInitShape<typeof ItemSelectorSchema>, TaskInputError> {
+  if (typeof input !== "string") return Result.succeed(input);
   return input.startsWith("#")
-    ? { tags: [resourceId(input.slice(1))] }
-    : { itemIds: [resourceId(input)] };
+    ? Result.map(resourceId(input.slice(1)), (tag) => ({ tags: [tag] }))
+    : Result.map(resourceId(input), (itemId) => ({ itemIds: [itemId] }));
 }
 
-export function blockSelectors(input: string | readonly string[]): {
-  blockIds: string[];
-  tags: string[];
-} {
-  const blockIds: string[] = [];
-  const tags: string[] = [];
-  for (const value of typeof input === "string" ? [input] : input) {
-    if (value.startsWith("#")) tags.push(resourceId(value.slice(1)));
-    else blockIds.push(resourceId(value));
-  }
-  return { blockIds, tags };
+export function blockSelectors(
+  input: string | readonly string[],
+): Effect.Effect<{ blockIds: string[]; tags: string[] }, TaskInputError> {
+  return Effect.gen(function* () {
+    const blockIds: string[] = [];
+    const tags: string[] = [];
+    for (const value of typeof input === "string" ? [input] : input) {
+      const isTag = value.startsWith("#");
+      const id = yield* Effect.fromResult(resourceId(isTag ? value.slice(1) : value));
+      if (isTag) tags.push(id);
+      else blockIds.push(id);
+    }
+    return { blockIds, tags };
+  });
 }
 
-function resourceId(value: string): string {
+function resourceId(value: string): Result.Result<string, TaskInputError> {
   const id = value.includes(":") ? value : `minecraft:${value}`;
-  if (!/^[a-z0-9_.-]+:[a-z0-9/._-]+$/u.test(id))
-    throw new TypeError(`Invalid Minecraft resource ID: ${value}`);
-  return id;
+  return /^[a-z0-9_.-]+:[a-z0-9/._-]+$/u.test(id)
+    ? Result.succeed(id)
+    : Result.fail(new TaskInputError({ message: `Invalid Minecraft resource ID: ${value}` }));
 }

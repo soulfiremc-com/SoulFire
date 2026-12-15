@@ -2,9 +2,9 @@ import type { DescMessage, MessageInitShape } from "@bufbuild/protobuf";
 import type { CallOptions, Client } from "@connectrpc/connect";
 import { Effect, type Scope } from "effect";
 import { GeneratedSoulFireInventory } from "./inventory.generated.js";
-import { operationError, type SoulFireOperationError } from "./errors.js";
+import { operationError, ResponseError, type SoulFireOperationError } from "./errors.js";
 import { rpc, withSignal } from "./transport.js";
-import { itemSelector } from "./selectors.js";
+import { parseItemSelector } from "./selectors.js";
 
 import type { BlockPositionSchema } from "./generated/soulfire/common_pb.js";
 import {
@@ -72,12 +72,7 @@ export class SoulFireContainer {
 
   public refresh(options?: CallOptions): Effect.Effect<ContainerSnapshot, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      yield* Effect.try({
-        try: () => {
-          this.requireOpen();
-        },
-        catch: (cause) => operationError("SoulFireContainer.refresh", cause),
-      });
+      yield* this.requireOpen("SoulFireContainer.refresh");
       const response = yield* rpc("SoulFireContainer.refresh", (signal) =>
         this.client.getContainerSnapshot({ scope: this.scope }, withSignal(options, signal)),
       );
@@ -145,10 +140,7 @@ export class SoulFireContainer {
         ),
       );
       this.#closed = true;
-      this.current = yield* Effect.try({
-        try: () => requireContainer(response),
-        catch: (cause) => operationError("SoulFireContainer.close", cause),
-      });
+      this.current = yield* requireContainer("SoulFireContainer.close", response);
       return this.current;
     });
   }
@@ -161,12 +153,7 @@ export class SoulFireContainer {
     options: ContainerMutationOptions,
   ): Effect.Effect<ContainerSnapshot, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      yield* Effect.try({
-        try: () => {
-          this.requireOpen();
-        },
-        catch: (cause) => operationError("SoulFireContainer.transfer", cause),
-      });
+      yield* this.requireOpen("SoulFireContainer.transfer");
       const response = yield* rpc("SoulFireContainer.transfer", (signal) =>
         this.client.transferItems(
           {
@@ -186,18 +173,19 @@ export class SoulFireContainer {
           withSignal(this.actionOptions(options.call), signal),
         ),
       );
-      this.current = yield* Effect.try({
-        try: () => requireContainer(response),
-        catch: (cause) => operationError("SoulFireContainer.transfer", cause),
-      });
+      this.current = yield* requireContainer("SoulFireContainer.transfer", response);
       return this.current;
     });
   }
 
-  private requireOpen(): void {
-    if (this.#closed) {
-      throw new SoulFireContainerClosedError(this.current.containerId);
-    }
+  private requireOpen(operation: string): Effect.Effect<void, SoulFireOperationError> {
+    return Effect.suspend(() =>
+      this.#closed
+        ? Effect.fail(
+            operationError(operation, new SoulFireContainerClosedError(this.current.containerId)),
+          )
+        : Effect.void,
+    );
   }
 }
 
@@ -283,10 +271,14 @@ export class SoulFireInventory extends GeneratedSoulFireInventory {
     options?: CallOptions,
   ): Effect.Effect<bigint, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const normalized = yield* Effect.try({
-        try: () => (typeof request === "string" ? { selector: itemSelector(request) } : request),
-        catch: (cause) => operationError("SoulFireInventory.count", cause),
-      });
+      const normalized =
+        typeof request === "string"
+          ? {
+              selector: yield* Effect.fromResult(parseItemSelector(request)).pipe(
+                Effect.mapError((cause) => operationError("SoulFireInventory.count", cause)),
+              ),
+            }
+          : request;
       const response = yield* rpc("SoulFireInventory.count", (signal) =>
         this.client.countItems({ ...normalized, scope: this.scope() }, withSignal(options, signal)),
       );
@@ -373,10 +365,7 @@ export class SoulFireInventory extends GeneratedSoulFireInventory {
           withSignal(this.actionOptions(options.call), signal),
         ),
       );
-      const result = yield* Effect.try({
-        try: () => requireContainer(response),
-        catch: (cause) => operationError("SoulFireInventory.open", cause),
-      });
+      const result = yield* requireContainer("SoulFireInventory.open", response);
       return new SoulFireContainer(scope, this.client, this.actionOptions, result);
     });
   }
@@ -414,9 +403,16 @@ export class SoulFireInventory extends GeneratedSoulFireInventory {
   }
 }
 
-function requireContainer(response: InventoryMutationResponse): ContainerSnapshot {
-  if (response.container === undefined) {
-    throw new Error("SoulFire did not return a container snapshot");
-  }
-  return response.container;
+function requireContainer(
+  operation: string,
+  response: InventoryMutationResponse,
+): Effect.Effect<ContainerSnapshot, SoulFireOperationError> {
+  return response.container === undefined
+    ? Effect.fail(
+        operationError(
+          operation,
+          new ResponseError({ message: "SoulFire did not return a container snapshot" }),
+        ),
+      )
+    : Effect.succeed(response.container);
 }

@@ -59,7 +59,7 @@ export default {
               timestamps.push(packet.timestampUs);
             }
           }),
-      ).pipe(Effect.catch(recordFailure));
+      ).pipe(Effect.matchEffect({ onFailure: recordFailure, onSuccess: Effect.succeed }));
       // Sends input every 250 milliseconds once frames arrive, one request at a time.
       const heartbeat = Effect.suspend(() =>
         frames === 0
@@ -80,7 +80,7 @@ export default {
                 CheckFailed.make({
                   message: cause instanceof Error ? cause.message : String(cause),
                 }),
-            }).pipe(Effect.catch(recordFailure)),
+            }).pipe(Effect.matchEffect({ onFailure: recordFailure, onSuccess: Effect.succeed })),
       ).pipe(Effect.delay("250 millis"), Effect.forever);
       const ready = (condition: () => boolean, message: string) =>
         eventually(

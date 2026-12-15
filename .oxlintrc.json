@@ -5,6 +5,8 @@
     "./node_modules/@effect/tsgo/oxlint-presets/antipattern.json"
   ],
   "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node", "vitest", "effecttsgo"],
+  // The effect-native rules match .oxlint-effect.json, so their line exceptions apply in both passes.
+  "jsPlugins": ["./lint/effect-native.mjs"],
   "categories": {
     "nursery": "error",
     "correctness": "error",
@@ -35,6 +37,9 @@
     "sdk/reference/.source/**"
   ],
   "rules": {
+    "effect-native/no-throw": "error",
+    "effect-native/no-try": "error",
+    "effect-native/no-promise-chain": "error",
     // Disabled or configured rules.
     "eslint/class-methods-use-this": [
       "error",

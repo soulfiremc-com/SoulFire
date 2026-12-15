@@ -1,4 +1,4 @@
-import { Clock, Effect, Number as EffectNumber, Option, Stream } from "effect";
+import { Clock, Effect, Number as EffectNumber, Option, Result, Stream } from "effect";
 
 import { BeatGameDriverError } from "./errors.js";
 import {
@@ -173,20 +173,22 @@ export function collectBlocks(
   driver: BeatGameDriver,
   options: CollectBlocksOptions,
 ): Effect.Effect<void, BeatGameDriverError> {
-  return runControlled(
-    driver,
-    {
-      type: "collect-blocks",
-      blockIds: options.blockIds,
-      tags: options.tags ?? [],
-      count: positiveInteger(options.count, "count"),
-      searchRadius: options.searchRadius ?? defaultBeatGameStrategy.blockSearchRadius,
-      avoidSubmergedTargets: options.avoidSubmergedTargets ?? false,
-      requireLineOfSight: options.requireLineOfSight ?? false,
-      ...(options.targetYRange === undefined ? {} : { targetYRange: options.targetYRange }),
-    },
-    options.path,
-  );
+  return Effect.gen(function* () {
+    return yield* runControlled(
+      driver,
+      {
+        type: "collect-blocks",
+        blockIds: options.blockIds,
+        tags: options.tags ?? [],
+        count: yield* positiveInteger(driver, options.count, "count"),
+        searchRadius: options.searchRadius ?? defaultBeatGameStrategy.blockSearchRadius,
+        avoidSubmergedTargets: options.avoidSubmergedTargets ?? false,
+        requireLineOfSight: options.requireLineOfSight ?? false,
+        ...(options.targetYRange === undefined ? {} : { targetYRange: options.targetYRange }),
+      },
+      options.path,
+    );
+  });
 }
 
 export interface CollectNearbyDropsOptions extends BeatGameBehaviorOptions {
@@ -203,17 +205,29 @@ export function collectNearbyDrops(
 ): Effect.Effect<void, BeatGameDriverError> {
   return driver.withControl(
     Effect.gen(function* () {
-      const settleDelayMs = nonNegativeInteger(options.settleDelayMs ?? 250, "settleDelayMs");
+      const settleDelayMs = yield* nonNegativeInteger(
+        driver,
+        options.settleDelayMs ?? 250,
+        "settleDelayMs",
+      );
       if (settleDelayMs > 0) {
         yield* Effect.sleep(settleDelayMs);
       }
-      const radius = positiveFiniteNumber(options.radius ?? 8, "radius");
-      const maximumDrops = positiveInteger(options.maximumDrops ?? 16, "maximumDrops");
+      const radius = yield* positiveFiniteNumber(driver, options.radius ?? 8, "radius");
+      const maximumDrops = yield* positiveInteger(
+        driver,
+        options.maximumDrops ?? 16,
+        "maximumDrops",
+      );
       const requestedItemIds = options.itemIds === undefined ? undefined : new Set(options.itemIds);
       const maximumVerticalDistance =
         options.maximumVerticalDistance === undefined
           ? Number.POSITIVE_INFINITY
-          : nonNegativeFiniteNumber(options.maximumVerticalDistance, "maximumVerticalDistance");
+          : yield* nonNegativeFiniteNumber(
+              driver,
+              options.maximumVerticalDistance,
+              "maximumVerticalDistance",
+            );
       const requestedPath = mergePathPolicy(options.path);
       const pickupPath = {
         ...requestedPath,
@@ -650,7 +664,9 @@ export function excavateStaircase(
         dimension: stagingPosition.dimension,
       };
       const staircaseTo = adjustedStaircaseDestination(actualFrom, options.to);
-      const steps = staircaseSteps(actualFrom, staircaseTo);
+      const steps = yield* Effect.fromResult(staircaseSteps(actualFrom, staircaseTo)).pipe(
+        Effect.mapError((cause) => invalidOption(driver, cause.message)),
+      );
       const tool = options.tool ?? {
         itemIds: [
           "minecraft:netherite_pickaxe",
@@ -667,12 +683,13 @@ export function excavateStaircase(
           step.y - options.to.y <= MAXIMUM_OPEN_SPACE_HANDOFF_DEPTH &&
           (yield* isOpenStaircaseStep(driver, step))
         ) {
+          const handoffRadius = yield* positiveFiniteNumber(
+            driver,
+            options.openSpaceHandoffRadius,
+            "openSpaceHandoffRadius",
+          );
           const handoff = yield* driver
-            .pathfind(
-              options.to,
-              positiveFiniteNumber(options.openSpaceHandoffRadius, "openSpaceHandoffRadius"),
-              mergePathPolicy(options.path),
-            )
+            .pathfind(options.to, handoffRadius, mergePathPolicy(options.path))
             .pipe(Effect.result);
           if (handoff._tag === "Success") {
             return undefined;
@@ -722,13 +739,13 @@ export function excavateStaircase(
 export function staircaseStartPosition(
   destination: BeatGameBlockPosition,
   current: BeatGameBlockPosition,
-): BeatGameBlockPosition {
+): Result.Result<BeatGameBlockPosition, RangeError> {
   if (destination.dimension !== current.dimension) {
-    throw new RangeError("Staircase endpoints must be in the same dimension");
+    return Result.fail(new RangeError("Staircase endpoints must be in the same dimension"));
   }
   const depth = current.y - destination.y;
   if (depth < 1) {
-    throw new RangeError("A staircase must descend at least one block");
+    return Result.fail(new RangeError("A staircase must descend at least one block"));
   }
   let x = current.x;
   let z = current.z;
@@ -753,12 +770,12 @@ export function staircaseStartPosition(
       x += 1;
     }
   }
-  return {
+  return Result.succeed({
     x,
     y: current.y,
     z,
     dimension: destination.dimension,
-  };
+  });
 }
 
 function selectStaircaseTool(
@@ -843,38 +860,39 @@ export function attackNearest(
   driver: BeatGameDriver,
   options: AttackNearestOptions,
 ): Effect.Effect<void, BeatGameDriverError> {
-  return runControlled(
-    driver,
-    {
-      type: "attack-nearest",
-      selector: options.selector,
-      radius: Math.min(
-        positiveFiniteNumber(
-          options.radius ?? defaultBeatGameStrategy.entitySearchRadius,
-          "radius",
-        ),
-        MAXIMUM_ATTACK_NEAREST_RADIUS,
-      ),
-      ...(options.attackRange === undefined ? {} : { attackRange: options.attackRange }),
-      ...(options.sprinting === undefined ? {} : { sprinting: options.sprinting }),
-      ...(options.maximumAttacks === undefined ? {} : { maximumAttacks: options.maximumAttacks }),
-      ...(options.maximumTargets === undefined ? {} : { maximumTargets: options.maximumTargets }),
-      ...(options.noTargetTimeoutSeconds === undefined
-        ? {}
-        : { noTargetTimeoutSeconds: options.noTargetTimeoutSeconds }),
-      ...(options.completeWhenNoTarget === undefined
-        ? {}
-        : { completeWhenNoTarget: options.completeWhenNoTarget }),
-      ...(options.selectBestWeapon === undefined
-        ? {}
-        : { selectBestWeapon: options.selectBestWeapon }),
-      ...(options.weapon === undefined ? {} : { weapon: options.weapon }),
-      ...(options.restoreSelectedSlot === undefined
-        ? {}
-        : { restoreSelectedSlot: options.restoreSelectedSlot }),
-    },
-    options.path,
-  );
+  return Effect.gen(function* () {
+    const radius = yield* positiveFiniteNumber(
+      driver,
+      options.radius ?? defaultBeatGameStrategy.entitySearchRadius,
+      "radius",
+    );
+    return yield* runControlled(
+      driver,
+      {
+        type: "attack-nearest",
+        selector: options.selector,
+        radius: Math.min(radius, MAXIMUM_ATTACK_NEAREST_RADIUS),
+        ...(options.attackRange === undefined ? {} : { attackRange: options.attackRange }),
+        ...(options.sprinting === undefined ? {} : { sprinting: options.sprinting }),
+        ...(options.maximumAttacks === undefined ? {} : { maximumAttacks: options.maximumAttacks }),
+        ...(options.maximumTargets === undefined ? {} : { maximumTargets: options.maximumTargets }),
+        ...(options.noTargetTimeoutSeconds === undefined
+          ? {}
+          : { noTargetTimeoutSeconds: options.noTargetTimeoutSeconds }),
+        ...(options.completeWhenNoTarget === undefined
+          ? {}
+          : { completeWhenNoTarget: options.completeWhenNoTarget }),
+        ...(options.selectBestWeapon === undefined
+          ? {}
+          : { selectBestWeapon: options.selectBestWeapon }),
+        ...(options.weapon === undefined ? {} : { weapon: options.weapon }),
+        ...(options.restoreSelectedSlot === undefined
+          ? {}
+          : { restoreSelectedSlot: options.restoreSelectedSlot }),
+      },
+      options.path,
+    );
+  });
 }
 
 export interface RangedAttackOptions extends BeatGameBehaviorOptions {
@@ -1347,16 +1365,18 @@ export function craft(
   driver: BeatGameDriver,
   options: CraftOptions,
 ): Effect.Effect<void, BeatGameDriverError> {
-  return runControlled(
-    driver,
-    {
-      type: "craft",
-      recipeId: options.recipeId,
-      count: positiveInteger(options.count ?? 1, "count"),
-      ...(options.station === undefined ? {} : { station: options.station }),
-    },
-    options.path,
-  );
+  return Effect.gen(function* () {
+    return yield* runControlled(
+      driver,
+      {
+        type: "craft",
+        recipeId: options.recipeId,
+        count: yield* positiveInteger(driver, options.count ?? 1, "count"),
+        ...(options.station === undefined ? {} : { station: options.station }),
+      },
+      options.path,
+    );
+  });
 }
 
 export interface CraftItemOptions extends BeatGameBehaviorOptions {
@@ -1370,19 +1390,22 @@ export function craftItem(
   driver: BeatGameDriver,
   options: CraftItemOptions,
 ): Effect.Effect<void, BeatGameDriverError> {
-  const requestedCount = positiveInteger(options.count ?? 1, "count");
-  const maximumDepth = positiveInteger(
-    options.maximumDependencyDepth ?? 12,
-    "maximumDependencyDepth",
-  );
-  return craftItemDependencies(
-    driver,
-    options.resultItemId,
-    requestedCount,
-    options,
-    [],
-    maximumDepth,
-  );
+  return Effect.gen(function* () {
+    const requestedCount = yield* positiveInteger(driver, options.count ?? 1, "count");
+    const maximumDepth = yield* positiveInteger(
+      driver,
+      options.maximumDependencyDepth ?? 12,
+      "maximumDependencyDepth",
+    );
+    return yield* craftItemDependencies(
+      driver,
+      options.resultItemId,
+      requestedCount,
+      options,
+      [],
+      maximumDepth,
+    );
+  });
 }
 
 export interface SmeltOptions extends BeatGameBehaviorOptions {
@@ -1396,17 +1419,19 @@ export function smelt(
   driver: BeatGameDriver,
   options: SmeltOptions,
 ): Effect.Effect<void, BeatGameDriverError> {
-  return runControlled(
-    driver,
-    {
-      type: "smelt",
-      input: options.input,
-      count: positiveInteger(options.count ?? 1, "count"),
-      ...(options.fuel === undefined ? {} : { fuel: options.fuel }),
-      ...(options.station === undefined ? {} : { station: options.station }),
-    },
-    options.path,
-  );
+  return Effect.gen(function* () {
+    return yield* runControlled(
+      driver,
+      {
+        type: "smelt",
+        input: options.input,
+        count: yield* positiveInteger(driver, options.count ?? 1, "count"),
+        ...(options.fuel === undefined ? {} : { fuel: options.fuel }),
+        ...(options.station === undefined ? {} : { station: options.station }),
+      },
+      options.path,
+    );
+  });
 }
 
 export interface BrewOptions extends BeatGameBehaviorOptions {
@@ -1422,19 +1447,21 @@ export function brew(
   driver: BeatGameDriver,
   options: BrewOptions,
 ): Effect.Effect<void, BeatGameDriverError> {
-  return runControlled(
-    driver,
-    {
-      type: "brew",
-      input: options.input,
-      ingredient: options.ingredient,
-      count: positiveInteger(options.count ?? 1, "count"),
-      ...(options.fuel === undefined ? {} : { fuel: options.fuel }),
-      ...(options.station === undefined ? {} : { station: options.station }),
-      ...(options.expectedResult === undefined ? {} : { expectedResult: options.expectedResult }),
-    },
-    options.path,
-  );
+  return Effect.gen(function* () {
+    return yield* runControlled(
+      driver,
+      {
+        type: "brew",
+        input: options.input,
+        ingredient: options.ingredient,
+        count: yield* positiveInteger(driver, options.count ?? 1, "count"),
+        ...(options.fuel === undefined ? {} : { fuel: options.fuel }),
+        ...(options.station === undefined ? {} : { station: options.station }),
+        ...(options.expectedResult === undefined ? {} : { expectedResult: options.expectedResult }),
+      },
+      options.path,
+    );
+  });
 }
 
 export interface TradeOptions extends BeatGameBehaviorOptions {
@@ -1447,16 +1474,18 @@ export function trade(
   driver: BeatGameDriver,
   options: TradeOptions,
 ): Effect.Effect<void, BeatGameDriverError> {
-  return runControlled(
-    driver,
-    {
-      type: "trade",
-      offerIndex: nonNegativeInteger(options.offerIndex, "offerIndex"),
-      count: positiveInteger(options.count ?? 1, "count"),
-      ...(options.expectedResult === undefined ? {} : { expectedResult: options.expectedResult }),
-    },
-    options.path,
-  );
+  return Effect.gen(function* () {
+    return yield* runControlled(
+      driver,
+      {
+        type: "trade",
+        offerIndex: yield* nonNegativeInteger(driver, options.offerIndex, "offerIndex"),
+        count: yield* positiveInteger(driver, options.count ?? 1, "count"),
+        ...(options.expectedResult === undefined ? {} : { expectedResult: options.expectedResult }),
+      },
+      options.path,
+    );
+  });
 }
 
 export interface BuildStructureOptions extends BeatGameBehaviorOptions {
@@ -1953,7 +1982,9 @@ export function enterPortal(
         }
         const destination = floorFeetPosition(approachTarget);
         const current = floorFeetPosition(recoveryObservation.player.position);
-        const initialStart = staircaseStartPosition(destination, current);
+        const initialStart = yield* Effect.fromResult(
+          staircaseStartPosition(destination, current),
+        ).pipe(Effect.mapError((cause) => invalidOption(driver, cause.message)));
         const changedDimension = yield* navigateUntilDimensionChange(
           driver,
           observation.player.position.dimension,
@@ -1975,7 +2006,9 @@ export function enterPortal(
               return yield* directApproach.failure;
             }
             yield* excavateStaircase(driver, {
-              from: staircaseStartPosition(destination, stagedPosition),
+              from: yield* Effect.fromResult(
+                staircaseStartPosition(destination, stagedPosition),
+              ).pipe(Effect.mapError((cause) => invalidOption(driver, cause.message))),
               to: destination,
               path: {
                 ...options.path,
@@ -2173,6 +2206,16 @@ export function activateEndPortal(
         });
         filledFrames += 1;
       }
+      const confirmationAttempts = yield* positiveInteger(
+        driver,
+        options.confirmationAttempts ?? 20,
+        "confirmationAttempts",
+      );
+      const confirmationDelay = yield* nonNegativeInteger(
+        driver,
+        options.confirmationDelayMs ?? 250,
+        "confirmationDelayMs",
+      );
       const portal = yield* waitForBlock(
         driver,
         {
@@ -2181,8 +2224,8 @@ export function activateEndPortal(
           selector: { blockIds: ["minecraft:end_portal"] },
           maximumResults: 1,
         },
-        positiveInteger(options.confirmationAttempts ?? 20, "confirmationAttempts"),
-        nonNegativeInteger(options.confirmationDelayMs ?? 250, "confirmationDelayMs"),
+        confirmationAttempts,
+        confirmationDelay,
       );
       if (portal === undefined) {
         return yield* behaviorError(
@@ -2269,7 +2312,11 @@ export function enterEndPortal(
         yield* waitForDimensionChange(driver, initialDimension, 50);
       }).pipe(
         Effect.timeoutOrElse({
-          duration: positiveInteger(options.transitionTimeoutMs ?? 45_000, "transitionTimeoutMs"),
+          duration: yield* positiveInteger(
+            driver,
+            options.transitionTimeoutMs ?? 45_000,
+            "transitionTimeoutMs",
+          ),
           orElse: () =>
             Effect.fail(
               behaviorError(driver, "The End portal did not change dimensions after entry"),
@@ -2627,19 +2674,23 @@ export function fightEnderDragon(
 ): Effect.Effect<void, BeatGameDriverError> {
   return Effect.gen(function* () {
     const searchRadius = options.searchRadius ?? 256;
-    const maximumCrystalPasses = positiveInteger(
+    const maximumCrystalPasses = yield* positiveInteger(
+      driver,
       options.maximumCrystalPasses ?? 6,
       "maximumCrystalPasses",
     );
-    const crystalShots = positiveInteger(
+    const crystalShots = yield* positiveInteger(
+      driver,
       options.crystalRangedShotsPerPass ?? 3,
       "crystalRangedShotsPerPass",
     );
-    const confirmationAttempts = positiveInteger(
+    const confirmationAttempts = yield* positiveInteger(
+      driver,
       options.defeatConfirmationAttempts ?? 120,
       "defeatConfirmationAttempts",
     );
-    const confirmationDelayMs = nonNegativeInteger(
+    const confirmationDelayMs = yield* nonNegativeInteger(
+      driver,
       options.defeatConfirmationDelayMs ?? 250,
       "defeatConfirmationDelayMs",
     );
@@ -2657,7 +2708,8 @@ export function fightEnderDragon(
     if (encounter.defeated) {
       return undefined;
     }
-    const perchTimeoutMs = nonNegativeInteger(
+    const perchTimeoutMs = yield* nonNegativeInteger(
+      driver,
       options.bedPerchTimeoutMs ?? BED_BOMB_PERCH_TIMEOUT_MS,
       "bedPerchTimeoutMs",
     );
@@ -2779,7 +2831,8 @@ export function fightEnderDragon(
     }
     yield* rangedAttack(driver, {
       target: dragon,
-      maximumShots: positiveInteger(
+      maximumShots: yield* positiveInteger(
+        driver,
         options.dragonRangedShotsPerPass ?? 8,
         "dragonRangedShotsPerPass",
       ),
@@ -3802,8 +3855,16 @@ export function collectDragonEgg(
 ): Effect.Effect<void, BeatGameDriverError> {
   return driver.withControl(
     Effect.gen(function* () {
-      const attempts = positiveInteger(options.confirmationAttempts ?? 40, "confirmationAttempts");
-      const delayMs = nonNegativeInteger(options.confirmationDelayMs ?? 250, "confirmationDelayMs");
+      const attempts = yield* positiveInteger(
+        driver,
+        options.confirmationAttempts ?? 40,
+        "confirmationAttempts",
+      );
+      const delayMs = yield* nonNegativeInteger(
+        driver,
+        options.confirmationDelayMs ?? 250,
+        "confirmationDelayMs",
+      );
       const initialObservation = yield* driver.observe;
       if ((initialObservation.inventory.counts["minecraft:dragon_egg"] ?? 0) > 0) {
         return undefined;
@@ -4012,8 +4073,16 @@ export function exitEnd(
       if (!isEndDimension(initialDimension)) {
         return undefined;
       }
-      const attempts = positiveInteger(options.confirmationAttempts ?? 40, "confirmationAttempts");
-      const delayMs = nonNegativeInteger(options.confirmationDelayMs ?? 250, "confirmationDelayMs");
+      const attempts = yield* positiveInteger(
+        driver,
+        options.confirmationAttempts ?? 40,
+        "confirmationAttempts",
+      );
+      const delayMs = yield* nonNegativeInteger(
+        driver,
+        options.confirmationDelayMs ?? 250,
+        "confirmationDelayMs",
+      );
       // Once the bot is in the portal, the server holds it there until it
       // asks to respawn. A live bot's first entry was cut short by a fall
       // rescue, the credits event that asks for the respawn had passed, and
@@ -4921,21 +4990,16 @@ function portalSupportAnchor(
   if (baseBlock !== undefined && !baseBlock.replaceable) {
     return { position: base, face: "up" };
   }
+  // Each neighbor with the face of it that touches the support.
   const neighbors = [
-    { ...support, x: support.x - 1 },
-    { ...support, x: support.x + 1 },
-    { ...support, z: support.z - 1 },
-    { ...support, z: support.z + 1 },
-  ];
-  const neighbor = neighbors.find((position) =>
+    { position: { ...support, x: support.x - 1 }, face: "east" },
+    { position: { ...support, x: support.x + 1 }, face: "west" },
+    { position: { ...support, z: support.z - 1 }, face: "south" },
+    { position: { ...support, z: support.z + 1 }, face: "north" },
+  ] as const;
+  return neighbors.find(({ position }) =>
     surroundings.some((block) => samePosition(block.position, position) && !block.replaceable),
   );
-  return neighbor === undefined
-    ? undefined
-    : {
-        position: neighbor,
-        face: horizontalFace(neighbor, support),
-      };
 }
 
 interface PortalPassage {
@@ -5037,9 +5101,9 @@ function blockSpan(
 function staircaseSteps(
   from: BeatGameBlockPosition,
   to: BeatGameBlockPosition,
-): readonly BeatGameBlockPosition[] {
+): Result.Result<readonly BeatGameBlockPosition[], RangeError> {
   if (from.dimension !== to.dimension) {
-    throw new RangeError("Staircase endpoints must be in the same dimension");
+    return Result.fail(new RangeError("Staircase endpoints must be in the same dimension"));
   }
   for (const [name, position] of [
     ["from", from],
@@ -5047,23 +5111,27 @@ function staircaseSteps(
   ] as const) {
     for (const coordinate of ["x", "y", "z"] as const) {
       if (!Number.isSafeInteger(position[coordinate])) {
-        throw new RangeError(`${name}.${coordinate} must be a safe integer`);
+        return Result.fail(new RangeError(`${name}.${coordinate} must be a safe integer`));
       }
     }
   }
   const depth = from.y - to.y;
   if (depth < 1) {
-    throw new RangeError("A staircase must descend at least one block");
+    return Result.fail(new RangeError("A staircase must descend at least one block"));
   }
   const xDistance = Math.abs(to.x - from.x);
   const zDistance = Math.abs(to.z - from.z);
   const directDistance = xDistance + zDistance;
   if (directDistance > depth) {
-    throw new RangeError("Staircase horizontal distance cannot exceed its vertical depth");
+    return Result.fail(
+      new RangeError("Staircase horizontal distance cannot exceed its vertical depth"),
+    );
   }
   const detourSteps = depth - directDistance;
   if (detourSteps % 2 !== 0) {
-    throw new RangeError("Staircase depth and horizontal distance must have matching parity");
+    return Result.fail(
+      new RangeError("Staircase depth and horizontal distance must have matching parity"),
+    );
   }
 
   const xDirection = Math.sign(to.x - from.x);
@@ -5124,7 +5192,7 @@ function staircaseSteps(
     y -= 1;
     steps.push({ x, y, z, dimension: from.dimension });
   }
-  return steps;
+  return Result.succeed(steps);
 }
 
 function adjustedStaircaseDestination(
@@ -5544,55 +5612,57 @@ function placeStaircaseBlock(
           hand: "main",
         }),
       ),
-      Effect.catch((cause) =>
-        waitForExactBlock(driver, expected, { replaceable: false }, 3, 50).pipe(
-          Effect.flatMap((placed) => {
-            if (placed !== undefined && !isGravityAffectedBlock(placed.blockId)) {
-              return Effect.void;
-            }
-            if (attemptsRemaining <= 1) {
-              return Effect.fail(cause);
-            }
-            const clearUnstableBlock =
-              placed !== undefined && isGravityAffectedBlock(placed.blockId)
-                ? driver
-                    .act({
-                      type: "dig-block",
-                      position: expected,
-                    })
-                    .pipe(
-                      Effect.andThen(Effect.sleep(150)),
-                      Effect.andThen(
-                        waitForExactBlock(driver, expected, { replaceable: true }, 10, 50),
-                      ),
-                      Effect.flatMap((cleared) =>
-                        cleared === undefined
-                          ? Effect.fail(
-                              behaviorError(
-                                driver,
-                                "Could not clear an unstable staircase support block",
-                              ),
-                            )
-                          : Effect.void,
-                      ),
-                    )
-                : Effect.void;
-            return clearUnstableBlock.pipe(
-              Effect.andThen(Effect.sleep(100)),
-              Effect.andThen(
-                placeStaircaseBlock(
-                  driver,
-                  material,
-                  against,
-                  face,
-                  expected,
-                  attemptsRemaining - 1,
+      Effect.matchEffect({
+        onFailure: (cause) =>
+          waitForExactBlock(driver, expected, { replaceable: false }, 3, 50).pipe(
+            Effect.flatMap((placed) => {
+              if (placed !== undefined && !isGravityAffectedBlock(placed.blockId)) {
+                return Effect.void;
+              }
+              if (attemptsRemaining <= 1) {
+                return Effect.fail(cause);
+              }
+              const clearUnstableBlock =
+                placed !== undefined && isGravityAffectedBlock(placed.blockId)
+                  ? driver
+                      .act({
+                        type: "dig-block",
+                        position: expected,
+                      })
+                      .pipe(
+                        Effect.andThen(Effect.sleep(150)),
+                        Effect.andThen(
+                          waitForExactBlock(driver, expected, { replaceable: true }, 10, 50),
+                        ),
+                        Effect.flatMap((cleared) =>
+                          cleared === undefined
+                            ? Effect.fail(
+                                behaviorError(
+                                  driver,
+                                  "Could not clear an unstable staircase support block",
+                                ),
+                              )
+                            : Effect.void,
+                        ),
+                      )
+                  : Effect.void;
+              return clearUnstableBlock.pipe(
+                Effect.andThen(Effect.sleep(100)),
+                Effect.andThen(
+                  placeStaircaseBlock(
+                    driver,
+                    material,
+                    against,
+                    face,
+                    expected,
+                    attemptsRemaining - 1,
+                  ),
                 ),
-              ),
-            );
-          }),
-        ),
-      ),
+              );
+            }),
+          ),
+        onSuccess: Effect.succeed,
+      }),
     );
 }
 
@@ -5651,27 +5721,6 @@ function exactBlockQuery(
     selector,
     maximumResults: 1,
   };
-}
-
-function horizontalFace(
-  from: BeatGameBlockPosition,
-  to: BeatGameBlockPosition,
-): "north" | "south" | "east" | "west" {
-  const x = to.x - from.x;
-  const z = to.z - from.z;
-  if (x === 1 && z === 0) {
-    return "east";
-  }
-  if (x === -1 && z === 0) {
-    return "west";
-  }
-  if (x === 0 && z === 1) {
-    return "south";
-  }
-  if (x === 0 && z === -1) {
-    return "north";
-  }
-  throw new RangeError("Staircase steps must be horizontally adjacent");
 }
 
 function isEndDimension(dimension: string): boolean {
@@ -6829,24 +6878,26 @@ function placeBucketOnTopOf(
     });
   });
   return attempt.pipe(
-    Effect.catch((cause) =>
-      observeExactBlock(driver, target).pipe(
-        Effect.flatMap((block) =>
-          block?.blockId === expectedBlockId ||
-          (expectedBlockId === "minecraft:water" && block?.properties["waterlogged"] === "true")
-            ? Effect.void
-            : retryPortalBucketPlacement(
-                driver,
-                support,
-                itemIds,
-                path,
-                attemptsRemaining,
-                cause,
-                cause.code === "failed_precondition",
-              ),
+    Effect.matchEffect({
+      onFailure: (cause) =>
+        observeExactBlock(driver, target).pipe(
+          Effect.flatMap((block) =>
+            block?.blockId === expectedBlockId ||
+            (expectedBlockId === "minecraft:water" && block?.properties["waterlogged"] === "true")
+              ? Effect.void
+              : retryPortalBucketPlacement(
+                  driver,
+                  support,
+                  itemIds,
+                  path,
+                  attemptsRemaining,
+                  cause,
+                  cause.code === "failed_precondition",
+                ),
+          ),
         ),
-      ),
-    ),
+      onSuccess: Effect.succeed,
+    }),
     Effect.andThen(
       waitForExactBlockState(
         driver,
@@ -7280,32 +7331,54 @@ function positionKey(position: BeatGameBlockPosition): string {
   return `${position.dimension}:${position.x}:${position.y}:${position.z}`;
 }
 
-function positiveInteger(value: number, name: string): number {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive safe integer`);
-  }
-  return value;
+// Option checks fail the behavior with a typed error that is not retryable.
+function invalidOption(driver: BeatGameDriver, message: string): BeatGameDriverError {
+  return new BeatGameDriverError({
+    operation: "behavior",
+    code: "invalid-option",
+    retryable: false,
+    message: `${driver.instanceId}/${driver.botId}: ${message}`,
+  });
 }
 
-function positiveFiniteNumber(value: number, name: string): number {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive finite number`);
-  }
-  return value;
+function positiveInteger(
+  driver: BeatGameDriver,
+  value: number,
+  name: string,
+): Effect.Effect<number, BeatGameDriverError> {
+  return !Number.isSafeInteger(value) || value <= 0
+    ? Effect.fail(invalidOption(driver, `${name} must be a positive safe integer`))
+    : Effect.succeed(value);
 }
 
-function nonNegativeFiniteNumber(value: number, name: string): number {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative finite number`);
-  }
-  return value;
+function positiveFiniteNumber(
+  driver: BeatGameDriver,
+  value: number,
+  name: string,
+): Effect.Effect<number, BeatGameDriverError> {
+  return !Number.isFinite(value) || value <= 0
+    ? Effect.fail(invalidOption(driver, `${name} must be a positive finite number`))
+    : Effect.succeed(value);
 }
 
-function nonNegativeInteger(value: number, name: string): number {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative safe integer`);
-  }
-  return value;
+function nonNegativeFiniteNumber(
+  driver: BeatGameDriver,
+  value: number,
+  name: string,
+): Effect.Effect<number, BeatGameDriverError> {
+  return !Number.isFinite(value) || value < 0
+    ? Effect.fail(invalidOption(driver, `${name} must be a non-negative finite number`))
+    : Effect.succeed(value);
+}
+
+function nonNegativeInteger(
+  driver: BeatGameDriver,
+  value: number,
+  name: string,
+): Effect.Effect<number, BeatGameDriverError> {
+  return !Number.isSafeInteger(value) || value < 0
+    ? Effect.fail(invalidOption(driver, `${name} must be a non-negative safe integer`))
+    : Effect.succeed(value);
 }
 
 function behaviorError(

@@ -63,6 +63,10 @@ function encodePrettyJson(value: unknown): Effect.Effect<string, PluginSdkGenera
   return encodeIndentedJson(value).pipe(Effect.mapError(generationError));
 }
 
+function failGeneration(message: string): Effect.Effect<never, PluginSdkGenerationError> {
+  return Effect.fail(generationError(new Error(message)));
+}
+
 function attempt<A>(run: () => A): Effect.Effect<A, PluginSdkGenerationError> {
   return Effect.try({ try: run, catch: generationError });
 }
@@ -248,7 +252,7 @@ export function generatePluginSdk(options: GeneratePluginSdkOptions): Promise<st
 const generatePluginSdkEffect = Effect.fn("generatePluginSdk")(function* (
   options: GeneratePluginSdkOptions,
 ) {
-  const model = yield* attempt(() => generationModel(options));
+  const model = yield* generationModel(options);
   const defaultDirectory = `${model.pythonPackageName}-${options.language}`;
   const outputDirectory = resolve(options.outputDirectory ?? defaultDirectory);
   const parent = dirname(outputDirectory);
@@ -283,17 +287,23 @@ const generatePluginSdkEffect = Effect.fn("generatePluginSdk")(function* (
   );
 });
 
-function generationModel(options: GeneratePluginSdkOptions): GenerationModel {
-  const descriptorSha256 = createHash("sha256").update(options.descriptorSet).digest("hex");
-  const descriptorSet = fromBinary(FileDescriptorSetSchema, options.descriptorSet);
-  const inferred = inferMetadata(descriptorSet, descriptorSha256);
+const generationModel = Effect.fn("generationModel")(function* (options: GeneratePluginSdkOptions) {
+  const { descriptorSha256, descriptorSet, inferred } = yield* attempt(() => {
+    const sha256 = createHash("sha256").update(options.descriptorSet).digest("hex");
+    const decoded = fromBinary(FileDescriptorSetSchema, options.descriptorSet);
+    return {
+      descriptorSha256: sha256,
+      descriptorSet: decoded,
+      inferred: inferMetadata(decoded, sha256),
+    };
+  });
   const supplied = options.metadata;
   const pluginId = options.pluginId ?? supplied?.pluginId ?? inferred.pluginId;
   if (pluginId.length === 0) {
-    throw new Error("Unable to infer a plugin ID from the descriptor. Pass --plugin.");
+    return yield* failGeneration("Unable to infer a plugin ID from the descriptor. Pass --plugin.");
   }
   if (supplied !== undefined && supplied.descriptorSha256.toLowerCase() !== descriptorSha256) {
-    throw new Error(
+    return yield* failGeneration(
       `Descriptor hash mismatch: expected ${supplied.descriptorSha256}, received ${descriptorSha256}`,
     );
   }
@@ -315,18 +325,20 @@ function generationModel(options: GeneratePluginSdkOptions): GenerationModel {
     taskTypes: supplied?.taskTypes ?? inferred.taskTypes,
   };
   const messageTypes = indexPythonTypes(descriptorSet);
-  const services = serviceModels(descriptorSet, serviceNames, messageTypes);
-  const events = eventModels(messageTypes, metadata.eventTypeUrls);
-  const tasks = taskModels(messageTypes, metadata.taskTypes);
+  const services = yield* serviceModels(descriptorSet, serviceNames, messageTypes);
+  const events = yield* eventModels(messageTypes, metadata.eventTypeUrls);
+  const tasks = yield* taskModels(messageTypes, metadata.taskTypes);
   if (
     services.length === 0 &&
     events.length === 0 &&
     tasks.length === 0 &&
     metadata.taskTypeUrls.length === 0
   ) {
-    throw new Error("The descriptor set does not contain a plugin RPC service, event, or task");
+    return yield* failGeneration(
+      "The descriptor set does not contain a plugin RPC service, event, or task",
+    );
   }
-  const sourceFiles = sourceClosure(descriptorSet.file, [
+  const sourceFiles = yield* sourceClosure(descriptorSet.file, [
     ...services.map((service) => service.fileName),
     ...events.map((event) => event.messageType.fileName),
     ...tasks.flatMap((task) => [
@@ -341,7 +353,7 @@ function generationModel(options: GeneratePluginSdkOptions): GenerationModel {
   const pythonPackageName =
     options.packageName ?? metadata.pythonPackage ?? `soulfire-plugin-${safeId}`;
 
-  return {
+  const model: GenerationModel = {
     descriptorSet,
     metadata,
     services,
@@ -352,7 +364,8 @@ function generationModel(options: GeneratePluginSdkOptions): GenerationModel {
     pythonPackageName,
     pythonModuleName: `soulfire.plugin.${pythonIdentifier(safeId)}`,
   };
-}
+  return model;
+});
 
 function inferMetadata(
   descriptorSet: FileDescriptorSet,
@@ -393,32 +406,44 @@ function serviceModels(
   descriptorSet: FileDescriptorSet,
   allowedServices: readonly string[],
   messageTypes: ReadonlyMap<string, PythonType>,
-): readonly ServiceModel[] {
+): Effect.Effect<readonly ServiceModel[], PluginSdkGenerationError> {
   const allowed = new Set(allowedServices);
-  return descriptorSet.file.flatMap((file) =>
-    file.service.flatMap((service) => {
-      const fullName = qualify(file.package, service.name);
-      if (!allowed.has(fullName)) {
-        return [];
-      }
-      return [
-        {
+  const services = descriptorSet.file.flatMap((file) =>
+    file.service
+      .map((service) => ({ file, service, fullName: qualify(file.package, service.name) }))
+      .filter(({ fullName }) => allowed.has(fullName)),
+  );
+  return Effect.forEach(
+    services,
+    ({ file, service, fullName }) =>
+      Effect.map(
+        Effect.forEach(
+          service.method,
+          (method) =>
+            Effect.gen(function* () {
+              const inputType = yield* requirePythonType(messageTypes, method.inputType);
+              const outputType = yield* requirePythonType(messageTypes, method.outputType);
+              return {
+                name: method.name,
+                localName: safeObjectProperty(lowerCamel(method.name)),
+                pythonName: pythonMemberName(snakeCase(method.name)),
+                inputType,
+                outputType,
+                serverStreaming: method.serverStreaming,
+              };
+            }),
+          { concurrency: 1 },
+        ),
+        (methods): ServiceModel => ({
           name: service.name,
           fullName,
           localName: safeObjectProperty(lowerCamel(service.name)),
           pythonName: pythonMemberName(snakeCase(service.name)),
           fileName: file.name,
-          methods: service.method.map((method) => ({
-            name: method.name,
-            localName: safeObjectProperty(lowerCamel(method.name)),
-            pythonName: pythonMemberName(snakeCase(method.name)),
-            inputType: requirePythonType(messageTypes, method.inputType),
-            outputType: requirePythonType(messageTypes, method.outputType),
-            serverStreaming: method.serverStreaming,
-          })),
-        },
-      ];
-    }),
+          methods,
+        }),
+      ),
+    { concurrency: 1 },
   );
 }
 
@@ -450,62 +475,84 @@ function indexPythonTypes(descriptorSet: FileDescriptorSet): ReadonlyMap<string,
 function eventModels(
   messageTypes: ReadonlyMap<string, PythonType>,
   typeUrls: readonly string[],
-): readonly EventModel[] {
-  return [...new Set(typeUrls)].map((typeUrl) => {
-    const typeName = typeUrl.includes("/") ? typeUrl.slice(typeUrl.lastIndexOf("/") + 1) : typeUrl;
-    const messageType = requirePythonType(messageTypes, `.${typeName}`);
-    const simpleName = typeName.slice(typeName.lastIndexOf(".") + 1);
-    return {
-      typeUrl,
-      localName: `${lowerCamel(simpleName)}Events`,
-      pythonName: `${snakeCase(simpleName)}_events`,
-      messageType,
-    };
-  });
+): Effect.Effect<readonly EventModel[], PluginSdkGenerationError> {
+  return Effect.forEach(
+    [...new Set(typeUrls)],
+    (typeUrl) => {
+      const typeName = typeUrl.includes("/")
+        ? typeUrl.slice(typeUrl.lastIndexOf("/") + 1)
+        : typeUrl;
+      const simpleName = typeName.slice(typeName.lastIndexOf(".") + 1);
+      return Effect.map(
+        requirePythonType(messageTypes, `.${typeName}`),
+        (messageType): EventModel => ({
+          typeUrl,
+          localName: `${lowerCamel(simpleName)}Events`,
+          pythonName: `${snakeCase(simpleName)}_events`,
+          messageType,
+        }),
+      );
+    },
+    { concurrency: 1 },
+  );
 }
 
 function taskModels(
   messageTypes: ReadonlyMap<string, PythonType>,
   tasks: readonly PluginTaskMetadata[],
-): readonly TaskModel[] {
-  return tasks.map((task) => {
-    const inputType = requirePythonType(messageTypes, `.${typeNameFromUrl(task.inputTypeUrl)}`);
-    const resultType = requirePythonType(messageTypes, `.${typeNameFromUrl(task.resultTypeUrl)}`);
-    const inputName = typeNameFromUrl(task.inputTypeUrl).split(".").at(-1) ?? "PluginTask";
-    const methodName = inputName.replace(/Task$/u, "") || inputName;
-    const progressType =
-      task.progressTypeUrl === undefined
-        ? undefined
-        : requirePythonType(messageTypes, `.${typeNameFromUrl(task.progressTypeUrl)}`);
-    return {
-      inputTypeUrl: task.inputTypeUrl,
-      resultTypeUrl: task.resultTypeUrl,
-      ...(task.progressTypeUrl === undefined ? {} : { progressTypeUrl: task.progressTypeUrl }),
-      localName: safeObjectProperty(lowerCamel(methodName)),
-      pythonName: pythonMemberName(snakeCase(methodName)),
-      inputType,
-      resultType,
-      ...(progressType === undefined ? {} : { progressType }),
-    };
-  });
+): Effect.Effect<readonly TaskModel[], PluginSdkGenerationError> {
+  return Effect.forEach(
+    tasks,
+    (task) =>
+      Effect.gen(function* () {
+        const inputType = yield* requirePythonType(
+          messageTypes,
+          `.${typeNameFromUrl(task.inputTypeUrl)}`,
+        );
+        const resultType = yield* requirePythonType(
+          messageTypes,
+          `.${typeNameFromUrl(task.resultTypeUrl)}`,
+        );
+        const inputName = typeNameFromUrl(task.inputTypeUrl).split(".").at(-1) ?? "PluginTask";
+        const methodName = inputName.replace(/Task$/u, "") || inputName;
+        const progressType =
+          task.progressTypeUrl === undefined
+            ? undefined
+            : yield* requirePythonType(messageTypes, `.${typeNameFromUrl(task.progressTypeUrl)}`);
+        const model: TaskModel = {
+          inputTypeUrl: task.inputTypeUrl,
+          resultTypeUrl: task.resultTypeUrl,
+          ...(task.progressTypeUrl === undefined ? {} : { progressTypeUrl: task.progressTypeUrl }),
+          localName: safeObjectProperty(lowerCamel(methodName)),
+          pythonName: pythonMemberName(snakeCase(methodName)),
+          inputType,
+          resultType,
+          ...(progressType === undefined ? {} : { progressType }),
+        };
+        return model;
+      }),
+    { concurrency: 1 },
+  );
 }
 
 function typeNameFromUrl(typeUrl: string): string {
   return typeUrl.includes("/") ? typeUrl.slice(typeUrl.lastIndexOf("/") + 1) : typeUrl;
 }
 
-function requirePythonType(types: ReadonlyMap<string, PythonType>, fullName: string): PythonType {
+function requirePythonType(
+  types: ReadonlyMap<string, PythonType>,
+  fullName: string,
+): Effect.Effect<PythonType, PluginSdkGenerationError> {
   const type = types.get(fullName);
-  if (type === undefined) {
-    throw new Error(`RPC message type is missing from descriptor set: ${fullName}`);
-  }
-  return type;
+  return type === undefined
+    ? failGeneration(`RPC message type is missing from descriptor set: ${fullName}`)
+    : Effect.succeed(type);
 }
 
 function sourceClosure(
   files: readonly FileDescriptorProto[],
   roots: readonly string[],
-): readonly string[] {
+): Effect.Effect<readonly string[], PluginSdkGenerationError> {
   const indexed = new Map(files.map((file) => [file.name, file]));
   const included = new Set<string>();
   const pending = [...roots];
@@ -516,12 +563,12 @@ function sourceClosure(
     }
     const file = indexed.get(name);
     if (file === undefined) {
-      throw new Error(`Descriptor dependency is missing: ${name}`);
+      return failGeneration(`Descriptor dependency is missing: ${name}`);
     }
     included.add(name);
     pending.push(...file.dependency);
   }
-  return [...included].toSorted();
+  return Effect.succeed([...included].toSorted());
 }
 
 const generateTypeScript = Effect.fn("generateTypeScript")(function* (
@@ -629,7 +676,7 @@ readme = "README.md"
 requires-python = ">=3.14"
 license = ${yield* encodeJson(model.metadata.license)}
 dependencies = [
-  "soulfire>=${SDK_VERSION},<${nextMinorVersion(SDK_VERSION)}",
+  "soulfire>=${SDK_VERSION},<${yield* nextMinorVersion(SDK_VERSION)}",
   "connectrpc>=0.13,<0.14",
   "googleapis-common-protos>=1.70,<2",
   "protobuf>=6.31.1,<8",
@@ -690,7 +737,7 @@ const runBufGenerate = Effect.fn("runBufGenerate")(function* (
   template: unknown,
 ) {
   const descriptorPath = join(outputDirectory, "plugin-api.binpb");
-  const executable = yield* attempt(resolveBufExecutable);
+  const executable = yield* resolveBufExecutable();
   const bufArguments = [
     "generate",
     descriptorPath,
@@ -712,7 +759,7 @@ const runBufGenerate = Effect.fn("runBufGenerate")(function* (
   });
 });
 
-function resolveBufExecutable(): string {
+function resolveBufExecutable(): Effect.Effect<string, PluginSdkGenerationError> {
   const platformPackages: Readonly<Record<string, string>> = {
     "darwin-arm64": "@bufbuild/buf-darwin-arm64",
     "darwin-x64": "@bufbuild/buf-darwin-x64",
@@ -725,19 +772,23 @@ function resolveBufExecutable(): string {
   const key = `${process.platform}-${process.arch}`;
   const packageName = platformPackages[key];
   if (packageName === undefined) {
-    throw new Error(
+    return failGeneration(
       `The SoulFire SDK generator does not support ${process.platform} ${process.arch}`,
     );
   }
-  try {
-    const packagePath = require.resolve(`${packageName}/package.json`);
-    return join(dirname(packagePath), "bin", process.platform === "win32" ? "buf.exe" : "buf");
-  } catch (error) {
-    throw new Error(
-      `The optional Buf binary package ${packageName} is unavailable. Reinstall @soulfiremc/sdk with optional dependencies enabled.`,
-      { cause: error },
-    );
-  }
+  return Effect.try({
+    try: () => {
+      const packagePath = require.resolve(`${packageName}/package.json`);
+      return join(dirname(packagePath), "bin", process.platform === "win32" ? "buf.exe" : "buf");
+    },
+    catch: (error) =>
+      generationError(
+        new Error(
+          `The optional Buf binary package ${packageName} is unavailable. Reinstall @soulfiremc/sdk with optional dependencies enabled.`,
+          { cause: error },
+        ),
+      ),
+  });
 }
 
 const typeScriptEffectSource = Effect.fn("typeScriptEffectSource")(function* (
@@ -977,7 +1028,7 @@ ${compatibilityReturn}`,
 
 ${pythonRuntimeImports(model)}
 
-${pythonImports(model)}
+${yield* pythonImports(model)}
 
 PLUGIN_ID = ${yield* encodeJson(model.metadata.pluginId)}
 API_MAJOR_VERSION = ${model.metadata.apiMajorVersion}
@@ -1142,48 +1193,30 @@ function pythonRuntimeImports(model: GenerationModel): string {
     .join("\n\n");
 }
 
-function pythonImports(model: GenerationModel): string {
+const pythonImports = Effect.fn("pythonImports")(function* (model: GenerationModel) {
   const groups = new Map<string, Set<string>>();
   for (const service of model.services) {
-    const connect = pythonImportModule(model, protoPythonConnectModule(service.fileName));
+    const connect = yield* pythonImportModule(model, protoPythonConnectModule(service.fileName));
     addImport(groups, connect, `${service.name}Client`);
     for (const method of service.methods) {
-      addImport(
-        groups,
-        pythonImportModule(model, method.inputType.moduleName),
-        method.inputType.importName,
-      );
-      addImport(
-        groups,
-        pythonImportModule(model, method.outputType.moduleName),
-        method.outputType.importName,
-      );
+      const inputModule = yield* pythonImportModule(model, method.inputType.moduleName);
+      addImport(groups, inputModule, method.inputType.importName);
+      const outputModule = yield* pythonImportModule(model, method.outputType.moduleName);
+      addImport(groups, outputModule, method.outputType.importName);
     }
   }
   for (const event of model.events) {
-    addImport(
-      groups,
-      pythonImportModule(model, event.messageType.moduleName),
-      event.messageType.importName,
-    );
+    const eventModule = yield* pythonImportModule(model, event.messageType.moduleName);
+    addImport(groups, eventModule, event.messageType.importName);
   }
   for (const task of model.tasks) {
-    addImport(
-      groups,
-      pythonImportModule(model, task.inputType.moduleName),
-      task.inputType.importName,
-    );
-    addImport(
-      groups,
-      pythonImportModule(model, task.resultType.moduleName),
-      task.resultType.importName,
-    );
+    const inputModule = yield* pythonImportModule(model, task.inputType.moduleName);
+    addImport(groups, inputModule, task.inputType.importName);
+    const resultModule = yield* pythonImportModule(model, task.resultType.moduleName);
+    addImport(groups, resultModule, task.resultType.importName);
     if (task.progressType !== undefined) {
-      addImport(
-        groups,
-        pythonImportModule(model, task.progressType.moduleName),
-        task.progressType.importName,
-      );
+      const progressModule = yield* pythonImportModule(model, task.progressType.moduleName);
+      addImport(groups, progressModule, task.progressType.importName);
     }
   }
   return [...groups.entries()]
@@ -1195,7 +1228,7 @@ function pythonImports(model: GenerationModel): string {
         : `from ${module} import (\n${sorted.map((name) => `    ${name},`).join("\n")}\n)`;
     })
     .join("\n");
-}
+});
 
 function addImport(imports: Map<string, Set<string>>, module: string, name: string): void {
   const names = imports.get(module) ?? new Set<string>();
@@ -1406,14 +1439,13 @@ function packageSegment(value: string): string {
     .replaceAll(/^-+|-+$/gu, "");
 }
 
-function nextMinorVersion(version: string): string {
+function nextMinorVersion(version: string): Effect.Effect<string, PluginSdkGenerationError> {
   const [majorText, minorText] = version.split(".");
   const major = Number(majorText);
   const minor = Number(minorText);
-  if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor)) {
-    throw new TypeError(`Invalid SoulFire SDK version: ${version}`);
-  }
-  return `${major}.${minor + 1}`;
+  return !Number.isSafeInteger(major) || !Number.isSafeInteger(minor)
+    ? Effect.fail(generationError(new TypeError(`Invalid SoulFire SDK version: ${version}`)))
+    : Effect.succeed(`${major}.${minor + 1}`);
 }
 
 function pythonMemberName(value: string): string {
@@ -1474,15 +1506,18 @@ const extensionMethodSources = Effect.fn("extensionMethodSources")(function* (
   return sources.join("\n\n");
 });
 
-function pythonImportModule(model: GenerationModel, fullName: string): string {
+function pythonImportModule(
+  model: GenerationModel,
+  fullName: string,
+): Effect.Effect<string, PluginSdkGenerationError> {
   const prefix = `${model.pythonModuleName}.`;
   if (fullName.startsWith(prefix)) {
-    return `.${fullName.slice(prefix.length)}`;
+    return Effect.succeed(`.${fullName.slice(prefix.length)}`);
   }
   if (fullName.startsWith("soulfire.") || fullName.startsWith("google.protobuf.")) {
-    return fullName;
+    return Effect.succeed(fullName);
   }
-  throw new Error(
+  return failGeneration(
     `Plugin RPC module ${fullName} is neither part of the generated package nor a supported shared schema`,
   );
 }
@@ -1495,25 +1530,30 @@ const rewriteTypeScriptSharedImports = Effect.fn("rewriteTypeScriptSharedImports
   const existingFiles = new Set(files);
   for (const file of files) {
     const source = yield* attemptPromise(() => readFile(file, "utf8"));
-    const rewritten = yield* attempt(() =>
-      source.replaceAll(/from "(\.[^"]+_pb\.js)"/gu, (match, specifier: string) => {
-        const target = resolve(dirname(file), specifier.replace(/\.js$/u, ".ts"));
-        if (existingFiles.has(target)) {
-          return match;
-        }
-        const modulePath = relative(generatedRoot, target)
-          .replaceAll("\\", "/")
-          .replace(/\.ts$/u, "");
-        if (modulePath.startsWith("../")) {
-          throw new Error(`Generated import escapes its output directory: ${specifier}`);
-        }
-        return `from "@soulfiremc/sdk/generated/${modulePath}"`;
-      }),
-    );
+    const escaping: string[] = [];
+    const rewritten = source.replaceAll(/from "(\.[^"]+_pb\.js)"/gu, (match, specifier: string) => {
+      const target = resolve(dirname(file), specifier.replace(/\.js$/u, ".ts"));
+      if (existingFiles.has(target)) {
+        return match;
+      }
+      const modulePath = relative(generatedRoot, target)
+        .replaceAll("\\", "/")
+        .replace(/\.ts$/u, "");
+      if (modulePath.startsWith("../")) {
+        escaping.push(specifier);
+        return match;
+      }
+      return `from "@soulfiremc/sdk/generated/${modulePath}"`;
+    });
+    const [escaped] = escaping;
+    if (escaped !== undefined) {
+      return yield* failGeneration(`Generated import escapes its output directory: ${escaped}`);
+    }
     if (rewritten !== source) {
       yield* writeText(file, rewritten);
     }
   }
+  return undefined;
 });
 
 function listTypeScriptFiles(

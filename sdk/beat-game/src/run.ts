@@ -9,6 +9,7 @@ import {
   Option,
   Record as EffectRecord,
   Ref,
+  Result,
   Schema,
   type Scope,
   Semaphore,
@@ -147,8 +148,8 @@ import {
   suspendDurableSkill,
 } from "./skills.js";
 import {
-  assertValidCheckpoint,
   InMemoryBeatGameCheckpointStore,
+  validateCheckpoint,
   type BeatGameCheckpointStore,
 } from "./stores.js";
 import { randomUuid } from "./uuid.js";
@@ -1381,43 +1382,42 @@ export function beatGameWithDriver(
     const teamId = options.team?.teamId ?? runId;
     const store = options.checkpointStore ?? new InMemoryBeatGameCheckpointStore();
     const coordinator = options.coordinator ?? new InMemoryBeatGameCoordinator();
-    const strategy = yield* Effect.try({
-      try: () => mergeStrategy(options.strategy),
-      catch: (cause) =>
-        new BeatGameProtocolError({
-          runId,
-          instanceId: driver.instanceId,
-          botId: driver.botId,
-          phase: BeatGamePhase.PREPARE_OVERWORLD,
-          action: "configure",
-          retryable: false,
-          message:
-            cause instanceof Error ? cause.message : "Beat-game strategy configuration is invalid",
-          cause,
-        }),
-    });
+    const strategy = yield* Effect.fromResult(mergeStrategy(options.strategy)).pipe(
+      Effect.mapError(
+        (cause) =>
+          new BeatGameProtocolError({
+            runId,
+            instanceId: driver.instanceId,
+            botId: driver.botId,
+            phase: BeatGamePhase.PREPARE_OVERWORLD,
+            action: "configure",
+            retryable: false,
+            message: cause.message,
+            cause,
+          }),
+      ),
+    );
     const observation = yield* driver.observe.pipe(
       Effect.mapError((cause) =>
         observationError(runId, driver, BeatGamePhase.PREPARE_OVERWORLD, cause),
       ),
     );
     const restored = yield* store.load(runId);
-    yield* Effect.try({
-      try: () => {
-        validateRestoredCheckpoint(restored, driver, teamId);
-      },
-      catch: (cause) =>
-        new BeatGameProtocolError({
-          runId,
-          instanceId: driver.instanceId,
-          botId: driver.botId,
-          phase: BeatGamePhase.PREPARE_OVERWORLD,
-          action: "restore-checkpoint",
-          retryable: false,
-          message: cause instanceof Error ? cause.message : "The restored checkpoint is invalid",
-          cause,
-        }),
-    });
+    yield* Effect.fromResult(validateRestoredCheckpoint(restored, driver, teamId)).pipe(
+      Effect.mapError(
+        (cause) =>
+          new BeatGameProtocolError({
+            runId,
+            instanceId: driver.instanceId,
+            botId: driver.botId,
+            phase: BeatGamePhase.PREPARE_OVERWORLD,
+            action: "restore-checkpoint",
+            retryable: false,
+            message: cause.message,
+            cause,
+          }),
+      ),
+    );
     const member = yield* coordinator.register({
       teamId,
       instanceId: driver.instanceId,
@@ -1455,8 +1455,8 @@ export function beatGameWithDriver(
     const stopped = yield* Deferred.make<undefined>();
     const checkpointMutex = yield* Semaphore.make(1);
     const eventMutex = yield* Semaphore.make(1);
-    const events = new ReplayBroadcast<BeatGameEvent>(128);
-    const snapshots = new ReplayBroadcast<BeatGameSnapshot>(1);
+    const events = yield* ReplayBroadcast.make<BeatGameEvent>(128);
+    const snapshots = yield* ReplayBroadcast.make<BeatGameSnapshot>(1);
     const sequence = yield* Ref.make(0n);
     const lastDamage = yield* Ref.make<
       Extract<BeatGameDriverEvent, { type: "bot-damaged" }> | undefined
@@ -4889,13 +4889,15 @@ function executeDecision(
                       ? state.driver.observe.pipe(
                           Effect.flatMap((latest) =>
                             runNightShelterAction(state, latest).pipe(
-                              Effect.catch((error) =>
-                                emit(state, {
-                                  type: "diagnostic",
-                                  message: "Night shelter attempt failed",
-                                  data: { error: error.message },
-                                }),
-                              ),
+                              Effect.matchEffect({
+                                onFailure: (error) =>
+                                  emit(state, {
+                                    type: "diagnostic",
+                                    message: "Night shelter attempt failed",
+                                    data: { error: error.message },
+                                  }),
+                                onSuccess: Effect.succeed,
+                              }),
                             ),
                           ),
                         )
@@ -6683,38 +6685,40 @@ function escapeFromTarget(
       shouldDisengageFromThreat(state, latest, target);
     const safeNavigation = navigation.pipe(
       Effect.as({ type: "escaped" } as const),
-      Effect.catch((): Effect.Effect<EscapeNavigationFallback, BeatGameDriverError> =>
-        Effect.gen(function* () {
-          const current = yield* state.driver.observe;
-          if (current.player.dead) {
-            return {
-              type: "escape-route-failed",
-            } satisfies EscapeNavigationFallback;
-          }
-          if (mustContinueEscaping) {
-            const [currentTarget] = yield* state.driver.queryEntities({
-              origin: current.player.position,
-              radius: THREAT_ESCAPE_SAFE_DISTANCE,
-              selector: {
-                networkId: target.networkId,
-                alive: true,
-              },
-              maximumResults: 1,
-            });
-            yield* knockBackAndSprintAway(state, current, currentTarget ?? target);
-            return {
-              type: "escape-route-failed",
-            } satisfies EscapeNavigationFallback;
-          }
-          // Fighting one of several archers only trades the failed escape for
-          // another escape once the ambush check sees the rest.
-          if (yield* takeCoverFromRangedFire(state, current, target)) {
-            return { type: "covered" } satisfies EscapeNavigationFallback;
-          }
-          yield* defendAgainstTarget(state, target);
-          return { type: "defended" } satisfies EscapeNavigationFallback;
-        }),
-      ),
+      Effect.matchEffect({
+        onFailure: (): Effect.Effect<EscapeNavigationFallback, BeatGameDriverError> =>
+          Effect.gen(function* () {
+            const current = yield* state.driver.observe;
+            if (current.player.dead) {
+              return {
+                type: "escape-route-failed",
+              } satisfies EscapeNavigationFallback;
+            }
+            if (mustContinueEscaping) {
+              const [currentTarget] = yield* state.driver.queryEntities({
+                origin: current.player.position,
+                radius: THREAT_ESCAPE_SAFE_DISTANCE,
+                selector: {
+                  networkId: target.networkId,
+                  alive: true,
+                },
+                maximumResults: 1,
+              });
+              yield* knockBackAndSprintAway(state, current, currentTarget ?? target);
+              return {
+                type: "escape-route-failed",
+              } satisfies EscapeNavigationFallback;
+            }
+            // Fighting one of several archers only trades the failed escape for
+            // another escape once the ambush check sees the rest.
+            if (yield* takeCoverFromRangedFire(state, current, target)) {
+              return { type: "covered" } satisfies EscapeNavigationFallback;
+            }
+            yield* defendAgainstTarget(state, target);
+            return { type: "defended" } satisfies EscapeNavigationFallback;
+          }),
+        onSuccess: Effect.succeed,
+      }),
     );
     const outcome = yield* Effect.raceFirst(
       safeNavigation,
@@ -7110,15 +7114,9 @@ function fillOpenFloorUnderfoot(
       if (!isStableDryShaftSupport(supportBlock)) {
         continue;
       }
+      const face = yield* horizontalPlacementFace(support, below);
       yield* state.driver
-        .withControl(
-          placeDryShaftRecoveryBlock(
-            state.driver,
-            support,
-            horizontalPlacementFace(support, below),
-            below,
-          ),
-        )
+        .withControl(placeDryShaftRecoveryBlock(state.driver, support, face, below))
         .pipe(Effect.ignore);
       const filled = yield* queryExactBlock(state.driver, below);
       return isStableDryShaftSupport(filled);
@@ -17712,12 +17710,8 @@ function ensureDryShaftRecoverySupport(
     // not walk off.
     yield* Effect.gen(function* () {
       yield* sneakPastSupportEdge(state, step.previousSupport, step.lowerAnchor);
-      yield* placeDryShaftRecoveryBlock(
-        state.driver,
-        step.previousSupport,
-        horizontalPlacementFace(step.previousSupport, step.lowerAnchor),
-        step.lowerAnchor,
-      );
+      const face = yield* horizontalPlacementFace(step.previousSupport, step.lowerAnchor);
+      yield* placeDryShaftRecoveryBlock(state.driver, step.previousSupport, face, step.lowerAnchor);
       yield* placeDryShaftRecoveryBlock(state.driver, step.lowerAnchor, "up", step.support);
     }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)));
   });
@@ -17850,26 +17844,27 @@ function placeDryShaftRecoveryBlock(
   });
 }
 
+/// Callers pass neighbors from the recovery plan, so a bad pair is a bug.
 function horizontalPlacementFace(
   from: BeatGameBlockPosition,
   to: BeatGameBlockPosition,
-): BeatGameBlockFace {
+): Effect.Effect<BeatGameBlockFace> {
   if (from.dimension !== to.dimension || from.y !== to.y) {
-    throw new RangeError("Recovery support blocks must be horizontal neighbors");
+    return Effect.die(new RangeError("Recovery support blocks must be horizontal neighbors"));
   }
   if (to.x === from.x + 1 && to.z === from.z) {
-    return "east";
+    return Effect.succeed("east");
   }
   if (to.x === from.x - 1 && to.z === from.z) {
-    return "west";
+    return Effect.succeed("west");
   }
   if (to.z === from.z + 1 && to.x === from.x) {
-    return "south";
+    return Effect.succeed("south");
   }
   if (to.z === from.z - 1 && to.x === from.x) {
-    return "north";
+    return Effect.succeed("north");
   }
-  throw new RangeError("Recovery support blocks must be adjacent");
+  return Effect.die(new RangeError("Recovery support blocks must be adjacent"));
 }
 
 function isStableDryShaftSupport(block: BeatGameBlockObservation | undefined): boolean {
@@ -21871,12 +21866,17 @@ function approachStrongholdPortalRoom(
   // started stood in the water and was refused, and the run ended there.
   // With the frames known and close, a route that digs down around the
   // water reaches them instead.
-  const descend = excavateStaircase(state.driver, {
-    from: staircaseStartPosition(destination, current),
-    to: destination,
-    path: state.strategy.path,
-    openSpaceHandoffRadius: 1,
-  }).pipe(
+  // The depth check above keeps this valid, so a failure here is a bug.
+  const descend = Effect.fromResult(staircaseStartPosition(destination, current)).pipe(
+    Effect.orDie,
+    Effect.flatMap((from) =>
+      excavateStaircase(state.driver, {
+        from,
+        to: destination,
+        path: state.strategy.path,
+        openSpaceHandoffRadius: 1,
+      }),
+    ),
     Effect.catchIf(
       (error) => error.code === "fluid_exposed",
       (error) =>
@@ -22445,7 +22445,10 @@ function monitorDriverEvents(state: RunState): Effect.Effect<void> {
         Effect.zipWith(
           state.driver.observe.pipe(
             Effect.tap((observation) => updateObservedState(state, observation)),
-            Effect.catch(() => Ref.get(state.observation)),
+            Effect.matchEffect({
+              onFailure: () => Ref.get(state.observation),
+              onSuccess: Effect.succeed,
+            }),
           ),
           (lastLivingObservation, observation) => ({
             lastLivingObservation,
@@ -23606,36 +23609,39 @@ function observeWithRecovery(state: RunState): Effect.Effect<BeatGameObservation
               });
             }),
       ),
-      Effect.catch((error) => {
-        if (!error.retryable) {
-          return Effect.fail(error);
-        }
-        const enterRecovery = recovering
-          ? Effect.void
-          : Effect.gen(function* () {
-              const checkpoint = yield* persist(state, (current, now) => ({
-                ...current,
-                planner: {
-                  ...current.planner,
-                  status: BeatGameRunStatus.RECOVERING,
-                  updatedAt: now,
-                },
-              }));
-              yield* state.coordinator.updateMember(
-                checkpoint.teamId,
-                checkpoint.botId,
-                checkpoint.planner.phase,
-                BeatGameRunStatus.RECOVERING,
-              );
-              yield* emit(state, {
-                type: "bot-disconnected",
-                detail: error.message,
+      Effect.matchEffect({
+        onFailure: (error) => {
+          if (!error.retryable) {
+            return Effect.fail(error);
+          }
+          const enterRecovery = recovering
+            ? Effect.void
+            : Effect.gen(function* () {
+                const checkpoint = yield* persist(state, (current, now) => ({
+                  ...current,
+                  planner: {
+                    ...current.planner,
+                    status: BeatGameRunStatus.RECOVERING,
+                    updatedAt: now,
+                  },
+                }));
+                yield* state.coordinator.updateMember(
+                  checkpoint.teamId,
+                  checkpoint.botId,
+                  checkpoint.planner.phase,
+                  BeatGameRunStatus.RECOVERING,
+                );
+                yield* emit(state, {
+                  type: "bot-disconnected",
+                  detail: error.message,
+                });
               });
-            });
-        return enterRecovery.pipe(
-          Effect.andThen(Effect.sleep(backoffDuration(retryCount + 1))),
-          Effect.andThen(attempt(true, retryCount + 1)),
-        );
+          return enterRecovery.pipe(
+            Effect.andThen(Effect.sleep(backoffDuration(retryCount + 1))),
+            Effect.andThen(attempt(true, retryCount + 1)),
+          );
+        },
+        onSuccess: Effect.succeed,
       }),
     );
   return attempt(false, 0);
@@ -23954,14 +23960,15 @@ function validateRestoredCheckpoint(
   checkpoint: BeatGameCheckpoint | undefined,
   driver: BeatGameDriver,
   teamId: string,
-): void {
+): Result.Result<void, TypeError> {
   if (checkpoint === undefined) {
-    return;
+    return Result.void;
   }
-  assertValidCheckpoint(checkpoint);
-  if (checkpoint.botId !== driver.botId || checkpoint.teamId !== teamId) {
-    throw new TypeError("The restored checkpoint belongs to another bot or team");
-  }
+  return Result.flatMap(validateCheckpoint(checkpoint), () =>
+    checkpoint.botId !== driver.botId || checkpoint.teamId !== teamId
+      ? Result.fail(new TypeError("The restored checkpoint belongs to another bot or team"))
+      : Result.void,
+  );
 }
 
 function adoptRestoredCheckpoint(
@@ -23986,7 +23993,9 @@ function adoptRestoredCheckpoint(
   };
 }
 
-function mergeStrategy(override: BeatGameStrategyOptions | undefined): BeatGameStrategy {
+function mergeStrategy(
+  override: BeatGameStrategyOptions | undefined,
+): Result.Result<BeatGameStrategy, RangeError> {
   const strategy: BeatGameStrategy = {
     ...defaultBeatGameStrategy,
     ...override,
@@ -23995,72 +24004,78 @@ function mergeStrategy(override: BeatGameStrategyOptions | undefined): BeatGameS
       ...override?.path,
     },
   };
-  validateStrategy(strategy);
-  return strategy;
+  return Result.map(validateStrategy(strategy), () => strategy);
 }
 
-function validateStrategy(strategy: BeatGameStrategy): void {
-  for (const [name, value] of EffectRecord.toEntries({
-    targetFoodCount: strategy.targetFoodCount,
-    targetLogCount: strategy.targetLogCount,
-    targetCobblestoneCount: strategy.targetCobblestoneCount,
-    targetIronCount: strategy.targetIronCount,
-    targetGoldCount: strategy.targetGoldCount,
-    targetBlazeRodCount: strategy.targetBlazeRodCount,
-    targetEnderPearlCount: strategy.targetEnderPearlCount,
-    targetEyeCount: strategy.targetEyeCount,
-    targetObsidianCount: strategy.targetObsidianCount,
-    maximumActionRetries: strategy.maximumActionRetries,
-  })) {
-    requireNonNegativeInteger(value, name);
-  }
-  for (const [name, value] of EffectRecord.toEntries({
-    blockSearchRadius: strategy.blockSearchRadius,
-    entitySearchRadius: strategy.entitySearchRadius,
-    explorationRadius: strategy.explorationRadius,
-    actionTimeoutMs: strategy.actionTimeoutMs,
-    observationPollMs: strategy.observationPollMs,
-    claimTtlMs: strategy.claimTtlMs,
-    maximumConcurrentEndEntries: strategy.maximumConcurrentEndEntries,
-    maxFallDistance: strategy.path.maxFallDistance,
-    maxSearchTimeMs: strategy.path.maxSearchTimeMs,
-  })) {
-    requirePositiveInteger(value, name);
-  }
-  if (
-    !Number.isFinite(strategy.minimumHealth) ||
-    strategy.minimumHealth <= 0 ||
-    strategy.minimumHealth > 20
-  ) {
-    throw new RangeError("minimumHealth must be greater than 0 and at most 20");
-  }
-  if (
-    !Number.isFinite(strategy.eatBelowFood) ||
-    strategy.eatBelowFood < 0 ||
-    strategy.eatBelowFood > 20
-  ) {
-    throw new RangeError("eatBelowFood must be between 0 and 20");
-  }
-  if (
-    strategy.portalStrategy !== PortalStrategy.CAST &&
-    strategy.targetObsidianCount < NETHER_PORTAL_FRAME_OBSIDIAN_COUNT
-  ) {
-    throw new RangeError(
-      `targetObsidianCount must be at least ${NETHER_PORTAL_FRAME_OBSIDIAN_COUNT} unless portalStrategy is CAST`,
-    );
-  }
+function validateStrategy(strategy: BeatGameStrategy): Result.Result<void, RangeError> {
+  return Result.gen(function* () {
+    for (const [name, value] of EffectRecord.toEntries({
+      targetFoodCount: strategy.targetFoodCount,
+      targetLogCount: strategy.targetLogCount,
+      targetCobblestoneCount: strategy.targetCobblestoneCount,
+      targetIronCount: strategy.targetIronCount,
+      targetGoldCount: strategy.targetGoldCount,
+      targetBlazeRodCount: strategy.targetBlazeRodCount,
+      targetEnderPearlCount: strategy.targetEnderPearlCount,
+      targetEyeCount: strategy.targetEyeCount,
+      targetObsidianCount: strategy.targetObsidianCount,
+      maximumActionRetries: strategy.maximumActionRetries,
+    })) {
+      yield* requireNonNegativeInteger(value, name);
+    }
+    for (const [name, value] of EffectRecord.toEntries({
+      blockSearchRadius: strategy.blockSearchRadius,
+      entitySearchRadius: strategy.entitySearchRadius,
+      explorationRadius: strategy.explorationRadius,
+      actionTimeoutMs: strategy.actionTimeoutMs,
+      observationPollMs: strategy.observationPollMs,
+      claimTtlMs: strategy.claimTtlMs,
+      maximumConcurrentEndEntries: strategy.maximumConcurrentEndEntries,
+      maxFallDistance: strategy.path.maxFallDistance,
+      maxSearchTimeMs: strategy.path.maxSearchTimeMs,
+    })) {
+      yield* requirePositiveInteger(value, name);
+    }
+    if (
+      !Number.isFinite(strategy.minimumHealth) ||
+      strategy.minimumHealth <= 0 ||
+      strategy.minimumHealth > 20
+    ) {
+      return yield* Result.fail(
+        new RangeError("minimumHealth must be greater than 0 and at most 20"),
+      );
+    }
+    if (
+      !Number.isFinite(strategy.eatBelowFood) ||
+      strategy.eatBelowFood < 0 ||
+      strategy.eatBelowFood > 20
+    ) {
+      return yield* Result.fail(new RangeError("eatBelowFood must be between 0 and 20"));
+    }
+    if (
+      strategy.portalStrategy !== PortalStrategy.CAST &&
+      strategy.targetObsidianCount < NETHER_PORTAL_FRAME_OBSIDIAN_COUNT
+    ) {
+      return yield* Result.fail(
+        new RangeError(
+          `targetObsidianCount must be at least ${NETHER_PORTAL_FRAME_OBSIDIAN_COUNT} unless portalStrategy is CAST`,
+        ),
+      );
+    }
+    return undefined;
+  });
 }
 
-function requireNonNegativeInteger(value: number, name: string): void {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative safe integer`);
-  }
+function requireNonNegativeInteger(value: number, name: string): Result.Result<void, RangeError> {
+  return !Number.isSafeInteger(value) || value < 0
+    ? Result.fail(new RangeError(`${name} must be a non-negative safe integer`))
+    : Result.void;
 }
 
-function requirePositiveInteger(value: number, name: string): void {
-  if (!Number.isSafeInteger(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive safe integer`);
-  }
+function requirePositiveInteger(value: number, name: string): Result.Result<void, RangeError> {
+  return !Number.isSafeInteger(value) || value <= 0
+    ? Result.fail(new RangeError(`${name} must be a positive safe integer`))
+    : Result.void;
 }
 
 function roleForIndex(index: number): BeatGameTeamRole {

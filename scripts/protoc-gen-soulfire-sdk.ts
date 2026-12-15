@@ -12,18 +12,12 @@ import {
   FileDescriptorSetSchema,
 } from "@bufbuild/protobuf/wkt";
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
-import { Effect, Schema, Stdio, Stream } from "effect";
+import { Effect, Stdio, Stream } from "effect";
 
 import { emitKotlin } from "./sdk-codegen/kotlin.ts";
 import { collectMethods, emitMethodFiles } from "./sdk-codegen/methods.ts";
-import { indexProtoTypes } from "./sdk-codegen/shared.ts";
+import { indexProtoTypes, SdkCodegenError } from "./sdk-codegen/shared.ts";
 import { collectTasks, emitPython, emitTypeScript, PY_FILE, TS_FILE } from "./sdk-codegen/tasks.ts";
-
-// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
-class SdkCodegenError extends Schema.TaggedError<
-  SdkCodegenError,
-  { readonly brand: unique symbol }
->()("SdkCodegenError", { message: Schema.String }) {}
 
 const readStdin = Effect.gen(function* () {
   const stdio = yield* Stdio.Stdio;

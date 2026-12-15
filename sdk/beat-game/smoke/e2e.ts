@@ -54,6 +54,7 @@ import {
   Queue,
   Record as EffectRecord,
   Ref,
+  Result,
   Schedule,
   Schema,
   Scope,
@@ -74,7 +75,7 @@ import {
 import { pruneArtifactRuns } from "./artifact-retention.ts";
 import { BoundedLog } from "./bounded-log.ts";
 import {
-  SmokeDebugRequestError,
+  type SmokeDebugRequestError,
   smokeDebugRequestError,
   type SmokeDebugOperation,
   SmokeDebugTimeline,
@@ -151,7 +152,7 @@ const loadSmokeSettings = Effect.gen(function* () {
   );
   const artifactLogFiles = yield* positiveIntegerSetting("SOULFIRE_E2E_ARTIFACT_LOG_FILES", 3);
   const boundedLog = (filename: string) =>
-    new BoundedLog(path.join(artifactDirectory, filename), {
+    BoundedLog.make(path.join(artifactDirectory, filename), {
       maximumBytes: artifactLogMaximumBytes,
       files: artifactLogFiles,
     });
@@ -188,10 +189,10 @@ const loadSmokeSettings = Effect.gen(function* () {
     artifactLogMaximumBytes,
     artifactLogFiles,
     artifactRuns: yield* positiveIntegerSetting("SOULFIRE_E2E_ARTIFACT_RUNS", 4),
-    debugTimeline: new SmokeDebugTimeline(debugApiTimelineEntries),
-    eventLog: boundedLog("events.ndjson"),
-    soulfireLog: boundedLog("soulfire.log"),
-    minecraftLog: boundedLog("minecraft.log"),
+    debugTimeline: yield* SmokeDebugTimeline.make(debugApiTimelineEntries),
+    eventLog: yield* boundedLog("events.ndjson"),
+    soulfireLog: yield* boundedLog("soulfire.log"),
+    minecraftLog: yield* boundedLog("minecraft.log"),
     fixtureConfiguration: {
       mode: smokeMode,
       image: yield* textSetting("SOULFIRE_E2E_IMAGE", "itzg/minecraft-server:2026.3.2-java25"),
@@ -1480,8 +1481,8 @@ const program = Effect.scoped(
                   taskRoute: latestSmokeTaskRoute(debugTimeline),
                   lastOutcome: lastPathOutcome,
                 },
-                pathActivity: queryDebugTimeline(debugTimeline, {
-                  kind: [
+                pathActivity: debugTimeline.query({
+                  kinds: [
                     "pathfind-started",
                     "pathfind-completed",
                     "pathfind-failed",
@@ -1490,7 +1491,7 @@ const program = Effect.scoped(
                     "pathfind-xz-completed",
                     "pathfind-xz-failed",
                     "pathfind-xz-interrupted",
-                  ].join(","),
+                  ],
                   limit: 12,
                 }),
                 worldActivity: debugTimeline
@@ -1499,14 +1500,14 @@ const program = Effect.scoped(
                     limit: 12,
                   })
                   .map((entry) => compactDecisionActivityEntry(entry)),
-                taskActivity: queryDebugTimeline(debugTimeline, {
-                  kind: [
+                taskActivity: debugTimeline.query({
+                  kinds: [
                     "task-started",
                     "task-progress-observed",
                     "task-completed",
                     "task-failed",
                     "task-interrupted",
-                  ].join(","),
+                  ],
                   limit: 20,
                 }),
               };
@@ -1560,14 +1561,14 @@ const program = Effect.scoped(
           method: "GET",
           path: "/events",
           description: "Return recent decisions, tasks, primitives, queries, and path activity",
-          execute: (input) => debugRequest(() => queryDebugTimeline(debugTimeline, input)),
+          execute: (input) => Effect.fromResult(queryDebugTimeline(debugTimeline, input)),
         },
         {
           method: "POST",
           path: "/world/block",
           description: "Read one exact block with optional block entity and collision shapes",
           execute: (input) =>
-            debugRequest(() => parseDebugBlockRequest(input)).pipe(
+            Effect.fromResult(parseDebugBlockRequest(input)).pipe(
               Effect.flatMap((request) => bot.world.block(request)),
             ),
         },
@@ -1582,16 +1583,14 @@ const program = Effect.scoped(
           path: "/world/blocks",
           description: "Query nearby blocks with the beat-game block selector",
           execute: (input) =>
-            debugRequest(() => parseDebugBlockQuery(input)).pipe(
-              Effect.flatMap(driver.queryBlocks),
-            ),
+            Effect.fromResult(parseDebugBlockQuery(input)).pipe(Effect.flatMap(driver.queryBlocks)),
         },
         {
           method: "POST",
           path: "/world/entities",
           description: "Query nearby entities with the beat-game entity selector",
           execute: (input) =>
-            debugRequest(() => parseDebugEntityQuery(input)).pipe(
+            Effect.fromResult(parseDebugEntityQuery(input)).pipe(
               Effect.flatMap(driver.queryEntities),
             ),
         },
@@ -1600,14 +1599,14 @@ const program = Effect.scoped(
           path: "/world/raycast",
           description: "Raycast from the bot player's current eye position",
           execute: (input) =>
-            debugRequest(() => parseDebugRaycast(input)).pipe(Effect.flatMap(driver.raycast)),
+            Effect.fromResult(parseDebugRaycast(input)).pipe(Effect.flatMap(driver.raycast)),
         },
         {
           method: "POST",
           path: "/world/surface",
           description: "Sample loaded terrain columns around a position",
           execute: (input) =>
-            debugRequest(() => parseDebugSurfaceRequest(input)).pipe(
+            Effect.fromResult(parseDebugSurfaceRequest(input)).pipe(
               Effect.flatMap(({ center, radius, sampleStep }) =>
                 driver.sampleSurface(center, radius, sampleStep),
               ),
@@ -1618,7 +1617,7 @@ const program = Effect.scoped(
           path: "/path/plan",
           description: "Plan a read-only route with step descriptions and break/place traces",
           execute: (input) =>
-            debugRequest(() => parseDebugPathPlan(input)).pipe(
+            Effect.fromResult(parseDebugPathPlan(input)).pipe(
               Effect.flatMap(({ position, radius, policy }) =>
                 bot.pathfinder.plan(goals.near(position, radius), {
                   path: pathfinderOptions(policy),
@@ -1647,10 +1646,12 @@ const program = Effect.scoped(
           description:
             "Inspect the active route and optionally calculate a fresh read-only path trace",
           execute: (input) =>
-            debugRequest(() => {
-              const request = debugRecord(input, "active path request");
-              return optionalDebugBoolean(request, "includePlan") ?? true;
-            }).pipe(
+            Effect.fromResult(
+              Result.gen(function* () {
+                const request = yield* debugRecord(input, "active path request");
+                return (yield* optionalDebugBoolean(request, "includePlan")) ?? true;
+              }),
+            ).pipe(
               Effect.flatMap((includePlan) =>
                 captureSmokeActivePath({
                   activePath: activePathTrace,
@@ -2285,22 +2286,19 @@ function processSignal(
   signal: NodeJS.Signals | 0,
   recover: (cause: unknown) => boolean | undefined,
 ): Effect.Effect<boolean, Error> {
-  return Effect.suspend(() => {
-    try {
-      process.kill(pid, signal);
-      return Effect.succeed(true);
-    } catch (cause) {
-      const recovered = recover(cause);
-      return recovered === undefined
-        ? Effect.fail(
-            SmokeFailure.make({
-              message: cause instanceof Error ? cause.message : String(cause),
-              cause,
-            }),
-          )
-        : Effect.succeed(recovered);
-    }
-  });
+  return Effect.try({
+    try: () => process.kill(pid, signal),
+    catch: (cause) =>
+      SmokeFailure.make({ message: cause instanceof Error ? cause.message : String(cause), cause }),
+  }).pipe(
+    Effect.matchEffect({
+      onFailure: (failure) => {
+        const recovered = recover(failure.cause);
+        return recovered === undefined ? Effect.fail(failure) : Effect.succeed(recovered);
+      },
+      onSuccess: () => Effect.succeed(true),
+    }),
+  );
 }
 
 function isNodeError(cause: unknown, code: string): cause is NodeJS.ErrnoException {
@@ -2611,35 +2609,35 @@ function poll<A, R>(
   delayMs: number,
 ): Effect.Effect<A, Error, R> {
   return effect.pipe(
-    Effect.catch((cause) =>
-      attempts <= 1
-        ? Effect.fail(SmokeFailure.make({ message: `${description} did not become ready`, cause }))
-        : Effect.sleep(delayMs).pipe(
-            Effect.andThen(poll(effect, description, attempts - 1, delayMs)),
-          ),
-    ),
+    Effect.matchEffect({
+      onFailure: (cause) =>
+        attempts <= 1
+          ? Effect.fail(
+              SmokeFailure.make({ message: `${description} did not become ready`, cause }),
+            )
+          : Effect.sleep(delayMs).pipe(
+              Effect.andThen(poll(effect, description, attempts - 1, delayMs)),
+            ),
+      onSuccess: Effect.succeed,
+    }),
   );
 }
 
-function debugRequest<A>(evaluate: () => A): Effect.Effect<A, SmokeDebugRequestError> {
-  return Effect.try({
-    try: evaluate,
-    catch: (cause) =>
-      Schema.is(SmokeDebugRequestError)(cause)
-        ? cause
-        : smokeDebugRequestError(cause instanceof Error ? cause.message : String(cause)),
-  });
-}
-
-function queryDebugTimeline(debugTimeline: SmokeDebugTimeline, input: unknown): readonly unknown[] {
-  const request = debugRecord(input, "event query");
-  const kinds = optionalDebugString(request, "kind")
-    ?.split(",")
-    .map((kind) => kind.trim())
-    .filter((kind) => kind.length > 0);
-  return debugTimeline.query({
-    ...(kinds === undefined || kinds.length === 0 ? {} : { kinds }),
-    limit: optionalDebugInteger(request, "limit", 1, debugTimeline.maximumEntries) ?? 250,
+function queryDebugTimeline(
+  debugTimeline: SmokeDebugTimeline,
+  input: unknown,
+): Result.Result<readonly unknown[], SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const request = yield* debugRecord(input, "event query");
+    const kinds = (yield* optionalDebugString(request, "kind"))
+      ?.split(",")
+      .map((kind) => kind.trim())
+      .filter((kind) => kind.length > 0);
+    return debugTimeline.query({
+      ...(kinds === undefined || kinds.length === 0 ? {} : { kinds }),
+      limit:
+        (yield* optionalDebugInteger(request, "limit", 1, debugTimeline.maximumEntries)) ?? 250,
+    });
   });
 }
 
@@ -2661,21 +2659,18 @@ function captureSmokeDiagnostics(
 > {
   const { debugTimeline } = options;
   return Effect.gen(function* () {
-    const request = yield* debugRequest(() =>
-      debugRecord(options.input, "diagnostic snapshot request"),
-    );
-    const localBlockRadius = yield* debugRequest(
-      () => optionalDebugInteger(request, "blockRadius", 1, 12) ?? 5,
-    );
-    const entityRadius = yield* debugRequest(
-      () => optionalDebugInteger(request, "entityRadius", 1, 128) ?? 48,
-    );
-    const surfaceRadius = yield* debugRequest(
-      () => optionalDebugInteger(request, "surfaceRadius", 1, 64) ?? 12,
-    );
-    const historyLimit = yield* debugRequest(
-      () => optionalDebugInteger(request, "historyLimit", 1, 200) ?? 40,
-    );
+    const { localBlockRadius, entityRadius, surfaceRadius, historyLimit } =
+      yield* Effect.fromResult(
+        Result.gen(function* () {
+          const request = yield* debugRecord(options.input, "diagnostic snapshot request");
+          return {
+            localBlockRadius: (yield* optionalDebugInteger(request, "blockRadius", 1, 12)) ?? 5,
+            entityRadius: (yield* optionalDebugInteger(request, "entityRadius", 1, 128)) ?? 48,
+            surfaceRadius: (yield* optionalDebugInteger(request, "surfaceRadius", 1, 64)) ?? 12,
+            historyLimit: (yield* optionalDebugInteger(request, "historyLimit", 1, 200)) ?? 40,
+          };
+        }),
+      );
     const startedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const [snapshot, observation] = yield* Effect.all(
       [options.run.snapshot, options.driver.observe],
@@ -2777,8 +2772,8 @@ function captureSmokeDiagnostics(
           "primitive-interrupted",
         ]),
       },
-      paths: queryDebugTimeline(debugTimeline, {
-        kind: [
+      paths: debugTimeline.query({
+        kinds: [
           "pathfind-started",
           "pathfind-completed",
           "pathfind-failed",
@@ -2787,17 +2782,17 @@ function captureSmokeDiagnostics(
           "pathfind-xz-completed",
           "pathfind-xz-failed",
           "pathfind-xz-interrupted",
-        ].join(","),
+        ],
         limit: historyLimit,
       }),
-      tasks: queryDebugTimeline(debugTimeline, {
-        kind: [
+      tasks: debugTimeline.query({
+        kinds: [
           "task-started",
           "task-progress-observed",
           "task-completed",
           "task-failed",
           "task-interrupted",
-        ].join(","),
+        ],
         limit: historyLimit,
       }),
     };
@@ -3055,17 +3050,22 @@ function isDebugRecord(value: unknown): value is Readonly<Record<string, unknown
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseDebugBlockRequest(input: unknown): Readonly<{
-  position: Readonly<{ x: number; y: number; z: number; dimension: string }>;
-  includeBlockEntity: boolean;
-  includeShapes: boolean;
-}> {
-  const request = debugRecord(input, "block request");
-  return {
-    position: debugPosition(request["position"], "position", true),
-    includeBlockEntity: optionalDebugBoolean(request, "includeBlockEntity") ?? true,
-    includeShapes: optionalDebugBoolean(request, "includeShapes") ?? true,
-  };
+function parseDebugBlockRequest(input: unknown): Result.Result<
+  Readonly<{
+    position: Readonly<{ x: number; y: number; z: number; dimension: string }>;
+    includeBlockEntity: boolean;
+    includeShapes: boolean;
+  }>,
+  SmokeDebugRequestError
+> {
+  return Result.gen(function* () {
+    const request = yield* debugRecord(input, "block request");
+    return {
+      position: yield* debugPosition(request["position"], "position", true),
+      includeBlockEntity: (yield* optionalDebugBoolean(request, "includeBlockEntity")) ?? true,
+      includeShapes: (yield* optionalDebugBoolean(request, "includeShapes")) ?? true,
+    };
+  });
 }
 
 function inspectDebugWorldVolume(
@@ -3073,20 +3073,22 @@ function inspectDebugWorldVolume(
   input: unknown,
 ): Effect.Effect<unknown, SmokeDebugRequestError | SoulFireOperationError> {
   return Effect.gen(function* () {
-    const parsed = yield* debugRequest(() => {
-      const request = debugRecord(input, "nearby world request");
-      return {
-        center:
-          request["center"] === undefined
-            ? undefined
-            : debugPosition(request["center"], "center", true),
-        horizontalRadius: optionalDebugInteger(request, "horizontalRadius", 0, 32) ?? 8,
-        verticalRadius: optionalDebugInteger(request, "verticalRadius", 0, 16) ?? 4,
-        includeAir: optionalDebugBoolean(request, "includeAir") ?? false,
-        includeBlockEntity: optionalDebugBoolean(request, "includeBlockEntity") ?? true,
-        includeShapes: optionalDebugBoolean(request, "includeShapes") ?? false,
-      };
-    });
+    const parsed = yield* Effect.fromResult(
+      Result.gen(function* () {
+        const request = yield* debugRecord(input, "nearby world request");
+        return {
+          center:
+            request["center"] === undefined
+              ? undefined
+              : yield* debugPosition(request["center"], "center", true),
+          horizontalRadius: (yield* optionalDebugInteger(request, "horizontalRadius", 0, 32)) ?? 8,
+          verticalRadius: (yield* optionalDebugInteger(request, "verticalRadius", 0, 16)) ?? 4,
+          includeAir: (yield* optionalDebugBoolean(request, "includeAir")) ?? false,
+          includeBlockEntity: (yield* optionalDebugBoolean(request, "includeBlockEntity")) ?? true,
+          includeShapes: (yield* optionalDebugBoolean(request, "includeShapes")) ?? false,
+        };
+      }),
+    );
     const center =
       parsed.center ??
       (yield* bot.world.player().pipe(
@@ -3158,113 +3160,138 @@ function inspectDebugWorldVolume(
   });
 }
 
-function parseDebugBlockQuery(input: unknown): BeatGameQueryBlocks {
-  const request = debugRecord(input, "block query");
-  return {
-    center: debugPosition(request["center"], "center"),
-    radius: debugNumber(request, "radius", 0, 512),
-    selector: debugBlockSelector(request["selector"]),
-    ...(request["maximumResults"] === undefined
-      ? {}
-      : {
-          maximumResults: debugInteger(request, "maximumResults", 1, 10_000),
-        }),
-  };
-}
-
-function parseDebugEntityQuery(input: unknown): BeatGameQueryEntities {
-  const request = debugRecord(input, "entity query");
-  return {
-    ...(request["origin"] === undefined
-      ? {}
-      : { origin: debugPosition(request["origin"], "origin") }),
-    radius: debugNumber(request, "radius", 0, 1024),
-    selector: debugEntitySelector(request["selector"]),
-    ...(request["maximumResults"] === undefined
-      ? {}
-      : {
-          maximumResults: debugInteger(request, "maximumResults", 1, 10_000),
-        }),
-  };
-}
-
-function parseDebugRaycast(input: unknown): BeatGameRaycastQuery {
-  const request = debugRecord(input, "raycast request");
-  const direction = debugRecord(request["direction"], "direction");
-  return {
-    direction: {
-      x: debugNumber(direction, "x", -1, 1),
-      y: debugNumber(direction, "y", -1, 1),
-      z: debugNumber(direction, "z", -1, 1),
-    },
-    maximumDistance: debugNumber(request, "maximumDistance", 0.01, 512),
-    ...(request["includeFluids"] === undefined
-      ? {}
-      : { includeFluids: debugBoolean(request, "includeFluids") }),
-  };
-}
-
-function parseDebugSurfaceRequest(input: unknown): Readonly<{
-  center: BeatGamePosition;
-  radius: number;
-  sampleStep: number;
-}> {
-  const request = debugRecord(input, "surface request");
-  return {
-    center: debugPosition(request["center"], "center"),
-    radius: optionalDebugInteger(request, "radius", 0, 512) ?? 16,
-    sampleStep: optionalDebugInteger(request, "sampleStep", 1, 64) ?? 1,
-  };
-}
-
-function parseDebugPathPlan(input: unknown): Readonly<{
-  position: BeatGamePosition;
-  radius: number;
-  policy: BeatGamePathPolicy;
-}> {
-  const request = debugRecord(input, "path plan request");
-  const suppliedPolicy =
-    request["policy"] === undefined ? {} : debugRecord(request["policy"], "policy");
-  const defaults = defaultBeatGameStrategy.path;
-  return {
-    position: debugPosition(request["position"], "position"),
-    radius: optionalDebugNumber(request, "radius", 0, 128) ?? 1,
-    policy: {
-      allowMining: optionalDebugBoolean(suppliedPolicy, "allowMining") ?? defaults.allowMining,
-      allowPlacing: optionalDebugBoolean(suppliedPolicy, "allowPlacing") ?? defaults.allowPlacing,
-      maxFallDistance:
-        optionalDebugInteger(suppliedPolicy, "maxFallDistance", 0, 64) ?? defaults.maxFallDistance,
-      maxSearchTimeMs:
-        optionalDebugInteger(suppliedPolicy, "maxSearchTimeMs", 1, 10 * 60_000) ??
-        defaults.maxSearchTimeMs,
-      ...(suppliedPolicy["avoidFluids"] === undefined
+function parseDebugBlockQuery(
+  input: unknown,
+): Result.Result<BeatGameQueryBlocks, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const request = yield* debugRecord(input, "block query");
+    return {
+      center: yield* debugPosition(request["center"], "center"),
+      radius: yield* debugNumber(request, "radius", 0, 512),
+      selector: yield* debugBlockSelector(request["selector"]),
+      ...(request["maximumResults"] === undefined
         ? {}
         : {
-            avoidFluids: debugBoolean(suppliedPolicy, "avoidFluids"),
+            maximumResults: yield* debugInteger(request, "maximumResults", 1, 10_000),
           }),
-      ...(suppliedPolicy["sprint"] === undefined
+    };
+  });
+}
+
+function parseDebugEntityQuery(
+  input: unknown,
+): Result.Result<BeatGameQueryEntities, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const request = yield* debugRecord(input, "entity query");
+    return {
+      ...(request["origin"] === undefined
         ? {}
-        : { sprint: debugBoolean(suppliedPolicy, "sprint") }),
-      ...(suppliedPolicy["minimumY"] === undefined
+        : { origin: yield* debugPosition(request["origin"], "origin") }),
+      radius: yield* debugNumber(request, "radius", 0, 1024),
+      selector: yield* debugEntitySelector(request["selector"]),
+      ...(request["maximumResults"] === undefined
         ? {}
         : {
-            minimumY: debugInteger(suppliedPolicy, "minimumY", -2048, 2048),
+            maximumResults: yield* debugInteger(request, "maximumResults", 1, 10_000),
           }),
-      ...(suppliedPolicy["maximumY"] === undefined
+    };
+  });
+}
+
+function parseDebugRaycast(
+  input: unknown,
+): Result.Result<BeatGameRaycastQuery, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const request = yield* debugRecord(input, "raycast request");
+    const direction = yield* debugRecord(request["direction"], "direction");
+    return {
+      direction: {
+        x: yield* debugNumber(direction, "x", -1, 1),
+        y: yield* debugNumber(direction, "y", -1, 1),
+        z: yield* debugNumber(direction, "z", -1, 1),
+      },
+      maximumDistance: yield* debugNumber(request, "maximumDistance", 0.01, 512),
+      ...(request["includeFluids"] === undefined
         ? {}
-        : {
-            maximumY: debugInteger(suppliedPolicy, "maximumY", -2048, 2048),
-          }),
-      ...(suppliedPolicy["additionalPlaceItemIds"] === undefined
-        ? {}
-        : {
-            additionalPlaceItemIds: debugStringArray(
-              suppliedPolicy["additionalPlaceItemIds"],
-              "policy.additionalPlaceItemIds",
-            ),
-          }),
-    },
-  };
+        : { includeFluids: yield* debugBoolean(request, "includeFluids") }),
+    };
+  });
+}
+
+function parseDebugSurfaceRequest(input: unknown): Result.Result<
+  Readonly<{
+    center: BeatGamePosition;
+    radius: number;
+    sampleStep: number;
+  }>,
+  SmokeDebugRequestError
+> {
+  return Result.gen(function* () {
+    const request = yield* debugRecord(input, "surface request");
+    return {
+      center: yield* debugPosition(request["center"], "center"),
+      radius: (yield* optionalDebugInteger(request, "radius", 0, 512)) ?? 16,
+      sampleStep: (yield* optionalDebugInteger(request, "sampleStep", 1, 64)) ?? 1,
+    };
+  });
+}
+
+function parseDebugPathPlan(input: unknown): Result.Result<
+  Readonly<{
+    position: BeatGamePosition;
+    radius: number;
+    policy: BeatGamePathPolicy;
+  }>,
+  SmokeDebugRequestError
+> {
+  return Result.gen(function* () {
+    const request = yield* debugRecord(input, "path plan request");
+    const suppliedPolicy =
+      request["policy"] === undefined ? {} : yield* debugRecord(request["policy"], "policy");
+    const defaults = defaultBeatGameStrategy.path;
+    return {
+      position: yield* debugPosition(request["position"], "position"),
+      radius: (yield* optionalDebugNumber(request, "radius", 0, 128)) ?? 1,
+      policy: {
+        allowMining:
+          (yield* optionalDebugBoolean(suppliedPolicy, "allowMining")) ?? defaults.allowMining,
+        allowPlacing:
+          (yield* optionalDebugBoolean(suppliedPolicy, "allowPlacing")) ?? defaults.allowPlacing,
+        maxFallDistance:
+          (yield* optionalDebugInteger(suppliedPolicy, "maxFallDistance", 0, 64)) ??
+          defaults.maxFallDistance,
+        maxSearchTimeMs:
+          (yield* optionalDebugInteger(suppliedPolicy, "maxSearchTimeMs", 1, 10 * 60_000)) ??
+          defaults.maxSearchTimeMs,
+        ...(suppliedPolicy["avoidFluids"] === undefined
+          ? {}
+          : {
+              avoidFluids: yield* debugBoolean(suppliedPolicy, "avoidFluids"),
+            }),
+        ...(suppliedPolicy["sprint"] === undefined
+          ? {}
+          : { sprint: yield* debugBoolean(suppliedPolicy, "sprint") }),
+        ...(suppliedPolicy["minimumY"] === undefined
+          ? {}
+          : {
+              minimumY: yield* debugInteger(suppliedPolicy, "minimumY", -2048, 2048),
+            }),
+        ...(suppliedPolicy["maximumY"] === undefined
+          ? {}
+          : {
+              maximumY: yield* debugInteger(suppliedPolicy, "maximumY", -2048, 2048),
+            }),
+        ...(suppliedPolicy["additionalPlaceItemIds"] === undefined
+          ? {}
+          : {
+              additionalPlaceItemIds: yield* debugStringArray(
+                suppliedPolicy["additionalPlaceItemIds"],
+                "policy.additionalPlaceItemIds",
+              ),
+            }),
+      },
+    };
+  });
 }
 
 function captureSmokeActivePath(
@@ -3379,10 +3406,12 @@ function evaluateDebugSource(
       message: cause instanceof Error ? cause.message : String(cause),
       cause,
     });
-  return debugRequest(() => {
-    const request = debugRecord(input, "eval request");
-    return debugString(request, "source");
-  }).pipe(
+  return Effect.fromResult(
+    Result.gen(function* () {
+      const request = yield* debugRecord(input, "eval request");
+      return yield* debugString(request, "source");
+    }),
+  ).pipe(
     Effect.flatMap((source) =>
       Effect.try({
         try: () =>
@@ -3416,100 +3445,133 @@ function runDebugResult(
   return (result as Effect.Effect<unknown, unknown, SmokeServices>).pipe(Effect.mapError(failure));
 }
 
-function debugBlockSelector(input: unknown): BeatGameBlockSelector {
-  const selector = input === undefined ? {} : debugRecord(input, "block selector");
-  return {
-    ...(selector["blockIds"] === undefined
-      ? {}
-      : { blockIds: debugStringArray(selector["blockIds"], "selector.blockIds") }),
-    ...(selector["tags"] === undefined
-      ? {}
-      : { tags: debugStringArray(selector["tags"], "selector.tags") }),
-    ...(selector["properties"] === undefined
-      ? {}
-      : {
-          properties: debugStringRecord(selector["properties"], "selector.properties"),
-        }),
-    ...debugOptionalBooleans(selector, [
-      "solid",
-      "replaceable",
-      "interactive",
-      "diggable",
-      "requireLineOfSight",
-    ]),
-  };
+function debugBlockSelector(
+  input: unknown,
+): Result.Result<BeatGameBlockSelector, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const selector = input === undefined ? {} : yield* debugRecord(input, "block selector");
+    return {
+      ...(selector["blockIds"] === undefined
+        ? {}
+        : { blockIds: yield* debugStringArray(selector["blockIds"], "selector.blockIds") }),
+      ...(selector["tags"] === undefined
+        ? {}
+        : { tags: yield* debugStringArray(selector["tags"], "selector.tags") }),
+      ...(selector["properties"] === undefined
+        ? {}
+        : {
+            properties: yield* debugStringRecord(selector["properties"], "selector.properties"),
+          }),
+      ...(yield* debugOptionalBooleans(selector, [
+        "solid",
+        "replaceable",
+        "interactive",
+        "diggable",
+        "requireLineOfSight",
+      ])),
+    };
+  });
 }
 
-function debugEntitySelector(input: unknown): BeatGameEntitySelector {
-  const selector = input === undefined ? {} : debugRecord(input, "entity selector");
-  return {
-    ...(selector["entityTypes"] === undefined
-      ? {}
-      : {
-          entityTypes: debugStringArray(selector["entityTypes"], "selector.entityTypes"),
-        }),
-    ...(selector["tags"] === undefined
-      ? {}
-      : { tags: debugStringArray(selector["tags"], "selector.tags") }),
-    ...(selector["categories"] === undefined
-      ? {}
-      : {
-          categories: debugEntityCategories(selector["categories"], "selector.categories"),
-        }),
-    ...(selector["uuid"] === undefined ? {} : { uuid: debugString(selector, "uuid") }),
-    ...(selector["networkId"] === undefined
-      ? {}
-      : { networkId: debugInteger(selector, "networkId") }),
-    ...debugOptionalBooleans(selector, ["alive", "requireLineOfSight"]),
-  };
+function debugEntitySelector(
+  input: unknown,
+): Result.Result<BeatGameEntitySelector, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const selector = input === undefined ? {} : yield* debugRecord(input, "entity selector");
+    return {
+      ...(selector["entityTypes"] === undefined
+        ? {}
+        : {
+            entityTypes: yield* debugStringArray(selector["entityTypes"], "selector.entityTypes"),
+          }),
+      ...(selector["tags"] === undefined
+        ? {}
+        : { tags: yield* debugStringArray(selector["tags"], "selector.tags") }),
+      ...(selector["categories"] === undefined
+        ? {}
+        : {
+            categories: yield* debugEntityCategories(selector["categories"], "selector.categories"),
+          }),
+      ...(selector["uuid"] === undefined ? {} : { uuid: yield* debugString(selector, "uuid") }),
+      ...(selector["networkId"] === undefined
+        ? {}
+        : { networkId: yield* debugInteger(selector, "networkId") }),
+      ...(yield* debugOptionalBooleans(selector, ["alive", "requireLineOfSight"])),
+    };
+  });
 }
 
 function debugOptionalBooleans(
   input: Readonly<Record<string, unknown>>,
   keys: readonly string[],
-): Readonly<Record<string, boolean>> {
-  return EffectRecord.fromEntries(
-    keys.flatMap((key) => (input[key] === undefined ? [] : [[key, debugBoolean(input, key)]])),
-  );
+): Result.Result<Readonly<Record<string, boolean>>, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const entries: [string, boolean][] = [];
+    for (const key of keys) {
+      if (input[key] !== undefined) {
+        entries.push([key, yield* debugBoolean(input, key)]);
+      }
+    }
+    return EffectRecord.fromEntries(entries);
+  });
 }
 
-function debugPosition(input: unknown, name: string, integer = false): BeatGamePosition {
-  const position = debugRecord(input, name);
-  const coordinate = (key: "x" | "y" | "z") => {
-    const value = debugNumber(position, key);
-    if (integer && !Number.isSafeInteger(value)) {
-      throw smokeDebugRequestError(`${name}.${key} must be an integer`);
+function debugPosition(
+  input: unknown,
+  name: string,
+  integer = false,
+): Result.Result<BeatGamePosition, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const position = yield* debugRecord(input, name);
+    const coordinate = (key: "x" | "y" | "z") =>
+      debugNumber(position, key).pipe(
+        Result.flatMap((value) =>
+          integer && !Number.isSafeInteger(value)
+            ? Result.fail(smokeDebugRequestError(`${name}.${key} must be an integer`))
+            : Result.succeed(value),
+        ),
+      );
+    return {
+      x: yield* coordinate("x"),
+      y: yield* coordinate("y"),
+      z: yield* coordinate("z"),
+      dimension: yield* debugString(position, "dimension"),
+    };
+  });
+}
+
+function debugRecord(
+  input: unknown,
+  name: string,
+): Result.Result<Readonly<Record<string, unknown>>, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    if (!isDebugRecord(input)) {
+      return yield* Result.fail(smokeDebugRequestError(`${name} must be an object`));
+    }
+    return input;
+  });
+}
+
+function debugString(
+  input: Readonly<Record<string, unknown>>,
+  key: string,
+): Result.Result<string, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const value = input[key];
+    if (typeof value !== "string" || value.length === 0) {
+      return yield* Result.fail(smokeDebugRequestError(`${key} must be a non-empty string`));
     }
     return value;
-  };
-  return {
-    x: coordinate("x"),
-    y: coordinate("y"),
-    z: coordinate("z"),
-    dimension: debugString(position, "dimension"),
-  };
-}
-
-function debugRecord(input: unknown, name: string): Readonly<Record<string, unknown>> {
-  if (!isDebugRecord(input)) {
-    throw smokeDebugRequestError(`${name} must be an object`);
-  }
-  return input;
-}
-
-function debugString(input: Readonly<Record<string, unknown>>, key: string): string {
-  const value = input[key];
-  if (typeof value !== "string" || value.length === 0) {
-    throw smokeDebugRequestError(`${key} must be a non-empty string`);
-  }
-  return value;
+  });
 }
 
 function optionalDebugString(
   input: Readonly<Record<string, unknown>>,
   key: string,
-): string | undefined {
-  return input[key] === undefined ? undefined : debugString(input, key);
+): Result.Result<string | undefined, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    return input[key] === undefined ? undefined : yield* debugString(input, key);
+  });
 }
 
 function debugNumber(
@@ -3517,14 +3579,21 @@ function debugNumber(
   key: string,
   minimum = -Number.MAX_VALUE,
   maximum = Number.MAX_VALUE,
-): number {
-  const value = input[key];
-  if (typeof value !== "number" || !Number.isFinite(value) || value < minimum || value > maximum) {
-    throw smokeDebugRequestError(
-      `${key} must be a finite number between ${minimum} and ${maximum}`,
-    );
-  }
-  return value;
+): Result.Result<number, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const value = input[key];
+    if (
+      typeof value !== "number" ||
+      !Number.isFinite(value) ||
+      value < minimum ||
+      value > maximum
+    ) {
+      return yield* Result.fail(
+        smokeDebugRequestError(`${key} must be a finite number between ${minimum} and ${maximum}`),
+      );
+    }
+    return value;
+  });
 }
 
 function optionalDebugNumber(
@@ -3532,8 +3601,10 @@ function optionalDebugNumber(
   key: string,
   minimum = -Number.MAX_VALUE,
   maximum = Number.MAX_VALUE,
-): number | undefined {
-  return input[key] === undefined ? undefined : debugNumber(input, key, minimum, maximum);
+): Result.Result<number | undefined, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    return input[key] === undefined ? undefined : yield* debugNumber(input, key, minimum, maximum);
+  });
 }
 
 function debugInteger(
@@ -3541,18 +3612,22 @@ function debugInteger(
   key: string,
   minimum = Number.MIN_SAFE_INTEGER,
   maximum = Number.MAX_SAFE_INTEGER,
-): number {
-  const value = input[key];
-  const parsed = typeof value === "string" && value.trim().length > 0 ? Number(value) : value;
-  if (
-    typeof parsed !== "number" ||
-    !Number.isSafeInteger(parsed) ||
-    parsed < minimum ||
-    parsed > maximum
-  ) {
-    throw smokeDebugRequestError(`${key} must be an integer between ${minimum} and ${maximum}`);
-  }
-  return parsed;
+): Result.Result<number, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const value = input[key];
+    const parsed = typeof value === "string" && value.trim().length > 0 ? Number(value) : value;
+    if (
+      typeof parsed !== "number" ||
+      !Number.isSafeInteger(parsed) ||
+      parsed < minimum ||
+      parsed > maximum
+    ) {
+      return yield* Result.fail(
+        smokeDebugRequestError(`${key} must be an integer between ${minimum} and ${maximum}`),
+      );
+    }
+    return parsed;
+  });
 }
 
 function optionalDebugInteger(
@@ -3560,68 +3635,105 @@ function optionalDebugInteger(
   key: string,
   minimum = Number.MIN_SAFE_INTEGER,
   maximum = Number.MAX_SAFE_INTEGER,
-): number | undefined {
-  return input[key] === undefined ? undefined : debugInteger(input, key, minimum, maximum);
+): Result.Result<number | undefined, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    return input[key] === undefined ? undefined : yield* debugInteger(input, key, minimum, maximum);
+  });
 }
 
-function debugBoolean(input: Readonly<Record<string, unknown>>, key: string): boolean {
-  const value = input[key];
-  if (typeof value !== "boolean") {
-    throw smokeDebugRequestError(`${key} must be a boolean`);
-  }
-  return value;
+function debugBoolean(
+  input: Readonly<Record<string, unknown>>,
+  key: string,
+): Result.Result<boolean, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const value = input[key];
+    if (typeof value !== "boolean") {
+      return yield* Result.fail(smokeDebugRequestError(`${key} must be a boolean`));
+    }
+    return value;
+  });
 }
 
 function optionalDebugBoolean(
   input: Readonly<Record<string, unknown>>,
   key: string,
-): boolean | undefined {
-  return input[key] === undefined ? undefined : debugBoolean(input, key);
+): Result.Result<boolean | undefined, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    return input[key] === undefined ? undefined : yield* debugBoolean(input, key);
+  });
 }
 
-function debugStringArray(input: unknown, name: string): readonly string[] {
-  if (Array.isArray(input)) {
-    const values: readonly unknown[] = input;
-    if (values.every((value): value is string => typeof value === "string" && value.length > 0)) {
-      return values;
+function debugStringArray(
+  input: unknown,
+  name: string,
+): Result.Result<readonly string[], SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    if (Array.isArray(input)) {
+      const values: readonly unknown[] = input;
+      if (values.every((value): value is string => typeof value === "string" && value.length > 0)) {
+        return values;
+      }
     }
-  }
-  throw smokeDebugRequestError(`${name} must be an array of non-empty strings`);
+    return yield* Result.fail(
+      smokeDebugRequestError(`${name} must be an array of non-empty strings`),
+    );
+  });
 }
 
-function debugNumberArray(input: unknown, name: string): readonly number[] {
-  if (Array.isArray(input)) {
-    const values: readonly unknown[] = input;
-    if (
-      values.every((value): value is number => typeof value === "number" && Number.isFinite(value))
-    ) {
-      return values;
+function debugNumberArray(
+  input: unknown,
+  name: string,
+): Result.Result<readonly number[], SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    if (Array.isArray(input)) {
+      const values: readonly unknown[] = input;
+      if (
+        values.every(
+          (value): value is number => typeof value === "number" && Number.isFinite(value),
+        )
+      ) {
+        return values;
+      }
     }
-  }
-  throw smokeDebugRequestError(`${name} must be an array of finite numbers`);
+    return yield* Result.fail(smokeDebugRequestError(`${name} must be an array of finite numbers`));
+  });
 }
 
 // Generated enums are `as const` objects, so a number needs a check before it
 // is an EntityCategory. Numbers that are not members stay valid unknown values.
-function debugEntityCategories(input: unknown, name: string): EntityCategory[] {
-  return debugNumberArray(input, name).map((value) => {
-    const known = EffectRecord.values(EntityCategory).find((category) => category === value);
-    if (known !== undefined) {
-      return known;
+function debugEntityCategories(
+  input: unknown,
+  name: string,
+): Result.Result<EntityCategory[], SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const categories: EntityCategory[] = [];
+    for (const value of yield* debugNumberArray(input, name)) {
+      const known = EffectRecord.values(EntityCategory).find((category) => category === value);
+      if (known !== undefined) {
+        categories.push(known);
+      } else if (isUnknownEnum(EntityCategorySchema, value)) {
+        categories.push(value);
+      } else {
+        return yield* Result.fail(
+          smokeDebugRequestError(`${name} contains an invalid entity category`),
+        );
+      }
     }
-    if (isUnknownEnum(EntityCategorySchema, value)) {
-      return value;
-    }
-    throw smokeDebugRequestError(`${name} contains an invalid entity category`);
+    return categories;
   });
 }
 
-function debugStringRecord(input: unknown, name: string): Readonly<Record<string, string>> {
-  const entries = debugRecord(input, name);
-  if (!hasStringValues(entries)) {
-    throw smokeDebugRequestError(`${name} values must all be strings`);
-  }
-  return entries;
+function debugStringRecord(
+  input: unknown,
+  name: string,
+): Result.Result<Readonly<Record<string, string>>, SmokeDebugRequestError> {
+  return Result.gen(function* () {
+    const entries = yield* debugRecord(input, name);
+    if (!hasStringValues(entries)) {
+      return yield* Result.fail(smokeDebugRequestError(`${name} values must all be strings`));
+    }
+    return entries;
+  });
 }
 
 function hasStringValues(

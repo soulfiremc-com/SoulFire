@@ -1,3 +1,5 @@
+import { throwPublished } from "./published.js";
+import { Effect } from "effect";
 import type { PluginApiDescriptor } from "./generated/soulfire/plugin_api_pb.js";
 import type {
   SdkApiVersion,
@@ -64,7 +66,7 @@ export class CapabilitySet {
 
   public require(capability: string, minimumRevision = 1): void {
     if (!this.supports(capability, minimumRevision)) {
-      throw new SoulFireCapabilityError(capability);
+      throwPublished(new SoulFireCapabilityError(capability));
     }
   }
 
@@ -85,11 +87,26 @@ export interface ConnectionMetadata {
   readonly limits: ReadonlyMap<string, bigint>;
 }
 
-export function connectionMetadata(handshake: SdkHandshakeResponse): ConnectionMetadata {
+/** The Effect form of `CapabilitySet.require` for SDK code. */
+export function requireCapability(
+  capabilities: CapabilitySet,
+  capability: string,
+  minimumRevision = 1,
+): Effect.Effect<void, SoulFireCapabilityError> {
+  return capabilities.supports(capability, minimumRevision)
+    ? Effect.void
+    : Effect.fail(new SoulFireCapabilityError(capability));
+}
+
+export function connectionMetadata(
+  handshake: SdkHandshakeResponse,
+): Effect.Effect<ConnectionMetadata, SoulFireCompatibilityError> {
   if (handshake.apiVersion === undefined || handshake.identity === undefined) {
-    throw new SoulFireCompatibilityError("SoulFire returned an incomplete SDK handshake");
+    return Effect.fail(
+      new SoulFireCompatibilityError("SoulFire returned an incomplete SDK handshake"),
+    );
   }
-  return {
+  return Effect.succeed({
     server: {
       id: handshake.serverId,
       version: handshake.soulfireVersion,
@@ -104,5 +121,5 @@ export function connectionMetadata(handshake: SdkHandshakeResponse): ConnectionM
     capabilities: new CapabilitySet(handshake),
     plugins: handshake.plugins,
     limits: new Map(handshake.limits.map(({ id, value }) => [id, value])),
-  };
+  });
 }

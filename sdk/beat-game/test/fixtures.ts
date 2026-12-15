@@ -1,4 +1,5 @@
 import { Clock, DateTime, Effect, Schema, Stream } from "effect";
+import assert from "node:assert/strict";
 
 import {
   BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,
@@ -50,11 +51,9 @@ const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 export const jsonText = (value: unknown): Effect.Effect<string> =>
   encodeJson(value).pipe(Effect.orDie);
 
-/** Returns `value`, or throws when something the test depends on is missing. */
+/** Returns `value`, or fails the test when something the test depends on is missing. */
 export function required<T>(value: T | null | undefined, what: string): T {
-  if (value === undefined || value === null) {
-    throw new Error(`Expected ${what} to be present`);
-  }
+  assert.ok(value !== undefined && value !== null, `Expected ${what} to be present`);
   return value;
 }
 
@@ -248,6 +247,9 @@ export class FakeBeatGameDriver implements BeatGameDriver {
     });
   public blockQueryResolver: (query: BeatGameQueryBlocks) => readonly BeatGameBlockObservation[] =
     () => this.blockResults;
+  public blockQueryFailureResolver: (
+    query: BeatGameQueryBlocks,
+  ) => BeatGameDriverError | undefined = () => undefined;
   public entityQueryResolver: (
     query: BeatGameQueryEntities,
   ) => readonly BeatGameEntityObservation[] = () => this.entityResults;
@@ -283,9 +285,12 @@ export class FakeBeatGameDriver implements BeatGameDriver {
   public events: BeatGameDriver["events"] = Stream.empty;
 
   public readonly queryBlocks: BeatGameDriver["queryBlocks"] = (query) =>
-    Effect.sync(() => {
+    Effect.suspend(() => {
       this.blockQueries.push(query);
-      return this.blockQueryResolver(query);
+      const failure = this.blockQueryFailureResolver(query);
+      return failure === undefined
+        ? Effect.succeed(this.blockQueryResolver(query))
+        : Effect.fail(failure);
     });
 
   public readonly queryEntities: BeatGameDriver["queryEntities"] = (query) =>

@@ -1,3 +1,4 @@
+import { throwPublished } from "./published.js";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import type { CallOptions, Client } from "@connectrpc/connect";
 import { Effect } from "effect";
@@ -276,7 +277,7 @@ export const goals: PathGoals = {
 
   any(nested: readonly PathfindGoal[]): PathfindGoal {
     if (nested.length === 0) {
-      throw new RangeError("A composite path goal needs at least one goal");
+      throwPublished(new RangeError("A composite path goal needs at least one goal"));
     }
     return create(PathfindGoalSchema, {
       goal: { case: "any", value: { goals: [...nested] } },

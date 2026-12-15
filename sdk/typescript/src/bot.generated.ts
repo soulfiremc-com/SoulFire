@@ -90,12 +90,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireSuccess(rpcResponse, "Inventory click failed");
-          },
-          catch: (cause) => operationError("SoulFireBot.clickInventory", cause),
-        }),
+        requireSuccess(rpcResponse, "Inventory click failed").pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.clickInventory", cause)),
+        ),
       ),
       Effect.asVoid,
     );
@@ -126,12 +123,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireSuccess(rpcResponse, "Closing container failed");
-          },
-          catch: (cause) => operationError("SoulFireBot.closeContainer", cause),
-        }),
+        requireSuccess(rpcResponse, "Closing container failed").pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.closeContainer", cause)),
+        ),
       ),
       Effect.asVoid,
     );
@@ -148,12 +142,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireSuccess(rpcResponse, "Opening inventory failed");
-          },
-          catch: (cause) => operationError("SoulFireBot.openInventory", cause),
-        }),
+        requireSuccess(rpcResponse, "Opening inventory failed").pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.openInventory", cause)),
+        ),
       ),
       Effect.asVoid,
     );
@@ -173,12 +164,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireSuccess(rpcResponse, "Clicking a container button failed");
-          },
-          catch: (cause) => operationError("SoulFireBot.clickContainerButton", cause),
-        }),
+        requireSuccess(rpcResponse, "Clicking a container button failed").pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.clickContainerButton", cause)),
+        ),
       ),
       Effect.asVoid,
     );
@@ -198,12 +186,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireSuccess(rpcResponse, "Selecting a hotbar slot failed");
-          },
-          catch: (cause) => operationError("SoulFireBot.selectHotbar", cause),
-        }),
+        requireSuccess(rpcResponse, "Selecting a hotbar slot failed").pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.selectHotbar", cause)),
+        ),
       ),
       Effect.asVoid,
     );
@@ -230,12 +215,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireSuccess(rpcResponse, "Updating movement failed");
-          },
-          catch: (cause) => operationError("SoulFireBot.setMovement", cause),
-        }),
+        requireSuccess(rpcResponse, "Updating movement failed").pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.setMovement", cause)),
+        ),
       ),
       Effect.asVoid,
     );
@@ -252,12 +234,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireSuccess(rpcResponse, "Resetting movement failed");
-          },
-          catch: (cause) => operationError("SoulFireBot.resetMovement", cause),
-        }),
+        requireSuccess(rpcResponse, "Resetting movement failed").pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.resetMovement", cause)),
+        ),
       ),
       Effect.asVoid,
     );
@@ -283,12 +262,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireSuccess(rpcResponse, "Updating rotation failed");
-          },
-          catch: (cause) => operationError("SoulFireBot.look", cause),
-        }),
+        requireSuccess(rpcResponse, "Updating rotation failed").pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.look", cause)),
+        ),
       ),
       Effect.asVoid,
     );
@@ -322,10 +298,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.sendChat", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.sendChat", cause)),
+        ),
       ),
     );
   }
@@ -417,10 +392,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.digBlock", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.digBlock", cause)),
+        ),
       ),
     );
   }
@@ -446,10 +420,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.placeBlock", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.placeBlock", cause)),
+        ),
       ),
     );
   }
@@ -475,10 +448,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.interactBlock", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.interactBlock", cause)),
+        ),
       ),
     );
   }
@@ -504,10 +476,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.useItem", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.useItem", cause)),
+        ),
       ),
     );
   }
@@ -530,10 +501,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.releaseItem", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.releaseItem", cause)),
+        ),
       ),
     );
   }
@@ -559,10 +529,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.attackEntity", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.attackEntity", cause)),
+        ),
       ),
     );
   }
@@ -588,10 +557,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.interactEntity", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.interactEntity", cause)),
+        ),
       ),
     );
   }
@@ -617,10 +585,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.swingArm", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.swingArm", cause)),
+        ),
       ),
     );
   }
@@ -643,10 +610,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.respawn", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.respawn", cause)),
+        ),
       ),
     );
   }
@@ -672,10 +638,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.sleep", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.sleep", cause)),
+        ),
       ),
     );
   }
@@ -691,10 +656,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.wake", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.wake", cause)),
+        ),
       ),
     );
   }
@@ -720,12 +684,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireCompletedAction(rpcResponse.result);
-          },
-          catch: (cause) => operationError("SoulFireBot.mount", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.mount", cause)),
+        ),
       ),
     );
   }
@@ -748,10 +709,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.dismount", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.dismount", cause)),
+        ),
       ),
     );
   }
@@ -777,12 +737,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.tap((rpcResponse) =>
-        Effect.try({
-          try: () => {
-            requireCompletedAction(rpcResponse.result);
-          },
-          catch: (cause) => operationError("SoulFireBot.setVehicleControl", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.setVehicleControl", cause)),
+        ),
       ),
     );
   }
@@ -808,10 +765,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.updateSign", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.updateSign", cause)),
+        ),
       ),
     );
   }
@@ -837,10 +793,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.writeBook", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.writeBook", cause)),
+        ),
       ),
     );
   }
@@ -866,10 +821,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.respondResourcePack", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.respondResourcePack", cause)),
+        ),
       ),
     );
   }
@@ -895,10 +849,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.setFlying", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.setFlying", cause)),
+        ),
       ),
     );
   }
@@ -916,10 +869,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.startElytraFlight", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.startElytraFlight", cause)),
+        ),
       ),
     );
   }
@@ -945,10 +897,9 @@ export abstract class GeneratedSoulFireBot {
       ),
     ).pipe(
       Effect.flatMap((rpcResponse) =>
-        Effect.try({
-          try: () => requireCompletedAction(rpcResponse.result),
-          catch: (cause) => operationError("SoulFireBot.setCreativeSlot", cause),
-        }),
+        requireCompletedAction(rpcResponse.result).pipe(
+          Effect.mapError((cause) => operationError("SoulFireBot.setCreativeSlot", cause)),
+        ),
       ),
     );
   }

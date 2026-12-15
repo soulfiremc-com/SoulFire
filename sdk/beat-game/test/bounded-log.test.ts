@@ -28,7 +28,7 @@ describe("BoundedLog", () => {
           (value) => jsonText(value).pipe(Effect.map((json) => `${json}\n`)),
           { concurrency: "unbounded" },
         );
-        const log = new BoundedLog(filename, {
+        const log = yield* BoundedLog.make(filename, {
           maximumBytes: Buffer.byteLength(lines[0] ?? "") * 2,
           files: 3,
         });
@@ -55,7 +55,7 @@ describe("BoundedLog", () => {
         const path = yield* Path.Path;
         const directory = yield* temporaryDirectory;
         const filename = path.join(directory, "minecraft.log");
-        const log = new BoundedLog(filename, {
+        const log = yield* BoundedLog.make(filename, {
           maximumBytes: 4,
           files: 2,
         });
@@ -84,7 +84,7 @@ describe("BoundedLog failures", () => {
         const blocked = path.join(directory, "blocked");
         const filename = path.join(blocked, "events.ndjson");
         yield* fs.writeFileString(blocked, "not a directory");
-        const log = new BoundedLog(filename, { maximumBytes: 64, files: 2 });
+        const log = yield* BoundedLog.make(filename, { maximumBytes: 64, files: 2 });
 
         const failed = yield* log.append("lost\n").pipe(Effect.flip);
         expect(failed._tag).toBe("PlatformError");

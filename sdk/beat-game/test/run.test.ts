@@ -48879,7 +48879,7 @@ describe("beat-game run lifecycle", () => {
         });
         const localTarget = driver.paths[0]?.position;
         if (localTarget === undefined) {
-          throw new Error("The local recovery route was not attempted");
+          return yield* Effect.die(new Error("The local recovery route was not attempted"));
         }
         expect(
           Math.hypot(
@@ -48888,6 +48888,7 @@ describe("beat-game run lifecycle", () => {
           ),
         ).toBeGreaterThanOrEqual(3);
         expect(localTarget.x).toBeGreaterThanOrEqual(13);
+        return undefined;
       }),
     { timeout: 10_000 },
   );
@@ -53105,13 +53106,15 @@ describe("beat-game run lifecycle", () => {
           position: { x: 0.5, y: 64, z: 0.5, dimension: "minecraft:overworld" },
         });
         installNightBedTestWorld(driver);
-        const resolveBlocks = driver.blockQueryResolver;
-        driver.blockQueryResolver = (query) => {
-          if (Math.hypot(query.center.x - 120, query.center.z) < 4) {
-            throw new Error("Target block is not loaded");
-          }
-          return resolveBlocks(query);
-        };
+        driver.blockQueryFailureResolver = (query) =>
+          Math.hypot(query.center.x - 120, query.center.z) < 4
+            ? new BeatGameDriverError({
+                operation: "query-blocks",
+                code: "unavailable",
+                retryable: false,
+                message: "Target block is not loaded",
+              })
+            : undefined;
         const store = new InMemoryBeatGameCheckpointStore();
         const initial = checkpoint(BeatGamePhase.ACTIVATE_END_PORTAL, {
           runId: "respawn-replace-run",
@@ -62472,10 +62475,10 @@ describe("beat-game run lifecycle", () => {
           hooks: {
             exitEnd: ({ driver: current, observation: currentObservation }) =>
               Effect.sync(() => {
-                const fake = drivers.find(({ botId }) => botId === current.botId);
-                if (fake === undefined) {
-                  throw new Error(`Missing fake driver ${current.botId}`);
-                }
+                const fake = required(
+                  drivers.find(({ botId }) => botId === current.botId),
+                  `fake driver ${current.botId}`,
+                );
                 fake.currentObservation = observation({
                   dimension: "minecraft:overworld",
                   counts: currentObservation.inventory.counts,

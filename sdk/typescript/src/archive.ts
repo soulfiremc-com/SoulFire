@@ -6,7 +6,7 @@ import { link, mkdir, open, readFile, realpath, symlink, type FileHandle } from 
 import path from "node:path";
 import { promisify } from "node:util";
 import { crc32, createGunzip, inflateRaw } from "node:zlib";
-import { Effect } from "effect";
+import { Effect, Result } from "effect";
 
 const inflateRawAsync = promisify(inflateRaw);
 
@@ -19,6 +19,8 @@ const S_IFLNK = 0o12_0000;
 /// `onError` with the original validation or Node.js error as its argument.
 export interface IoOperations<E> {
   readonly attempt: <A>(evaluate: () => A) => Effect.Effect<A, E>;
+  /// Like `attempt`, for work that reports validation failures as a Result.
+  readonly check: <A>(evaluate: () => Result.Result<A, Error>) => Effect.Effect<A, E>;
   /// Interrupting the Effect aborts `signal`.
   readonly promise: <A>(evaluate: (signal: AbortSignal) => Promise<A>) => Effect.Effect<A, E>;
   readonly fail: (cause: Error) => Effect.Effect<never, E>;
@@ -28,6 +30,15 @@ export interface IoOperations<E> {
 export function ioOperations<E>(onError: (cause: unknown) => E): IoOperations<E> {
   return {
     attempt: (evaluate) => Effect.try({ try: evaluate, catch: onError }),
+    check: (evaluate) =>
+      Effect.try({ try: evaluate, catch: onError }).pipe(
+        Effect.flatMap((result) =>
+          Result.match(result, {
+            onSuccess: Effect.succeed,
+            onFailure: (cause) => Effect.fail(onError(cause)),
+          }),
+        ),
+      ),
     promise: (evaluate) => Effect.tryPromise({ try: evaluate, catch: onError }),
     fail: (cause) => Effect.fail(onError(cause)),
     onError,
@@ -53,23 +64,34 @@ class PendingLinks<E> {
   }
 
   public addHardLink(name: string, target: string): Effect.Effect<void, E> {
-    return this.#io.attempt(() => {
-      this.#hardLinks.push({
-        entryPath: resolveEntryPath(this.#destination, name),
-        target: resolveEntryPath(this.#destination, target),
-      });
-    });
+    const destination = this.#destination;
+    const hardLinks = this.#hardLinks;
+    return this.#io.check(() =>
+      Result.gen(function* () {
+        hardLinks.push({
+          entryPath: yield* resolveEntryPath(destination, name),
+          target: yield* resolveEntryPath(destination, target),
+        });
+      }),
+    );
   }
 
   public addSymbolicLink(name: string, target: string): Effect.Effect<void, E> {
-    return this.#io.attempt(() => {
-      const entryPath = resolveEntryPath(this.#destination, name);
-      if (path.isAbsolute(target) || /^[A-Za-z]:/u.test(target)) {
-        throw new Error(`Archive link ${name} has an absolute target: ${target}`);
-      }
-      requireInside(this.#destination, path.resolve(path.dirname(entryPath), target), name);
-      this.#symbolicLinks.push({ entryPath, target });
-    });
+    const destination = this.#destination;
+    const symbolicLinks = this.#symbolicLinks;
+    return this.#io.check(() =>
+      Result.gen(function* () {
+        const entryPath = yield* resolveEntryPath(destination, name);
+        if (path.isAbsolute(target) || /^[A-Za-z]:/u.test(target)) {
+          return yield* Result.fail(
+            new Error(`Archive link ${name} has an absolute target: ${target}`),
+          );
+        }
+        yield* requireInside(destination, path.resolve(path.dirname(entryPath), target), name);
+        symbolicLinks.push({ entryPath, target });
+        return undefined;
+      }),
+    );
   }
 
   public create(): Effect.Effect<void, E> {
@@ -104,7 +126,7 @@ function makeEntryDirectory<E>(
   name: string,
 ): Effect.Effect<void, E> {
   return io
-    .attempt(() => resolveEntryPath(root, name))
+    .check(() => resolveEntryPath(root, name))
     .pipe(
       Effect.flatMap((directory) => io.promise(() => mkdir(directory, { recursive: true }))),
       Effect.asVoid,
@@ -120,9 +142,7 @@ function requireRealParentInside<E>(
     .promise(() => realpath(path.dirname(entryPath)))
     .pipe(
       Effect.flatMap((realParent) =>
-        io.attempt(() => {
-          requireInside(realDestination, realParent, entryPath);
-        }),
+        io.check(() => requireInside(realDestination, realParent, entryPath)),
       ),
     );
 }
@@ -138,7 +158,7 @@ function writeEntryFile<E>(
   write: (file: FileHandle) => Effect.Effect<unknown, E>,
 ): Effect.Effect<void, E> {
   return Effect.gen(function* () {
-    const entryPath = yield* io.attempt(() => resolveEntryPath(root, name));
+    const entryPath = yield* io.check(() => resolveEntryPath(root, name));
     yield* makeParentDirectory(io, entryPath);
     yield* Effect.acquireUseRelease(
       // Like tar, apply the archive's mode on creation so the umask still applies.
@@ -163,7 +183,7 @@ export function extractZip<E>(
   return Effect.gen(function* () {
     const root = path.resolve(destination);
     const archive = yield* io.promise(() => readFile(archivePath));
-    const { entryCount, directoryOffset } = yield* io.attempt(() => readCentralDirectory(archive));
+    const { entryCount, directoryOffset } = yield* io.check(() => readCentralDirectory(archive));
 
     const links = new PendingLinks(root, io);
     let offset = directoryOffset;
@@ -186,7 +206,7 @@ function readZipEntryAt<E>(
   archive: Buffer,
   offset: number,
 ): Effect.Effect<ZipEntry, E> {
-  return io.attempt(() => readZipEntry(archive, offset));
+  return io.check(() => readZipEntry(archive, offset));
 }
 
 function extractZipFile<E>(
@@ -198,19 +218,18 @@ function extractZipFile<E>(
 ): Effect.Effect<void, E> {
   return Effect.gen(function* () {
     const { name } = entry;
-    const compressed = yield* io.attempt(() => readZipEntryData(archive, entry));
+    const compressed = yield* io.check(() => readZipEntryData(archive, entry));
     const content = yield* inflateZipEntry(io, entry, compressed);
-    yield* io.attempt(() => {
-      if (content.length !== entry.size || crc32(content) !== entry.checksum) {
-        throw new Error(`ZIP entry failed verification: ${name}`);
-      }
-    });
+    if (content.length !== entry.size || crc32(content) !== entry.checksum) {
+      return yield* io.fail(new Error(`ZIP entry failed verification: ${name}`));
+    }
 
     // Unix tools store the file mode in the upper half of the attributes.
     const mode = entry.madeBy === 3 ? entry.externalAttributes >>> 16 : 0;
     yield* (mode & S_IFMT) === S_IFLNK
       ? links.addSymbolicLink(name, content.toString("utf8"))
       : writeEntryFile(io, root, name, mode, (file) => io.promise(() => file.writeFile(content)));
+    return undefined;
   });
 }
 
@@ -296,7 +315,7 @@ function readTarHeaderWith<E>(
   header: Buffer,
   overrides: TarOverrides,
 ): Effect.Effect<TarHeader, E> {
-  return io.attempt(() => readTarHeader(header, overrides));
+  return io.check(() => readTarHeader(header, overrides));
 }
 
 /// Extracts one entry and returns the overrides for the next header.
@@ -313,7 +332,7 @@ function extractTarEntry<E>(
     switch (entry.type) {
       case "x": {
         const data = yield* reader.readExactly(size);
-        const next = yield* io.attempt(() => parsePaxHeaders(data));
+        const next = yield* io.check(() => parsePaxHeaders(data));
         yield* reader.skip(padding);
         return next;
       }
@@ -373,19 +392,24 @@ interface ZipEntry {
   readonly nextOffset: number;
 }
 
-function readCentralDirectory(archive: Buffer): { entryCount: number; directoryOffset: number } {
-  const end = findEndOfCentralDirectory(archive);
-  const entryCount = archive.readUInt16LE(end + 10);
-  const directoryOffset = archive.readUInt32LE(end + 16);
-  if (entryCount === 0xff_ff || directoryOffset === 0xff_ff_ff_ff) {
-    throw new Error("ZIP64 archives are not supported");
-  }
-  return { entryCount, directoryOffset };
+// Parsers report invalid archives as Result failures. Callers run them through
+// `io.check`, which also catches the RangeError a Buffer read past the end throws.
+
+function readCentralDirectory(
+  archive: Buffer,
+): Result.Result<{ entryCount: number; directoryOffset: number }, Error> {
+  return Result.flatMap(findEndOfCentralDirectory(archive), (end) => {
+    const entryCount = archive.readUInt16LE(end + 10);
+    const directoryOffset = archive.readUInt32LE(end + 16);
+    return entryCount === 0xff_ff || directoryOffset === 0xff_ff_ff_ff
+      ? Result.fail(new Error("ZIP64 archives are not supported"))
+      : Result.succeed({ entryCount, directoryOffset });
+  });
 }
 
-function readZipEntry(archive: Buffer, offset: number): ZipEntry {
+function readZipEntry(archive: Buffer, offset: number): Result.Result<ZipEntry, Error> {
   if (archive.readUInt32LE(offset) !== 0x02_01_4b_50) {
-    throw new Error("ZIP central directory is corrupt");
+    return Result.fail(new Error("ZIP central directory is corrupt"));
   }
   const madeBy = archive.readUInt16LE(offset + 4) >> 8;
   const flags = archive.readUInt16LE(offset + 8);
@@ -400,9 +424,9 @@ function readZipEntry(archive: Buffer, offset: number): ZipEntry {
   const localOffset = archive.readUInt32LE(offset + 42);
   const name = archive.toString("utf8", offset + 46, offset + 46 + nameLength);
   if ((flags & 0x1) !== 0) {
-    throw new Error(`ZIP entry is encrypted: ${name}`);
+    return Result.fail(new Error(`ZIP entry is encrypted: ${name}`));
   }
-  return {
+  return Result.succeed({
     name,
     madeBy,
     method,
@@ -412,13 +436,13 @@ function readZipEntry(archive: Buffer, offset: number): ZipEntry {
     externalAttributes,
     localOffset,
     nextOffset: offset + 46 + nameLength + extraLength + commentLength,
-  };
+  });
 }
 
-function readZipEntryData(archive: Buffer, entry: ZipEntry): Buffer {
+function readZipEntryData(archive: Buffer, entry: ZipEntry): Result.Result<Buffer, Error> {
   const { localOffset, compressedSize, name } = entry;
   if (archive.readUInt32LE(localOffset) !== 0x04_03_4b_50) {
-    throw new Error(`ZIP local header is corrupt: ${name}`);
+    return Result.fail(new Error(`ZIP local header is corrupt: ${name}`));
   }
   const dataStart =
     localOffset +
@@ -426,10 +450,9 @@ function readZipEntryData(archive: Buffer, entry: ZipEntry): Buffer {
     archive.readUInt16LE(localOffset + 26) +
     archive.readUInt16LE(localOffset + 28);
   const compressed = archive.subarray(dataStart, dataStart + compressedSize);
-  if (compressed.length !== compressedSize) {
-    throw new Error(`ZIP entry is truncated: ${name}`);
-  }
-  return compressed;
+  return compressed.length === compressedSize
+    ? Result.succeed(compressed)
+    : Result.fail(new Error(`ZIP entry is truncated: ${name}`));
 }
 
 interface TarHeader {
@@ -444,47 +467,48 @@ interface TarHeader {
 function readTarHeader(
   header: Buffer,
   overrides: { path?: string; linkPath?: string; size?: number },
-): TarHeader {
-  verifyTarChecksum(header);
-  const size = overrides.size ?? parseTarNumber(header.subarray(124, 136));
-  const prefix = readTarString(header.subarray(345, 500));
-  const headerName = readTarString(header.subarray(0, 100));
-  return {
-    type: String.fromCodePoint(header[156] ?? 0),
-    name: overrides.path ?? (prefix ? `${prefix}/${headerName}` : headerName),
-    linkName: overrides.linkPath ?? readTarString(header.subarray(157, 257)),
-    mode: parseTarNumber(header.subarray(100, 108)),
-    size,
-    padding: (BLOCK_SIZE - (size % BLOCK_SIZE)) % BLOCK_SIZE,
-  };
+): Result.Result<TarHeader, Error> {
+  return Result.gen(function* () {
+    yield* verifyTarChecksum(header);
+    const size = overrides.size ?? (yield* parseTarNumber(header.subarray(124, 136)));
+    const prefix = readTarString(header.subarray(345, 500));
+    const headerName = readTarString(header.subarray(0, 100));
+    return {
+      type: String.fromCodePoint(header[156] ?? 0),
+      name: overrides.path ?? (prefix ? `${prefix}/${headerName}` : headerName),
+      linkName: overrides.linkPath ?? readTarString(header.subarray(157, 257)),
+      mode: yield* parseTarNumber(header.subarray(100, 108)),
+      size,
+      padding: (BLOCK_SIZE - (size % BLOCK_SIZE)) % BLOCK_SIZE,
+    };
+  });
 }
 
-function findEndOfCentralDirectory(archive: Buffer): number {
+function findEndOfCentralDirectory(archive: Buffer): Result.Result<number, Error> {
   // The record is 22 bytes, followed by a comment of at most 65535 bytes.
   const lowestOffset = Math.max(0, archive.length - 22 - 0xff_ff);
   for (let offset = archive.length - 22; offset >= lowestOffset; offset--) {
     if (archive.readUInt32LE(offset) === 0x06_05_4b_50) {
-      return offset;
+      return Result.succeed(offset);
     }
   }
-  throw new Error("ZIP archive has no end of central directory record");
+  return Result.fail(new Error("ZIP archive has no end of central directory record"));
 }
 
-function resolveEntryPath(root: string, name: string): string {
+function resolveEntryPath(root: string, name: string): Result.Result<string, Error> {
   const normalized = name.replaceAll("\\", "/");
   if (normalized.startsWith("/") || /^[A-Za-z]:/u.test(normalized)) {
-    throw new Error(`Archive entry has an absolute path: ${name}`);
+    return Result.fail(new Error(`Archive entry has an absolute path: ${name}`));
   }
   const entryPath = path.resolve(root, normalized);
-  requireInside(root, entryPath, name);
-  return entryPath;
+  return Result.map(requireInside(root, entryPath, name), () => entryPath);
 }
 
-function requireInside(root: string, target: string, name: string): void {
+function requireInside(root: string, target: string, name: string): Result.Result<void, Error> {
   const relative = path.relative(root, target);
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error(`Archive entry escapes the extraction directory: ${name}`);
-  }
+  return relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)
+    ? Result.fail(new Error(`Archive entry escapes the extraction directory: ${name}`))
+    : Result.void;
 }
 
 function readTarString(field: Buffer): string {
@@ -492,45 +516,47 @@ function readTarString(field: Buffer): string {
   return field.toString("utf8", 0, end === -1 ? field.length : end);
 }
 
-function parseTarNumber(field: Buffer): number {
+function parseTarNumber(field: Buffer): Result.Result<number, Error> {
   // GNU tar stores large values as big-endian base-256 with the high bit set.
   if (((field[0] ?? 0) & 0x80) !== 0) {
     let value = (field[0] ?? 0) & 0x7f;
     for (const byte of field.subarray(1)) {
       value = value * 256 + byte;
     }
-    return value;
+    return Result.succeed(value);
   }
   const text = readTarString(field).trim();
   if (text === "") {
-    return 0;
+    return Result.succeed(0);
   }
-  if (!/^[0-7]+$/u.test(text)) {
-    throw new Error(`Tar header has an invalid number: ${text}`);
-  }
-  return Number.parseInt(text, 8);
+  return /^[0-7]+$/u.test(text)
+    ? Result.succeed(Number.parseInt(text, 8))
+    : Result.fail(new Error(`Tar header has an invalid number: ${text}`));
 }
 
-function verifyTarChecksum(header: Buffer): void {
-  const expected = parseTarNumber(header.subarray(148, 156));
-  let actual = 0;
-  for (const [index, byte] of header.entries()) {
-    // The checksum field counts as spaces.
-    actual += index >= 148 && index < 156 ? 0x20 : byte;
-  }
-  if (actual !== expected) {
-    throw new Error("Tar header checksum verification failed");
-  }
+function verifyTarChecksum(header: Buffer): Result.Result<void, Error> {
+  return Result.flatMap(parseTarNumber(header.subarray(148, 156)), (expected) => {
+    let actual = 0;
+    for (const [index, byte] of header.entries()) {
+      // The checksum field counts as spaces.
+      actual += index >= 148 && index < 156 ? 0x20 : byte;
+    }
+    return actual === expected
+      ? Result.void
+      : Result.fail(new Error("Tar header checksum verification failed"));
+  });
 }
 
-function parsePaxHeaders(data: Buffer): { path?: string; linkPath?: string; size?: number } {
+function parsePaxHeaders(
+  data: Buffer,
+): Result.Result<{ path?: string; linkPath?: string; size?: number }, Error> {
   const result: { path?: string; linkPath?: string; size?: number } = {};
   let offset = 0;
   while (offset < data.length) {
     const space = data.indexOf(0x20, offset);
     const length = Number(data.toString("utf8", offset, space));
     if (space === -1 || !Number.isSafeInteger(length) || length <= 0) {
-      throw new Error("Tar PAX header is corrupt");
+      return Result.fail(new Error("Tar PAX header is corrupt"));
     }
     // Each record is "<length> <key>=<value>\n", where length covers the record.
     const record = data.toString("utf8", space + 1, offset + length - 1);
@@ -544,13 +570,13 @@ function parsePaxHeaders(data: Buffer): { path?: string; linkPath?: string; size
     } else if (key === "size") {
       const size = Number(value);
       if (!Number.isSafeInteger(size) || size < 0) {
-        throw new Error("Tar PAX header has an invalid size");
+        return Result.fail(new Error("Tar PAX header has an invalid size"));
       }
       result.size = size;
     }
     offset += length;
   }
-  return result;
+  return Result.succeed(result);
 }
 
 /// Reads exact byte counts from a stream of chunks.
