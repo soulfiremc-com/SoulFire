@@ -30,11 +30,6 @@ import { promisify } from "node:util";
 import { SDK_VERSION } from "./connection.js";
 import type { PluginApiDescriptor } from "./generated/soulfire/plugin_api_pb.js";
 
-// oxlint-disable-next-line effecttsgo/schema-sync -- the generator renders source text in synchronous template functions
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
-// oxlint-disable-next-line effecttsgo/schema-sync -- the generator renders source text in synchronous template functions
-const encodePrettyJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
-
 // oxlint-disable-next-line typescript/strict-void-return -- promisify uses execFile's custom promisified form; the ChildProcess return value is not used
 const executeFile = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -55,6 +50,17 @@ function generationError(cause: unknown): PluginSdkGenerationError {
     message: cause instanceof Error ? cause.message : String(cause),
     cause,
   });
+}
+
+const encodeCompactJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+const encodeIndentedJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown, { space: 2 }));
+
+function encodeJson(value: unknown): Effect.Effect<string, PluginSdkGenerationError> {
+  return encodeCompactJson(value).pipe(Effect.mapError(generationError));
+}
+
+function encodePrettyJson(value: unknown): Effect.Effect<string, PluginSdkGenerationError> {
+  return encodeIndentedJson(value).pipe(Effect.mapError(generationError));
 }
 
 function attempt<A>(run: () => A): Effect.Effect<A, PluginSdkGenerationError> {
@@ -256,7 +262,7 @@ const generatePluginSdkEffect = Effect.fn("generatePluginSdk")(function* (
     );
     yield* writeText(
       join(staging, "soulfire-plugin.json"),
-      `${encodePrettyJson(model.metadata)}\n`,
+      `${yield* encodePrettyJson(model.metadata)}\n`,
     );
 
     if (options.language === "typescript") {
@@ -580,10 +586,17 @@ const generateTypeScript = Effect.fn("generateTypeScript")(function* (
     include: ["src/**/*.ts"],
   };
   yield* attemptPromise(() => mkdir(join(outputDirectory, "src"), { recursive: true }));
-  yield* writeText(join(outputDirectory, "package.json"), `${encodePrettyJson(packageJson)}\n`);
-  yield* writeText(join(outputDirectory, "tsconfig.json"), `${encodePrettyJson(tsconfig)}\n`);
+  yield* writeText(
+    join(outputDirectory, "package.json"),
+    `${yield* encodePrettyJson(packageJson)}\n`,
+  );
+  yield* writeText(
+    join(outputDirectory, "tsconfig.json"),
+    `${yield* encodePrettyJson(tsconfig)}\n`,
+  );
   yield* writeText(join(outputDirectory, "bunfig.toml"), '[install]\nlinker = "hoisted"\n');
-  yield* writeText(join(outputDirectory, "src", "index.ts"), typeScriptEffectSource(model));
+  const indexSource = yield* typeScriptEffectSource(model);
+  yield* writeText(join(outputDirectory, "src", "index.ts"), indexSource);
   yield* writeText(join(outputDirectory, "README.md"), typeScriptReadme(model));
   yield* runBufGenerate(outputDirectory, model.sourceFiles, {
     version: "v2",
@@ -609,12 +622,12 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
-name = ${encodeJson(model.pythonPackageName)}
-version = ${encodeJson(model.metadata.pluginVersion)}
-description = ${encodeJson(model.metadata.description)}
+name = ${yield* encodeJson(model.pythonPackageName)}
+version = ${yield* encodeJson(model.metadata.pluginVersion)}
+description = ${yield* encodeJson(model.metadata.description)}
 readme = "README.md"
 requires-python = ">=3.14"
-license = ${encodeJson(model.metadata.license)}
+license = ${yield* encodeJson(model.metadata.license)}
 dependencies = [
   "soulfire>=${SDK_VERSION},<${nextMinorVersion(SDK_VERSION)}",
   "connectrpc>=0.13,<0.14",
@@ -641,8 +654,10 @@ target-version = "py314"
 select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
 `;
   yield* writeText(join(outputDirectory, "pyproject.toml"), pyproject);
-  yield* writeText(join(moduleDirectory, "sdk.py"), pythonSdkSource(model));
-  yield* writeText(join(moduleDirectory, "__init__.py"), pythonInitSource(model));
+  const sdkSource = yield* pythonSdkSource(model);
+  const initSource = yield* pythonInitSource(model);
+  yield* writeText(join(moduleDirectory, "sdk.py"), sdkSource);
+  yield* writeText(join(moduleDirectory, "__init__.py"), initSource);
   yield* writeText(join(moduleDirectory, "py.typed"), "");
   for (const fileName of ["plugin-api.binpb", "soulfire-plugin.json"]) {
     const contents = yield* attemptPromise(() => readFile(join(outputDirectory, fileName)));
@@ -680,7 +695,7 @@ const runBufGenerate = Effect.fn("runBufGenerate")(function* (
     "generate",
     descriptorPath,
     "--template",
-    encodeJson(template),
+    yield* encodeJson(template),
     ...sourceFiles.flatMap((file) => ["--path", file]),
   ];
   yield* Effect.tryPromise({
@@ -725,9 +740,16 @@ function resolveBufExecutable(): string {
   }
 }
 
-function typeScriptEffectSource(model: GenerationModel): string {
+const typeScriptEffectSource = Effect.fn("typeScriptEffectSource")(function* (
+  model: GenerationModel,
+) {
   const imports = typeScriptImports(model);
-  const clients = model.services.map(effectServiceSource).join("\n\n");
+  const clientSources = yield* Effect.forEach(
+    model.services,
+    (service) => effectServiceSource(service),
+    { concurrency: 1 },
+  );
+  const clients = clientSources.join("\n\n");
   const fields = model.services
     .map((service) => `    private readonly ${service.localName}: ${service.name}Client,`)
     .join("\n");
@@ -740,31 +762,40 @@ function typeScriptEffectSource(model: GenerationModel): string {
     )
     .join("\n");
   const extensionMethods = [
-    extensionMethodSources(model.services),
+    yield* extensionMethodSources(model.services),
     eventMethodSources(model.events),
     taskMethodSources(model.tasks),
   ]
     .filter((source) => source.length > 0)
     .join("\n\n");
+  const serviceChecks = yield* Effect.forEach(
+    model.services,
+    Effect.fnUntraced(function* (service) {
+      return `descriptor.services.some((service) =>
+      service.fullName === ${yield* encodeJson(service.fullName)}
+    )`;
+    }),
+    { concurrency: 1 },
+  );
+  const eventChecks = yield* Effect.forEach(
+    model.events,
+    Effect.fnUntraced(function* (event) {
+      return `descriptor.eventTypeUrls.includes(${yield* encodeJson(event.typeUrl)})`;
+    }),
+    { concurrency: 1 },
+  );
+  const taskChecks = yield* Effect.forEach(
+    model.tasks,
+    Effect.fnUntraced(function* (task) {
+      return `descriptor.taskTypes.some((task) =>
+      task.inputTypeUrl === ${yield* encodeJson(task.inputTypeUrl)}
+      && task.resultTypeUrl === ${yield* encodeJson(task.resultTypeUrl)}
+    )`;
+    }),
+    { concurrency: 1 },
+  );
   const compatibilityChecks =
-    [
-      ...model.services.map(
-        (service) =>
-          `descriptor.services.some((service) =>
-      service.fullName === ${encodeJson(service.fullName)}
-    )`,
-      ),
-      ...model.events.map(
-        (event) => `descriptor.eventTypeUrls.includes(${encodeJson(event.typeUrl)})`,
-      ),
-      ...model.tasks.map(
-        (task) =>
-          `descriptor.taskTypes.some((task) =>
-      task.inputTypeUrl === ${encodeJson(task.inputTypeUrl)}
-      && task.resultTypeUrl === ${encodeJson(task.resultTypeUrl)}
-    )`,
-      ),
-    ].join("\n    && ") || "true";
+    [...serviceChecks, ...eventChecks, ...taskChecks].join("\n    && ") || "true";
 
   return `import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { Client } from "@connectrpc/connect";
@@ -785,7 +816,7 @@ import {
 } from "@soulfiremc/sdk";
 ${imports}
 
-const PLUGIN_ID = ${encodeJson(model.metadata.pluginId)};
+const PLUGIN_ID = ${yield* encodeJson(model.metadata.pluginId)};
 const API_MAJOR_VERSION = ${model.metadata.apiMajorVersion};
 
 type StreamValue<T> = T extends AsyncIterable<infer Value> ? Value : never;
@@ -816,7 +847,7 @@ ${indent(constructors, 6)}
   },
 });
 `;
-}
+});
 
 function typeScriptImports(model: GenerationModel): string {
   const groups = new Map<string, Set<string>>();
@@ -885,15 +916,17 @@ function eventMethodSources(events: readonly EventModel[]): string {
     .join("\n\n");
 }
 
-function effectServiceSource(service: ServiceModel): string {
-  const methods = service.methods
-    .map((method) => {
-      const request = `Parameters<Client<typeof ${service.name}>[${encodeJson(method.localName)}]>[0]`;
+const effectServiceSource = Effect.fn("effectServiceSource")(function* (service: ServiceModel) {
+  const methodSources = yield* Effect.forEach(
+    service.methods,
+    Effect.fnUntraced(function* (method) {
+      const methodKey = yield* encodeJson(method.localName);
+      const request = `Parameters<Client<typeof ${service.name}>[${methodKey}]>[0]`;
       if (method.serverStreaming) {
         return `  public ${method.localName}(
     request: ${request},
   ): Stream.Stream<
-    StreamValue<ReturnType<Client<typeof ${service.name}>[${encodeJson(method.localName)}]>>,
+    StreamValue<ReturnType<Client<typeof ${service.name}>[${methodKey}]>>,
     SoulFirePluginError
   > {
     return rpcStream(PLUGIN_ID + ".${method.localName}", (signal) =>
@@ -904,7 +937,7 @@ function effectServiceSource(service: ServiceModel): string {
       return `  public ${method.localName}(
     request: ${request},
   ): Effect.Effect<
-    Awaited<ReturnType<Client<typeof ${service.name}>[${encodeJson(method.localName)}]>>,
+    Awaited<ReturnType<Client<typeof ${service.name}>[${methodKey}]>>,
     SoulFirePluginError
   > {
     return Effect.tryPromise({
@@ -912,8 +945,10 @@ function effectServiceSource(service: ServiceModel): string {
       catch: (cause) => new SoulFirePluginError({ pluginId: PLUGIN_ID, cause }),
     });
   }`;
-    })
-    .join("\n\n");
+    }),
+    { concurrency: 1 },
+  );
+  const methods = methodSources.join("\n\n");
   return `export class ${service.name}Client {
   public constructor(
     private readonly client: Client<typeof ${service.name}>,
@@ -921,15 +956,22 @@ function effectServiceSource(service: ServiceModel): string {
 
 ${methods}
 }`;
-}
+});
 
-function pythonSdkSource(model: GenerationModel): string {
+const pythonSdkSource = Effect.fn("pythonSdkSource")(function* (model: GenerationModel) {
   const className = `${pascalCase(model.metadata.pluginId)}PluginClient`;
+  const services = yield* Effect.forEach(
+    model.services,
+    (service) => pythonServiceSource(service),
+    { concurrency: 1 },
+  );
+  const clientClass = yield* pythonPluginClientClass(model, className);
+  const compatibilityReturn = yield* pythonCompatibilityReturn(model);
   const definitions = [
-    ...model.services.map(pythonServiceSource),
-    pythonPluginClientClass(model, className),
+    ...services,
+    clientClass,
     `def _is_compatible(descriptor: PluginApiDescriptor) -> bool:
-${pythonCompatibilityReturn(model)}`,
+${compatibilityReturn}`,
   ].join("\n\n\n");
   return `from __future__ import annotations
 
@@ -937,7 +979,7 @@ ${pythonRuntimeImports(model)}
 
 ${pythonImports(model)}
 
-PLUGIN_ID = ${encodeJson(model.metadata.pluginId)}
+PLUGIN_ID = ${yield* encodeJson(model.metadata.pluginId)}
 API_MAJOR_VERSION = ${model.metadata.apiMajorVersion}
 
 
@@ -958,9 +1000,12 @@ class _PluginModule:
 
 plugin = _PluginModule()
 `;
-}
+});
 
-function pythonPluginClientClass(model: GenerationModel, className: string): string {
+const pythonPluginClientClass = Effect.fn("pythonPluginClientClass")(function* (
+  model: GenerationModel,
+  className: string,
+) {
   const fields = model.services
     .map(
       (service) =>
@@ -978,12 +1023,14 @@ function pythonPluginClientClass(model: GenerationModel, className: string): str
     .filter((value) => value.length > 0)
     .join("\n\n");
   return `class ${className}:
-    __slots__ = (${pythonSlots(model.services)})
+    __slots__ = (${yield* pythonSlots(model.services)})
 
 ${sections}`;
-}
+});
 
-function pythonCompatibilityReturn(model: GenerationModel): string {
+const pythonCompatibilityReturn = Effect.fn("pythonCompatibilityReturn")(function* (
+  model: GenerationModel,
+) {
   const predicates: (
     | { readonly kind: "service"; readonly value: string }
     | { readonly kind: "event"; readonly value: string }
@@ -1013,15 +1060,22 @@ function pythonCompatibilityReturn(model: GenerationModel): string {
     return `    return ${apiVersion}`;
   }
   if (otherPredicates.length === 0) {
-    return `    return ${apiVersion} and ${pythonCompatibilityPredicate(onlyPredicate, 4)}`;
+    return `    return ${apiVersion} and ${yield* pythonCompatibilityPredicate(onlyPredicate, 4)}`;
   }
+  const lines = yield* Effect.forEach(
+    predicates,
+    Effect.fnUntraced(function* (predicate) {
+      return `        and ${yield* pythonCompatibilityPredicate(predicate, 8)}`;
+    }),
+    { concurrency: 1 },
+  );
   return `    return (
         ${apiVersion}
-${predicates.map((predicate) => `        and ${pythonCompatibilityPredicate(predicate, 8)}`).join("\n")}
+${lines.join("\n")}
     )`;
-}
+});
 
-function pythonCompatibilityPredicate(
+const pythonCompatibilityPredicate = Effect.fn("pythonCompatibilityPredicate")(function* (
   predicate:
     | { readonly kind: "service"; readonly value: string }
     | { readonly kind: "event"; readonly value: string }
@@ -1031,24 +1085,24 @@ function pythonCompatibilityPredicate(
         readonly result: string;
       },
   indentation: number,
-): string {
+) {
   if (predicate.kind === "event") {
-    return `${encodeJson(predicate.value)} in descriptor.event_type_urls`;
+    return `${yield* encodeJson(predicate.value)} in descriptor.event_type_urls`;
   }
   const padding = " ".repeat(indentation);
   const body = " ".repeat(indentation + 4);
   if (predicate.kind === "service") {
     return `any(
-${body}service.full_name == ${encodeJson(predicate.value)}
+${body}service.full_name == ${yield* encodeJson(predicate.value)}
 ${body}for service in descriptor.services
 ${padding})`;
   }
   return `any(
-${body}task.input_type_url == ${encodeJson(predicate.input)}
-${body}and task.result_type_url == ${encodeJson(predicate.result)}
+${body}task.input_type_url == ${yield* encodeJson(predicate.input)}
+${body}and task.result_type_url == ${yield* encodeJson(predicate.result)}
 ${body}for task in descriptor.task_types
 ${padding})`;
-}
+});
 
 function pythonRuntimeImports(model: GenerationModel): string {
   const hasUnaryMethods = model.services.some((service) =>
@@ -1149,10 +1203,11 @@ function addImport(imports: Map<string, Set<string>>, module: string, name: stri
   imports.set(module, names);
 }
 
-function pythonServiceSource(service: ServiceModel): string {
-  const methods = service.methods
-    .map((method) => {
-      const operation = `${service.fullName}/${method.name}`;
+const pythonServiceSource = Effect.fn("pythonServiceSource")(function* (service: ServiceModel) {
+  const methodSources = yield* Effect.forEach(
+    service.methods,
+    Effect.fnUntraced(function* (method) {
+      const operation = yield* encodeJson(`${service.fullName}/${method.name}`);
       return method.serverStreaming
         ? `    def ${method.pythonName}(
         self,
@@ -1161,10 +1216,10 @@ function pythonServiceSource(service: ServiceModel): string {
         timeout_ms: int | None = None,
     ) -> Stream[${method.outputType.expression}, SoulFireOperationError]:
         return rpc_stream(
-            ${encodeJson(operation)},
+            ${operation},
             lambda: self._client.${method.pythonName}(request, timeout_ms=timeout_ms),
         )`
-        : `    @fn(${encodeJson(operation)})
+        : `    @fn(${operation})
     def ${method.pythonName}(
         self,
         request: ${method.inputType.expression},
@@ -1173,12 +1228,14 @@ function pythonServiceSource(service: ServiceModel): string {
     ) -> EffectGen[${method.outputType.expression}, SoulFireOperationError]:
         return (
             yield from rpc(
-                ${encodeJson(operation)},
+                ${operation},
                 lambda: self._client.${method.pythonName}(request, timeout_ms=timeout_ms),
             )
         )`;
-    })
-    .join("\n\n");
+    }),
+    { concurrency: 1 },
+  );
+  const methods = methodSources.join("\n\n");
   return `class ${service.name}Effects:
     __slots__ = ("_client",)
 
@@ -1186,7 +1243,7 @@ function pythonServiceSource(service: ServiceModel): string {
         self._client = client
 
 ${methods}`;
-}
+});
 
 function pythonEventMethods(events: readonly EventModel[]): string {
   return events
@@ -1215,21 +1272,24 @@ function pythonTaskMethods(tasks: readonly TaskModel[]): string {
     .join("\n\n");
 }
 
-function pythonInitSource(model: GenerationModel): string {
+const pythonInitSource = Effect.fn("pythonInitSource")(function* (model: GenerationModel) {
   const exports = [
     `${pascalCase(model.metadata.pluginId)}PluginClient`,
     "plugin",
     ...model.services.map((service) => `${service.name}Effects`),
   ].toSorted();
+  const quotedExports = yield* Effect.forEach(exports, (name) => encodeJson(name), {
+    concurrency: 1,
+  });
   return `from .sdk import (
 ${exports.map((name) => `    ${name},`).join("\n")}
 )
 
 __all__ = [
-${exports.map((name) => `    ${encodeJson(name)},`).join("\n")}
+${quotedExports.map((name) => `    ${name},`).join("\n")}
 ]
 `;
-}
+});
 
 function typeScriptReadme(model: GenerationModel): string {
   return `# ${model.typescriptPackageName}
@@ -1365,13 +1425,15 @@ function pythonIdentifier(value: string): string {
   return /^\d/u.test(normalized) ? `plugin_${normalized}` : normalized;
 }
 
-function pythonSlots(services: readonly ServiceModel[]): string {
-  const slots = ["_catalog", ...services.map((service) => service.pythonName)];
-  if (slots.length === 1) {
-    return `${encodeJson(slots[0])},`;
-  }
-  return slots.map((slot) => encodeJson(slot)).join(", ");
-}
+const pythonSlots = Effect.fn("pythonSlots")(function* (services: readonly ServiceModel[]) {
+  const slots = yield* Effect.forEach(
+    ["_catalog", ...services.map((service) => service.pythonName)],
+    (slot) => encodeJson(slot),
+    { concurrency: 1 },
+  );
+  const joined = slots.join(", ");
+  return slots.length === 1 ? `${joined},` : joined;
+});
 
 function indent(value: string, spaces: number): string {
   const prefix = " ".repeat(spaces);
@@ -1381,29 +1443,36 @@ function indent(value: string, spaces: number): string {
     .join("\n");
 }
 
-function extensionMethodSources(services: readonly ServiceModel[]): string {
+const extensionMethodSources = Effect.fn("extensionMethodSources")(function* (
+  services: readonly ServiceModel[],
+) {
   const counts = new Map<string, number>();
   for (const service of services) {
     for (const method of service.methods) {
       counts.set(method.localName, (counts.get(method.localName) ?? 0) + 1);
     }
   }
-  return services
-    .flatMap((service) =>
-      service.methods.map((method) => {
-        const publicName =
-          counts.get(method.localName) === 1
-            ? method.localName
-            : `${service.localName}${pascalCase(method.name)}`;
-        return `  public ${publicName}(
-    request: Parameters<${service.name}Client[${encodeJson(method.localName)}]>[0],
-  ): ReturnType<${service.name}Client[${encodeJson(method.localName)}]> {
+  const methods = services.flatMap((service) =>
+    service.methods.map((method) => ({ service, method })),
+  );
+  const sources = yield* Effect.forEach(
+    methods,
+    Effect.fnUntraced(function* ({ service, method }) {
+      const publicName =
+        counts.get(method.localName) === 1
+          ? method.localName
+          : `${service.localName}${pascalCase(method.name)}`;
+      const methodKey = yield* encodeJson(method.localName);
+      return `  public ${publicName}(
+    request: Parameters<${service.name}Client[${methodKey}]>[0],
+  ): ReturnType<${service.name}Client[${methodKey}]> {
     return this.${service.localName}.${method.localName}(request);
   }`;
-      }),
-    )
-    .join("\n\n");
-}
+    }),
+    { concurrency: 1 },
+  );
+  return sources.join("\n\n");
+});
 
 function pythonImportModule(model: GenerationModel, fullName: string): string {
   const prefix = `${model.pythonModuleName}.`;
