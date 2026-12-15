@@ -115,9 +115,11 @@ describe("install steps", () => {
     Effect.gen(function* () {
       const directory = yield* temporaryDirectory;
       const jarPath = path.join(directory, "missing.jar");
-      const error = yield* Effect.flip(
-        Effect.scoped(installLocalServer({ directory, jarPath, javaPath: process.execPath })),
-      );
+      const error = yield* installLocalServer({
+        directory,
+        jarPath,
+        javaPath: process.execPath,
+      }).pipe(Effect.scoped, Effect.flip);
 
       expect(error).toBeInstanceOf(SoulFireInstallError);
       expect(error).toHaveProperty("operation", "install.jar");

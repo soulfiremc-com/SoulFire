@@ -14,11 +14,11 @@ describe("provideFetchHttpClient", () => {
         requests.push(`${request.method} ${request.url}`);
         return Promise.resolve(new Response("ok", { status: 200 }));
       };
-      const body = yield* provideFetchHttpClient(
-        Effect.flatMap(HttpClient.get("https://soulfire.example.com/health"), (response) =>
-          Effect.orDie(response.text),
-        ),
-      ).pipe(Effect.provideService(FetchHttpClient.Fetch, fetch));
+      const body = yield* HttpClient.get("https://soulfire.example.com/health").pipe(
+        Effect.flatMap((response) => Effect.orDie(response.text)),
+        provideFetchHttpClient,
+        Effect.provideService(FetchHttpClient.Fetch, fetch),
+      );
       expect(body).toBe("ok");
       expect(requests).toStrictEqual(["GET https://soulfire.example.com/health"]);
     }),

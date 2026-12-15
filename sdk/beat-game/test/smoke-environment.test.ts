@@ -30,13 +30,13 @@ effectTest("rejects invalid booleans, integers and missing required settings", (
     const run = withEnvironment({ FLAG: "TRUE", BAD_FLAG: "yes", COUNT: "0", PORT: "25566" });
     expect(yield* run(booleanSetting("FLAG", false))).toStrictEqual(Exit.succeed(true));
     expect(yield* run(positiveIntegerSetting("PORT", 1))).toStrictEqual(Exit.succeed(25_566));
-    expect(yield* run(Effect.flip(booleanSetting("BAD_FLAG", false)))).toStrictEqual(
+    expect(yield* run(booleanSetting("BAD_FLAG", false).pipe(Effect.flip))).toStrictEqual(
       Exit.succeed(SmokeSettingError.make({ message: "BAD_FLAG must be true or false" })),
     );
-    expect(yield* run(Effect.flip(positiveIntegerSetting("COUNT", 1)))).toStrictEqual(
+    expect(yield* run(positiveIntegerSetting("COUNT", 1).pipe(Effect.flip))).toStrictEqual(
       Exit.succeed(SmokeSettingError.make({ message: "COUNT must be a positive integer" })),
     );
-    expect(yield* run(Effect.flip(requiredSetting("MISSING")))).toStrictEqual(
+    expect(yield* run(requiredSetting("MISSING").pipe(Effect.flip))).toStrictEqual(
       Exit.succeed(SmokeSettingError.make({ message: "MISSING is required" })),
     );
   }),

@@ -132,19 +132,15 @@ describe("managed process scopes", () => {
       const options = yield* temporaryInstall();
       for (const mode of ["fail", "pending"]) {
         let pid = 0;
-        const exit = yield* Effect.exit(
-          Effect.scoped(
-            installLocalServer({
-              ...options,
-              javaArgs: [fixture, mode],
-              // Allow the fixture to report its PID before testing the timeout.
-              startupTimeoutMs: mode === "pending" ? 1000 : 2000,
-              onLog: (line) => {
-                if (line.startsWith("spawned:")) pid = Number(line.slice(8));
-              },
-            }),
-          ),
-        );
+        const exit = yield* installLocalServer({
+          ...options,
+          javaArgs: [fixture, mode],
+          // Allow the fixture to report its PID before testing the timeout.
+          startupTimeoutMs: mode === "pending" ? 1000 : 2000,
+          onLog: (line) => {
+            if (line.startsWith("spawned:")) pid = Number(line.slice(8));
+          },
+        }).pipe(Effect.scoped, Effect.exit);
         expect(Exit.isFailure(exit)).toBe(true);
         expect(pid).toBeGreaterThan(0);
         expect(running(pid)).toBe(false);
@@ -158,18 +154,14 @@ describe("managed process scopes", () => {
       Effect.gen(function* () {
         const options = yield* temporaryInstall();
         let pid = 0;
-        const exit = yield* Effect.exit(
-          Effect.scoped(
-            installLocalServer({
-              ...options,
-              javaArgs: [fixture, "stubborn"],
-              startupTimeoutMs: 1000,
-              onLog: (line) => {
-                if (line.startsWith("spawned:")) pid = Number(line.slice(8));
-              },
-            }),
-          ),
-        );
+        const exit = yield* installLocalServer({
+          ...options,
+          javaArgs: [fixture, "stubborn"],
+          startupTimeoutMs: 1000,
+          onLog: (line) => {
+            if (line.startsWith("spawned:")) pid = Number(line.slice(8));
+          },
+        }).pipe(Effect.scoped, Effect.exit);
         expect(Exit.isFailure(exit)).toBe(true);
         expect(pid).toBeGreaterThan(0);
         expect(running(pid)).toBe(false);

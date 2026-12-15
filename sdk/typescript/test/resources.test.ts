@@ -47,20 +47,16 @@ describe("workflow resources", () => {
         (options) => options,
       );
       const failure = new Error("workflow failed");
-      const result = yield* Effect.flip(
-        Effect.scoped(
-          Effect.gen(function* () {
-            yield* bot.acquireControlScoped();
-            const container = yield* inventory.openScoped({
-              x: 0,
-              y: 64,
-              z: 0,
-            });
-            expect(container.closed).toBe(false);
-            return yield* Effect.fail(failure);
-          }),
-        ),
-      );
+      const result = yield* Effect.gen(function* () {
+        yield* bot.acquireControlScoped();
+        const container = yield* inventory.openScoped({
+          x: 0,
+          y: 64,
+          z: 0,
+        });
+        expect(container.closed).toBe(false);
+        return yield* Effect.fail(failure);
+      }).pipe(Effect.scoped, Effect.flip);
       expect(result).toBe(failure);
       expect(closed).toBe(1);
       expect(released).toBe(1);

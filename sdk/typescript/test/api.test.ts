@@ -52,8 +52,9 @@ import { objectContaining } from "./matchers.js";
 
 /** Runs a Promise and returns the value it rejects with. */
 function rejectionOf(evaluate: () => Promise<unknown>) {
-  return Effect.map(Effect.exit(Effect.promise(evaluate)), (exit) =>
-    Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined,
+  return Effect.promise(evaluate).pipe(
+    Effect.exit,
+    Effect.map((exit) => (Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined)),
   );
 }
 
@@ -328,15 +329,15 @@ describe("SoulFire", () => {
         "Echo",
         { instanceId: "instance-id", message: "reflective" },
       );
-      const collected = yield* Stream.runCollect(
-        Stream.map(
-          plugin.stream("soulfire.plugin.example.v1.ExamplePluginService", "WatchTicks", {
-            instanceId: "instance-id",
-            count: 3,
-          }),
-          (tick) => tick.json,
-        ),
-      );
+      const collected = yield* plugin
+        .stream("soulfire.plugin.example.v1.ExamplePluginService", "WatchTicks", {
+          instanceId: "instance-id",
+          count: 3,
+        })
+        .pipe(
+          Stream.map((tick) => tick.json),
+          Stream.runCollect,
+        );
       const ticks = [...collected];
       expect(response).toMatchObject({
         typeName: "soulfire.plugin.example.v1.EchoResponse",

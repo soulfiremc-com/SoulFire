@@ -5267,10 +5267,10 @@ describe("beat-game run lifecycle", () => {
       // As in the live run: the same enderman has been out of reach three
       // times, long enough ago that the short retry delay has passed.
       const recorded = yield* DateTime.now.pipe(
-        Effect.map((now) => DateTime.formatIso(DateTime.subtract(now, { minutes: 1 }))),
+        Effect.map((now) => now.pipe(DateTime.subtract({ minutes: 1 }), DateTime.formatIso)),
       );
       const expires = yield* DateTime.now.pipe(
-        Effect.map((now) => DateTime.formatIso(DateTime.add(now, { minutes: 10 }))),
+        Effect.map((now) => now.pipe(DateTime.add({ minutes: 10 }), DateTime.formatIso)),
       );
       const initial = checkpoint(BeatGamePhase.COLLECT_NETHER_RESOURCES, {
         runId: "given-up-enderman-run",
@@ -14774,7 +14774,7 @@ describe("beat-game run lifecycle", () => {
         );
 
         // The attempt ends instead of finishing a route under fire.
-        expect(Option.isSome(Option.flatten(interrupted))).toBe(true);
+        expect(interrupted.pipe(Option.flatten, Option.isSome)).toBe(true);
       }),
     { timeout: 15_000 },
   );
@@ -43109,32 +43109,28 @@ describe("beat-game run lifecycle", () => {
       );
 
       yield* Effect.gen(function* () {
-        const fiber = yield* Effect.forkChild(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const run = yield* beatGameWithDriver(driver, {
-                runId: "portal-beside-lava-run",
-                team: { teamId: "portal-beside-lava-team" },
-                checkpointStore: store,
-                strategy: {
-                  observationPollMs: 1,
-                  portalStrategy: "CAST",
-                },
-              });
-              yield* Effect.promise(() => portalFloorQueried).pipe(Effect.timeout("5 seconds"));
-              yield* Effect.gen(function* () {
-                while (
-                  (yield* store.load("portal-beside-lava-run"))?.activeSkill?.portalWorkspace ===
-                  undefined
-                ) {
-                  yield* Effect.sleep(1);
-                }
-              }).pipe(Effect.timeout("5 seconds"));
-              yield* run.stop;
-              yield* run.awaitCompletion.pipe(Effect.result);
-            }),
-          ),
-        );
+        const fiber = yield* Effect.gen(function* () {
+          const run = yield* beatGameWithDriver(driver, {
+            runId: "portal-beside-lava-run",
+            team: { teamId: "portal-beside-lava-team" },
+            checkpointStore: store,
+            strategy: {
+              observationPollMs: 1,
+              portalStrategy: "CAST",
+            },
+          });
+          yield* Effect.promise(() => portalFloorQueried).pipe(Effect.timeout("5 seconds"));
+          yield* Effect.gen(function* () {
+            while (
+              (yield* store.load("portal-beside-lava-run"))?.activeSkill?.portalWorkspace ===
+              undefined
+            ) {
+              yield* Effect.sleep(1);
+            }
+          }).pipe(Effect.timeout("5 seconds"));
+          yield* run.stop;
+          yield* run.awaitCompletion.pipe(Effect.result);
+        }).pipe(Effect.scoped, Effect.forkChild);
         yield* TestClock.adjust("10 seconds");
         yield* Fiber.join(fiber);
       }).pipe(Effect.provide(TestClock.layer()));

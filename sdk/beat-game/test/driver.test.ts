@@ -31,7 +31,7 @@ import { objectContaining } from "./matchers.js";
 
 // Driver results are unknown, so drop them before flipping out the failure.
 const driverFailure = <E>(effect: Effect.Effect<unknown, E>): Effect.Effect<E, void> =>
-  Effect.flip(Effect.asVoid(effect));
+  effect.pipe(Effect.asVoid, Effect.flip);
 
 function effectBot(
   taskResult: Effect.Effect<unknown, SoulFireOperationError> = Effect.succeed({}),
@@ -712,15 +712,14 @@ describe("production SoulFire beat-game driver", () => {
         }),
       });
       const cause = new SoulFireTaskError(task);
-      const { bot } = effectBot(
-        Effect.fail(
-          new SoulFireTaskFailed({
-            task,
-            cause,
-            message: cause.message,
-          }),
-        ),
+      const failed = Effect.fail(
+        new SoulFireTaskFailed({
+          task,
+          cause,
+          message: cause.message,
+        }),
       );
+      const { bot } = effectBot(failed);
       const driver = makeSoulFireBeatGameDriver(bot);
 
       const error = yield* driverFailure(

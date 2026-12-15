@@ -402,9 +402,10 @@
       }
     },
     {
-      "files": ["sdk/*/test/**/*.ts", "sdk/typescript/src/bot.generated.ts"],
+      "files": ["sdk/typescript/src/bot.generated.ts"],
       "rules": {
-        // Keep the style-only rewrite out of SDK test fixtures and generated wrappers.
+        // buf generate writes these nested rpc(...) wrappers, so a hand-made pipe rewrite would be
+        // lost on the next sdk:generate.
         "effecttsgo/missed-pipeable-opportunity": "off"
       }
     },

@@ -140,7 +140,7 @@ describe("observation scopes", () => {
       const session = yield* BotSession.open(() =>
         Stream.concat(
           Stream.make(create(BotEventSchema, { envelope: { sequence: 1n } })),
-          Stream.fromEffect(Deferred.await(release).pipe(Effect.andThen(Effect.fail(failure)))),
+          release.pipe(Deferred.await, Effect.andThen(Effect.fail(failure)), Stream.fromEffect),
         ),
       );
       const waiter = yield* session.once("stateDelta").pipe(Effect.forkScoped);

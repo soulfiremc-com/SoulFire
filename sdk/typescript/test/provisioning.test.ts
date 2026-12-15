@@ -290,18 +290,14 @@ describe("named bot setup", () => {
     (code) =>
       Effect.gen(function* () {
         const fixture = server({ cleanupError: code });
-        const exit = yield* Effect.exit(
-          Effect.scoped(
-            Effect.gen(function* () {
-              const client = yield* fixture.connect;
-              const instance = yield* client.getOrCreateInstance("farm");
-              const bot = yield* instance.getOrCreateBot("Builder");
-              yield* client.instance(instance.id).delete();
-              const error = yield* bot.stop().pipe(Effect.flip);
-              expect(error).toMatchObject({ _tag: "SoulFireRpcError", code });
-            }),
-          ),
-        );
+        const exit = yield* Effect.gen(function* () {
+          const client = yield* fixture.connect;
+          const instance = yield* client.getOrCreateInstance("farm");
+          const bot = yield* instance.getOrCreateBot("Builder");
+          yield* client.instance(instance.id).delete();
+          const error = yield* bot.stop().pipe(Effect.flip);
+          expect(error).toMatchObject({ _tag: "SoulFireRpcError", code });
+        }).pipe(Effect.scoped, Effect.exit);
         expect(Exit.isSuccess(exit)).toBe(true);
         expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
         expect(fixture.subscriptions).toBe(0);
@@ -311,15 +307,11 @@ describe("named bot setup", () => {
   effectTest("still reports cleanup permission errors when no deletion succeeded", () =>
     Effect.gen(function* () {
       const fixture = server();
-      const exit = yield* Effect.exit(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const client = yield* fixture.connect;
-            yield* client.createBot({ server: "localhost:25565", username: "Builder" });
-            fixture.revokeAccess();
-          }),
-        ),
-      );
+      const exit = yield* Effect.gen(function* () {
+        const client = yield* fixture.connect;
+        yield* client.createBot({ server: "localhost:25565", username: "Builder" });
+        fixture.revokeAccess();
+      }).pipe(Effect.scoped, Effect.exit);
       assert.ok(Exit.isFailure(exit));
       expect(Cause.squash(exit.cause)).toMatchObject({
         _tag: "SoulFireRpcError",

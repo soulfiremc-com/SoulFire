@@ -91,7 +91,7 @@ describe("generated task validation", () => {
   effectTest.each(cases)("rejects input before sending it: %s", (message, start) =>
     Effect.gen(function* () {
       const { bot, requests } = testBot();
-      const error = yield* Effect.flip(Effect.asVoid(start(bot)));
+      const error = yield* start(bot).pipe(Effect.asVoid, Effect.flip);
       expect(error).toMatchObject({ _tag: "SoulFireValidationError", message });
       expect(requests).toHaveLength(0);
     }),
@@ -101,7 +101,7 @@ describe("generated task validation", () => {
     Effect.gen(function* () {
       const { bot, requests } = testBot();
       const stream = bot.tasks.runFarm({ radius: 49 });
-      const error = yield* Effect.flip(Stream.runDrain(stream));
+      const error = yield* stream.pipe(Stream.runDrain, Effect.flip);
       expect(error).toMatchObject({
         _tag: "SoulFireValidationError",
         message: "radius must be between 1 and 48",
