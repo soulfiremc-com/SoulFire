@@ -1,6 +1,6 @@
 import { Effect, Struct } from "effect";
 import { describe, expect } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 
 import { BeatGameDriverError } from "../src/errors.js";
 import { approachLiquidSourceFromSide } from "../src/liquids.js";

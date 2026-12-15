@@ -2,7 +2,7 @@
   "extends": "../typescript/tsconfig.json",
   "compilerOptions": {
     "lib": ["DOM", "ESNext"],
-    "rootDir": ".",
+    "rootDir": "..",
     "types": ["node"]
   },
   "include": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts"]

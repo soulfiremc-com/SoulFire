@@ -1,7 +1,7 @@
 import { Effect, Stream, Struct } from "effect";
 import assert from "node:assert/strict";
 import { describe, expect, it } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 
 import {
   activateEndPortal,

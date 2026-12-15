@@ -1,6 +1,6 @@
 import { Deferred, Effect, Fiber, Stream } from "effect";
 import { describe, expect } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 import { ReplayBroadcast } from "../src/broadcast.js";
 
 describe("replay broadcasts", () => {

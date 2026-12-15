@@ -1,6 +1,6 @@
 import { Effect, Record as EffectRecord } from "effect";
 import { describe, expect, it } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 
 import {
   abandonActiveDurableSkill,

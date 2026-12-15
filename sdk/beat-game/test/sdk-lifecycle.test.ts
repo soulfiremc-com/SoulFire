@@ -1,7 +1,7 @@
 import { BotSession, type SoulFireBot } from "@soulfiremc/sdk";
 import { Deferred, Effect, Fiber, Stream } from "effect";
 import { expect } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 import { beatGame } from "../src/index.js";
 
 effectTest("interrupts beat-game setup before the first SDK observation arrives", () =>

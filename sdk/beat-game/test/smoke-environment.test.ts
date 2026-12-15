@@ -1,6 +1,6 @@
 import { ConfigProvider, Effect, Exit } from "effect";
 import { expect, test } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 import {
   booleanSetting,
   minecraftContainerLifecycleArguments,

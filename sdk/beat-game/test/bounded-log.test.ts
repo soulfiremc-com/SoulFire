@@ -1,7 +1,7 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { Effect, FileSystem, Path, Schema } from "effect";
 import { describe, expect } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 import { jsonText } from "./fixtures.js";
 
 import { BoundedLog } from "../smoke/bounded-log.js";

@@ -20,7 +20,7 @@ import { BotTaskFailureSchema, BotTaskSchema } from "@soulfiremc/sdk/generated/s
 import { Effect, Fiber, Stream } from "effect";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 
 import {
   defaultBeatGameStrategy,

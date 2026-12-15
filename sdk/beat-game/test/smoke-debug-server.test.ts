@@ -2,7 +2,7 @@ import { Deferred, Effect, Exit, Fiber, Layer, Scope } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { FetchHttpClient, HttpBody, HttpClient } from "effect/http";
 import { describe, expect, it } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest } from "../../typescript/test/effect-test.js";
 
 import {
   smokeDebugRequestError,
