@@ -9,7 +9,7 @@
 import { parseArgs } from "node:util";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Schema, Cause, Console, DateTime, Effect, FileSystem, Path, Result } from "effect";
+import { Schema, Cause, Console, DateTime, Effect, Exit, FileSystem, Path } from "effect";
 import {
   E2E_DIR,
   type E2ETest,
@@ -77,6 +77,18 @@ const loadTests = Effect.fn("loadTests")(function* () {
   return tests;
 });
 
+/** The first error's message, or the whole cause when there is none to show. */
+const failureMessage = (cause: Cause.Cause<unknown>): string => {
+  const error = Cause.squash(cause);
+  return typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string" &&
+    error.message !== ""
+    ? error.message
+    : Cause.pretty(cause);
+};
+
 const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -120,15 +132,13 @@ const program = Effect.gen(function* () {
 
   let failed = 0;
   for (const test of selected) {
-    const [took, result] = yield* test.run(context).pipe(Effect.result, Effect.timed);
-    if (Result.isSuccess(result)) {
+    // A cleanup that dies (e.g. an RCON command in a finalizer) fails only this test.
+    const [took, exit] = yield* test.run(context).pipe(Effect.exit, Effect.timed);
+    if (Exit.isSuccess(exit)) {
       yield* Console.log(`  ok    ${test.name} (${seconds(took)})`);
     } else {
       failed++;
-      const message =
-        "message" in result.failure
-          ? result.failure.message
-          : Cause.pretty(Cause.fail(result.failure));
+      const message = failureMessage(exit.cause);
       yield* Console.log(
         `  FAIL  ${test.name} (${seconds(took)})\n        ${message.replaceAll("\n", "\n        ")}`,
       );
