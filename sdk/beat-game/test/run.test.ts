@@ -10174,10 +10174,14 @@ describe("beat-game run lifecycle", () => {
       );
       driver.blockQueryResolver = ({ selector }) =>
         selector.blockIds?.includes("minecraft:white_bed") === true ? [respawnBed] : [];
+      const firstTask = yield* Deferred.make<undefined>();
       driver.taskResolver = (task) =>
         Effect.sync(() => {
           driver.tasks.push(task);
-        }).pipe(Effect.andThen(Effect.never));
+        }).pipe(
+          Effect.andThen(Deferred.succeed(firstTask, undefined)),
+          Effect.andThen(Effect.never),
+        );
       const store = new InMemoryBeatGameCheckpointStore();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "respawn-bed-keep-run",
@@ -10202,13 +10206,18 @@ describe("beat-game run lifecycle", () => {
             checkpointStore: store,
             strategy: { observationPollMs: 1 },
           });
-          let attempts = 3000;
-          while (driver.tasks.length === 0 && driver.paths.length === 0 && attempts > 0) {
-            attempts -= 1;
-            yield* Effect.sleep(1);
-          }
+          // The bed step decides whether to take the placed bed before its
+          // first attempt ends. Taking it starts a task, which never ends here.
+          const bedAttemptEnded = run.events.pipe(
+            Stream.filter(
+              (event) =>
+                (event.type === "action-failed" || event.type === "action-succeeded") &&
+                event.action === "satisfy:bed",
+            ),
+            Stream.runHead,
+          );
+          yield* firstTask.pipe(Deferred.await, Effect.raceFirst(bedAttemptEnded));
           yield* run.stop;
-          yield* run.awaitCompletion.pipe(Effect.result);
         }),
       );
 
