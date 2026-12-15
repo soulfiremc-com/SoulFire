@@ -51,6 +51,7 @@
     "headless.rendering.MixinClaimGpuBuffer",
     "headless.rendering.MixinClaimGpuDevice",
     "headless.rendering.MixinClaimGpuResources",
+    "headless.rendering.MixinClaimItemParticleProvider",
     "headless.rendering.MixinClientLevel",
     "headless.rendering.MixinConfirmLinkScreen",
     "headless.rendering.MixinCreativeModeInventoryScreen",
