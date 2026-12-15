@@ -365,14 +365,6 @@
       }
     },
     {
-      "files": ["sdk/typescript/src/bot.generated.ts"],
-      "rules": {
-        // buf generate writes these nested rpc(...) wrappers, so a hand-made pipe rewrite would be
-        // lost on the next sdk:generate.
-        "effecttsgo/missed-pipeable-opportunity": "off"
-      }
-    },
-    {
       "files": [
         "e2e/**/*.ts",
         "sdk/beat-game/smoke/**/*.ts",

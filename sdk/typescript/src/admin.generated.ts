@@ -108,24 +108,18 @@ export abstract class GeneratedSoulFireAdmin {
    * Creates a token for the WebDAV file access of the signed-in user.
    */
   public generateWebDavToken(options?: CallOptions): Effect.Effect<string, SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.generateWebDavToken", (signal) =>
-        this.clientServiceClient().generateWebDAVToken({}, withSignal(options, signal)),
-      ),
-      (rpcResponse) => rpcResponse.token,
-    );
+    return rpc("SoulFireAdmin.generateWebDavToken", (signal) =>
+      this.clientServiceClient().generateWebDAVToken({}, withSignal(options, signal)),
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.token));
   }
 
   /**
    * Creates an API token for the signed-in user.
    */
   public generateApiToken(options?: CallOptions): Effect.Effect<string, SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.generateApiToken", (signal) =>
-        this.clientServiceClient().generateAPIToken({}, withSignal(options, signal)),
-      ),
-      (rpcResponse) => rpcResponse.token,
-    );
+    return rpc("SoulFireAdmin.generateApiToken", (signal) =>
+      this.clientServiceClient().generateAPIToken({}, withSignal(options, signal)),
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.token));
   }
 
   /**
@@ -135,11 +129,9 @@ export abstract class GeneratedSoulFireAdmin {
     username: string,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.updateUsername", (signal) =>
-        this.clientServiceClient().updateSelfUsername({ username }, withSignal(options, signal)),
-      ),
-    );
+    return rpc("SoulFireAdmin.updateUsername", (signal) =>
+      this.clientServiceClient().updateSelfUsername({ username }, withSignal(options, signal)),
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -149,22 +141,18 @@ export abstract class GeneratedSoulFireAdmin {
     email: string,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.updateEmail", (signal) =>
-        this.clientServiceClient().updateSelfEmail({ email }, withSignal(options, signal)),
-      ),
-    );
+    return rpc("SoulFireAdmin.updateEmail", (signal) =>
+      this.clientServiceClient().updateSelfEmail({ email }, withSignal(options, signal)),
+    ).pipe(Effect.asVoid);
   }
 
   /**
    * Signs the signed-in user out everywhere.
    */
   public invalidateOwnSessions(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.invalidateOwnSessions", (signal) =>
-        this.clientServiceClient().invalidateSelfSessions({}, withSignal(options, signal)),
-      ),
-    );
+    return rpc("SoulFireAdmin.invalidateOwnSessions", (signal) =>
+      this.clientServiceClient().invalidateSelfSessions({}, withSignal(options, signal)),
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -210,12 +198,9 @@ export abstract class GeneratedSoulFireAdmin {
     instanceId: string,
     options?: CallOptions,
   ): Effect.Effect<InstanceAuditLogResponse_AuditLogEntry[], SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.auditLog", (signal) =>
-        this.instanceServiceClient().getAuditLog({ id: instanceId }, withSignal(options, signal)),
-      ),
-      (rpcResponse) => rpcResponse.entry,
-    );
+    return rpc("SoulFireAdmin.auditLog", (signal) =>
+      this.instanceServiceClient().getAuditLog({ id: instanceId }, withSignal(options, signal)),
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.entry));
   }
 
   /**
@@ -225,12 +210,9 @@ export abstract class GeneratedSoulFireAdmin {
     request: Omit<MessageInitShape<typeof PreviousLogRequestSchema>, "$typeName">,
     options?: CallOptions,
   ): Effect.Effect<LogString[], SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.previousLogs", (signal) =>
-        this.logsServiceClient().getPrevious(request, withSignal(options, signal)),
-      ),
-      (rpcResponse) => rpcResponse.messages,
-    );
+    return rpc("SoulFireAdmin.previousLogs", (signal) =>
+      this.logsServiceClient().getPrevious(request, withSignal(options, signal)),
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.messages));
   }
 
   /**
@@ -287,15 +269,12 @@ export abstract class GeneratedSoulFireAdmin {
     instanceId: string,
     options?: CallOptions,
   ): Effect.Effect<PluginRuntimeStat[], SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.pluginStats", (signal) =>
-        this.pluginStatsServiceClient().getInstancePluginStats(
-          { instanceId },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireAdmin.pluginStats", (signal) =>
+      this.pluginStatsServiceClient().getInstancePluginStats(
+        { instanceId },
+        withSignal(options, signal),
       ),
-      (rpcResponse) => rpcResponse.stats,
-    );
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.stats));
   }
 
   /**
@@ -351,14 +330,12 @@ export abstract class GeneratedSoulFireAdmin {
     scriptId: string,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.deleteScript", (signal) =>
-        this.scriptServiceClient().deleteScript(
-          { instanceId, scriptId },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireAdmin.deleteScript", (signal) =>
+      this.scriptServiceClient().deleteScript(
+        { instanceId, scriptId },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -368,12 +345,9 @@ export abstract class GeneratedSoulFireAdmin {
     instanceId: string,
     options?: CallOptions,
   ): Effect.Effect<ScriptInfo[], SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.scripts", (signal) =>
-        this.scriptServiceClient().listScripts({ instanceId }, withSignal(options, signal)),
-      ),
-      (rpcResponse) => rpcResponse.scripts,
-    );
+    return rpc("SoulFireAdmin.scripts", (signal) =>
+      this.scriptServiceClient().listScripts({ instanceId }, withSignal(options, signal)),
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.scripts));
   }
 
   /**
@@ -404,14 +378,12 @@ export abstract class GeneratedSoulFireAdmin {
     scriptId: string,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.deactivateScript", (signal) =>
-        this.scriptServiceClient().deactivateScript(
-          { instanceId, scriptId },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireAdmin.deactivateScript", (signal) =>
+      this.scriptServiceClient().deactivateScript(
+        { instanceId, scriptId },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -531,11 +503,9 @@ export abstract class GeneratedSoulFireAdmin {
     config: MessageInitShape<typeof ServerConfigSchema>,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.updateServerConfig", (signal) =>
-        this.serverServiceClient().updateServerConfig({ config }, withSignal(options, signal)),
-      ),
-    );
+    return rpc("SoulFireAdmin.updateServerConfig", (signal) =>
+      this.serverServiceClient().updateServerConfig({ config }, withSignal(options, signal)),
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -545,11 +515,9 @@ export abstract class GeneratedSoulFireAdmin {
     request: Omit<MessageInitShape<typeof ServerUpdateConfigEntryRequestSchema>, "$typeName">,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.setServerConfigEntry", (signal) =>
-        this.serverServiceClient().updateServerConfigEntry(request, withSignal(options, signal)),
-      ),
-    );
+    return rpc("SoulFireAdmin.setServerConfigEntry", (signal) =>
+      this.serverServiceClient().updateServerConfigEntry(request, withSignal(options, signal)),
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -559,12 +527,9 @@ export abstract class GeneratedSoulFireAdmin {
     request: Omit<MessageInitShape<typeof UserCreateRequestSchema>, "$typeName">,
     options?: CallOptions,
   ): Effect.Effect<string, SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.createUser", (signal) =>
-        this.userServiceClient().createUser(request, withSignal(options, signal)),
-      ),
-      (rpcResponse) => rpcResponse.id,
-    );
+    return rpc("SoulFireAdmin.createUser", (signal) =>
+      this.userServiceClient().createUser(request, withSignal(options, signal)),
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.id));
   }
 
   /**
@@ -574,11 +539,9 @@ export abstract class GeneratedSoulFireAdmin {
     userId: string,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.deleteUser", (signal) =>
-        this.userServiceClient().deleteUser({ id: userId }, withSignal(options, signal)),
-      ),
-    );
+    return rpc("SoulFireAdmin.deleteUser", (signal) =>
+      this.userServiceClient().deleteUser({ id: userId }, withSignal(options, signal)),
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -587,12 +550,9 @@ export abstract class GeneratedSoulFireAdmin {
   public users(
     options?: CallOptions,
   ): Effect.Effect<UserListResponse_User[], SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.users", (signal) =>
-        this.userServiceClient().listUsers({}, withSignal(options, signal)),
-      ),
-      (rpcResponse) => rpcResponse.users,
-    );
+    return rpc("SoulFireAdmin.users", (signal) =>
+      this.userServiceClient().listUsers({}, withSignal(options, signal)),
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.users));
   }
 
   /**
@@ -614,11 +574,9 @@ export abstract class GeneratedSoulFireAdmin {
     userId: string,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.invalidateUserSessions", (signal) =>
-        this.userServiceClient().invalidateSessions({ id: userId }, withSignal(options, signal)),
-      ),
-    );
+    return rpc("SoulFireAdmin.invalidateUserSessions", (signal) =>
+      this.userServiceClient().invalidateSessions({ id: userId }, withSignal(options, signal)),
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -628,11 +586,9 @@ export abstract class GeneratedSoulFireAdmin {
     request: Omit<MessageInitShape<typeof UpdateUserRequestSchema>, "$typeName">,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.updateUser", (signal) =>
-        this.userServiceClient().updateUser(request, withSignal(options, signal)),
-      ),
-    );
+    return rpc("SoulFireAdmin.updateUser", (signal) =>
+      this.userServiceClient().updateUser(request, withSignal(options, signal)),
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -642,12 +598,9 @@ export abstract class GeneratedSoulFireAdmin {
     userId: string,
     options?: CallOptions,
   ): Effect.Effect<string, SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.generateUserApiToken", (signal) =>
-        this.userServiceClient().generateUserAPIToken({ id: userId }, withSignal(options, signal)),
-      ),
-      (rpcResponse) => rpcResponse.token,
-    );
+    return rpc("SoulFireAdmin.generateUserApiToken", (signal) =>
+      this.userServiceClient().generateUserAPIToken({ id: userId }, withSignal(options, signal)),
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.token));
   }
 
   /**
@@ -657,15 +610,12 @@ export abstract class GeneratedSoulFireAdmin {
     userId: string,
     options?: CallOptions,
   ): Effect.Effect<UserPluginPermissionGrant[], SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireAdmin.userPluginPermissionGrants", (signal) =>
-        this.userServiceClient().listUserPluginPermissionGrants(
-          { userId },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireAdmin.userPluginPermissionGrants", (signal) =>
+      this.userServiceClient().listUserPluginPermissionGrants(
+        { userId },
+        withSignal(options, signal),
       ),
-      (rpcResponse) => rpcResponse.grants,
-    );
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.grants));
   }
 
   /**
@@ -698,13 +648,11 @@ export abstract class GeneratedSoulFireAdmin {
     >,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireAdmin.deleteUserPluginPermissionGrant", (signal) =>
-        this.userServiceClient().deleteUserPluginPermissionGrant(
-          { ...request, userId },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireAdmin.deleteUserPluginPermissionGrant", (signal) =>
+      this.userServiceClient().deleteUserPluginPermissionGrant(
+        { ...request, userId },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 }

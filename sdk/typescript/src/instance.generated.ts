@@ -39,15 +39,12 @@ export abstract class GeneratedSoulFireInstance {
    * The bots of the project.
    */
   public bots(options?: CallOptions): Effect.Effect<BotListEntry[], SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireInstance.bots", (signal) =>
-        this.botServiceClient().getBotList(
-          { instanceId: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.bots", (signal) =>
+      this.botServiceClient().getBotList(
+        { instanceId: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-      (rpcResponse) => rpcResponse.bots,
-    );
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.bots));
   }
 
   /**
@@ -57,14 +54,12 @@ export abstract class GeneratedSoulFireInstance {
     request: Omit<MessageInitShape<typeof InstanceUpdateMetaRequestSchema>, "$typeName" | "id">,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.updateMetadata", (signal) =>
-        this.instanceServiceClient().updateInstanceMeta(
-          { ...request, id: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.updateMetadata", (signal) =>
+      this.instanceServiceClient().updateInstanceMeta(
+        { ...request, id: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -77,14 +72,12 @@ export abstract class GeneratedSoulFireInstance {
     >,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.setConfigEntry", (signal) =>
-        this.instanceServiceClient().updateInstanceConfigEntry(
-          { ...request, id: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.setConfigEntry", (signal) =>
+      this.instanceServiceClient().updateInstanceConfigEntry(
+        { ...request, id: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -94,14 +87,12 @@ export abstract class GeneratedSoulFireInstance {
     accounts: readonly MessageInitShape<typeof MinecraftAccountProtoSchema>[],
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.addAccounts", (signal) =>
-        this.instanceServiceClient().addInstanceAccountsBatch(
-          { accounts: [...accounts], id: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.addAccounts", (signal) =>
+      this.instanceServiceClient().addInstanceAccountsBatch(
+        { accounts: [...accounts], id: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -111,14 +102,12 @@ export abstract class GeneratedSoulFireInstance {
     accounts: readonly MessageInitShape<typeof MinecraftAccountProtoSchema>[],
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.replaceAccounts", (signal) =>
-        this.instanceServiceClient().replaceInstanceAccounts(
-          { accounts: [...accounts], id: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.replaceAccounts", (signal) =>
+      this.instanceServiceClient().replaceInstanceAccounts(
+        { accounts: [...accounts], id: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -128,14 +117,12 @@ export abstract class GeneratedSoulFireInstance {
     profileIds: readonly string[],
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.removeAccounts", (signal) =>
-        this.instanceServiceClient().removeInstanceAccountsBatch(
-          { profileIds: [...profileIds], id: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.removeAccounts", (signal) =>
+      this.instanceServiceClient().removeInstanceAccountsBatch(
+        { profileIds: [...profileIds], id: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -145,14 +132,12 @@ export abstract class GeneratedSoulFireInstance {
     proxies: readonly MessageInitShape<typeof ProxyProtoSchema>[],
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.addProxies", (signal) =>
-        this.instanceServiceClient().addInstanceProxiesBatch(
-          { proxies: [...proxies], id: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.addProxies", (signal) =>
+      this.instanceServiceClient().addInstanceProxiesBatch(
+        { proxies: [...proxies], id: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -162,14 +147,12 @@ export abstract class GeneratedSoulFireInstance {
     addresses: readonly string[],
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.removeProxies", (signal) =>
-        this.instanceServiceClient().removeInstanceProxiesBatch(
-          { addresses: [...addresses], id: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.removeProxies", (signal) =>
+      this.instanceServiceClient().removeInstanceProxiesBatch(
+        { addresses: [...addresses], id: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**
@@ -179,14 +162,12 @@ export abstract class GeneratedSoulFireInstance {
     proxies: readonly MessageInitShape<typeof ProxyProtoSchema>[],
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireInstance.removeProxyEntries", (signal) =>
-        this.instanceServiceClient().removeInstanceProxyEntries(
-          { proxies: [...proxies], id: this.scopeValue("instance_id") },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireInstance.removeProxyEntries", (signal) =>
+      this.instanceServiceClient().removeInstanceProxyEntries(
+        { proxies: [...proxies], id: this.scopeValue("instance_id") },
+        withSignal(options, signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 
   /**

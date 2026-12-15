@@ -582,7 +582,7 @@ const tsMethod = Effect.fn("tsMethod")(function* (method: RpcMethod, imports: Ts
 
   imports.value("./transport.js", "rpc");
   const rpcCall = `rpc(${quotedOperation}, (signal) => ${call})`;
-  let body = rpcCall;
+  const steps: string[] = [];
   if (method.check !== "") {
     const check = imports.value(method.target.tsAdapters, camelCase(method.check));
     imports.value("./errors.js", "operationError");
@@ -596,19 +596,23 @@ const tsMethod = Effect.fn("tsMethod")(function* (method: RpcMethod, imports: Ts
         : `${checked}, ${yield* encodeJsonString(method.checkMessage)}`;
     const catchCause = `catch: (cause) => operationError(${quotedOperation}, cause)`;
     if (method.returnsCheck) {
-      body = `Effect.flatMap(${rpcCall}, (rpcResponse) => Effect.try({ try: () => ${check}(${checkArguments}), ${catchCause} }))`;
+      steps.push(
+        `Effect.flatMap((rpcResponse) => Effect.try({ try: () => ${check}(${checkArguments}), ${catchCause} }))`,
+      );
     } else {
-      body = `Effect.tap(${rpcCall}, (rpcResponse) => Effect.try({ try: () => { ${check}(${checkArguments}); }, ${catchCause} }))`;
-      if (method.returnsField !== undefined && !method.returnsVoid) {
-        body = `Effect.map(${body}, (rpcResponse) => rpcResponse.${method.returnsField.localName})`;
-      }
+      steps.push(
+        `Effect.tap((rpcResponse) => Effect.try({ try: () => { ${check}(${checkArguments}); }, ${catchCause} }))`,
+      );
     }
-  } else if (method.returnsField !== undefined && !method.returnsVoid) {
-    body = `Effect.map(${rpcCall}, (rpcResponse) => rpcResponse.${method.returnsField.localName})`;
+  }
+  const returnsChecked = method.check !== "" && method.returnsCheck;
+  if (!returnsChecked && method.returnsField !== undefined && !method.returnsVoid) {
+    steps.push(`Effect.map((rpcResponse) => rpcResponse.${method.returnsField.localName})`);
   }
   if (method.returnsVoid) {
-    body = `Effect.asVoid(${body})`;
+    steps.push("Effect.asVoid");
   }
+  const body = steps.length === 0 ? rpcCall : `${rpcCall}.pipe(${steps.join(", ")})`;
   if (body.includes("Effect.")) {
     imports.value("effect", "Effect");
   } else {

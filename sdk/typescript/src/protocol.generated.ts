@@ -38,18 +38,11 @@ export abstract class GeneratedSoulFireProtocol {
     direction: PacketDirection,
     options?: CallOptions,
   ): Effect.Effect<PacketSchema[], SoulFireOperationError> {
-    return Effect.map(
-      rpc("SoulFireProtocol.schemas", (signal) =>
-        this.botProtocolServiceClient().listPacketSchemas(
-          {
-            direction,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(options, signal),
-        ),
+    return rpc("SoulFireProtocol.schemas", (signal) =>
+      this.botProtocolServiceClient().listPacketSchemas(
+        { direction, instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(options, signal),
       ),
-      (rpcResponse) => rpcResponse.packets,
-    );
+    ).pipe(Effect.map((rpcResponse) => rpcResponse.packets));
   }
 }

@@ -77,28 +77,27 @@ export abstract class GeneratedSoulFireBot {
     hotbarSlot = 0,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      Effect.tap(
-        rpc("SoulFireBot.clickInventory", (signal) =>
-          this.botServiceClient().clickInventorySlot(
-            {
-              slot,
-              clickType,
-              hotbarSlot,
-              instanceId: this.scopeValue("instance_id"),
-              botId: this.scopeValue("bot_id"),
-            },
-            withSignal(this.controlCallOptions(options), signal),
-          ),
-        ),
-        (rpcResponse) =>
-          Effect.try({
-            try: () => {
-              requireSuccess(rpcResponse, "Inventory click failed");
-            },
-            catch: (cause) => operationError("SoulFireBot.clickInventory", cause),
-          }),
+    return rpc("SoulFireBot.clickInventory", (signal) =>
+      this.botServiceClient().clickInventorySlot(
+        {
+          slot,
+          clickType,
+          hotbarSlot,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
+    ).pipe(
+      Effect.tap((rpcResponse) =>
+        Effect.try({
+          try: () => {
+            requireSuccess(rpcResponse, "Inventory click failed");
+          },
+          catch: (cause) => operationError("SoulFireBot.clickInventory", cause),
+        }),
+      ),
+      Effect.asVoid,
     );
   }
 
@@ -120,22 +119,21 @@ export abstract class GeneratedSoulFireBot {
    * Closes the open container or inventory.
    */
   public closeContainer(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      Effect.tap(
-        rpc("SoulFireBot.closeContainer", (signal) =>
-          this.botServiceClient().closeContainer(
-            { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
-            withSignal(this.controlCallOptions(options), signal),
-          ),
-        ),
-        (rpcResponse) =>
-          Effect.try({
-            try: () => {
-              requireSuccess(rpcResponse, "Closing container failed");
-            },
-            catch: (cause) => operationError("SoulFireBot.closeContainer", cause),
-          }),
+    return rpc("SoulFireBot.closeContainer", (signal) =>
+      this.botServiceClient().closeContainer(
+        { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
+    ).pipe(
+      Effect.tap((rpcResponse) =>
+        Effect.try({
+          try: () => {
+            requireSuccess(rpcResponse, "Closing container failed");
+          },
+          catch: (cause) => operationError("SoulFireBot.closeContainer", cause),
+        }),
+      ),
+      Effect.asVoid,
     );
   }
 
@@ -143,22 +141,21 @@ export abstract class GeneratedSoulFireBot {
    * Opens the bot's own inventory.
    */
   public openInventory(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      Effect.tap(
-        rpc("SoulFireBot.openInventory", (signal) =>
-          this.botServiceClient().openInventory(
-            { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
-            withSignal(this.controlCallOptions(options), signal),
-          ),
-        ),
-        (rpcResponse) =>
-          Effect.try({
-            try: () => {
-              requireSuccess(rpcResponse, "Opening inventory failed");
-            },
-            catch: (cause) => operationError("SoulFireBot.openInventory", cause),
-          }),
+    return rpc("SoulFireBot.openInventory", (signal) =>
+      this.botServiceClient().openInventory(
+        { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
+    ).pipe(
+      Effect.tap((rpcResponse) =>
+        Effect.try({
+          try: () => {
+            requireSuccess(rpcResponse, "Opening inventory failed");
+          },
+          catch: (cause) => operationError("SoulFireBot.openInventory", cause),
+        }),
+      ),
+      Effect.asVoid,
     );
   }
 
@@ -169,26 +166,21 @@ export abstract class GeneratedSoulFireBot {
     buttonId: number,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      Effect.tap(
-        rpc("SoulFireBot.clickContainerButton", (signal) =>
-          this.botServiceClient().clickContainerButton(
-            {
-              buttonId,
-              instanceId: this.scopeValue("instance_id"),
-              botId: this.scopeValue("bot_id"),
-            },
-            withSignal(this.controlCallOptions(options), signal),
-          ),
-        ),
-        (rpcResponse) =>
-          Effect.try({
-            try: () => {
-              requireSuccess(rpcResponse, "Clicking a container button failed");
-            },
-            catch: (cause) => operationError("SoulFireBot.clickContainerButton", cause),
-          }),
+    return rpc("SoulFireBot.clickContainerButton", (signal) =>
+      this.botServiceClient().clickContainerButton(
+        { buttonId, instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
+    ).pipe(
+      Effect.tap((rpcResponse) =>
+        Effect.try({
+          try: () => {
+            requireSuccess(rpcResponse, "Clicking a container button failed");
+          },
+          catch: (cause) => operationError("SoulFireBot.clickContainerButton", cause),
+        }),
+      ),
+      Effect.asVoid,
     );
   }
 
@@ -199,22 +191,21 @@ export abstract class GeneratedSoulFireBot {
     slot: number,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      Effect.tap(
-        rpc("SoulFireBot.selectHotbar", (signal) =>
-          this.botServiceClient().setHotbarSlot(
-            { slot, instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
-            withSignal(this.controlCallOptions(options), signal),
-          ),
-        ),
-        (rpcResponse) =>
-          Effect.try({
-            try: () => {
-              requireSuccess(rpcResponse, "Selecting a hotbar slot failed");
-            },
-            catch: (cause) => operationError("SoulFireBot.selectHotbar", cause),
-          }),
+    return rpc("SoulFireBot.selectHotbar", (signal) =>
+      this.botServiceClient().setHotbarSlot(
+        { slot, instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
+    ).pipe(
+      Effect.tap((rpcResponse) =>
+        Effect.try({
+          try: () => {
+            requireSuccess(rpcResponse, "Selecting a hotbar slot failed");
+          },
+          catch: (cause) => operationError("SoulFireBot.selectHotbar", cause),
+        }),
+      ),
+      Effect.asVoid,
     );
   }
 
@@ -228,26 +219,25 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      Effect.tap(
-        rpc("SoulFireBot.setMovement", (signal) =>
-          this.botServiceClient().setMovementState(
-            {
-              ...request,
-              instanceId: this.scopeValue("instance_id"),
-              botId: this.scopeValue("bot_id"),
-            },
-            withSignal(this.controlCallOptions(options), signal),
-          ),
-        ),
-        (rpcResponse) =>
-          Effect.try({
-            try: () => {
-              requireSuccess(rpcResponse, "Updating movement failed");
-            },
-            catch: (cause) => operationError("SoulFireBot.setMovement", cause),
-          }),
+    return rpc("SoulFireBot.setMovement", (signal) =>
+      this.botServiceClient().setMovementState(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
+    ).pipe(
+      Effect.tap((rpcResponse) =>
+        Effect.try({
+          try: () => {
+            requireSuccess(rpcResponse, "Updating movement failed");
+          },
+          catch: (cause) => operationError("SoulFireBot.setMovement", cause),
+        }),
+      ),
+      Effect.asVoid,
     );
   }
 
@@ -255,22 +245,21 @@ export abstract class GeneratedSoulFireBot {
    * Releases all movement keys.
    */
   public resetMovement(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      Effect.tap(
-        rpc("SoulFireBot.resetMovement", (signal) =>
-          this.botServiceClient().resetMovement(
-            { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
-            withSignal(this.controlCallOptions(options), signal),
-          ),
-        ),
-        (rpcResponse) =>
-          Effect.try({
-            try: () => {
-              requireSuccess(rpcResponse, "Resetting movement failed");
-            },
-            catch: (cause) => operationError("SoulFireBot.resetMovement", cause),
-          }),
+    return rpc("SoulFireBot.resetMovement", (signal) =>
+      this.botServiceClient().resetMovement(
+        { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
+    ).pipe(
+      Effect.tap((rpcResponse) =>
+        Effect.try({
+          try: () => {
+            requireSuccess(rpcResponse, "Resetting movement failed");
+          },
+          catch: (cause) => operationError("SoulFireBot.resetMovement", cause),
+        }),
+      ),
+      Effect.asVoid,
     );
   }
 
@@ -282,27 +271,26 @@ export abstract class GeneratedSoulFireBot {
     pitch: number,
     options?: CallOptions,
   ): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      Effect.tap(
-        rpc("SoulFireBot.look", (signal) =>
-          this.botServiceClient().setRotation(
-            {
-              yaw,
-              pitch,
-              instanceId: this.scopeValue("instance_id"),
-              botId: this.scopeValue("bot_id"),
-            },
-            withSignal(this.controlCallOptions(options), signal),
-          ),
-        ),
-        (rpcResponse) =>
-          Effect.try({
-            try: () => {
-              requireSuccess(rpcResponse, "Updating rotation failed");
-            },
-            catch: (cause) => operationError("SoulFireBot.look", cause),
-          }),
+    return rpc("SoulFireBot.look", (signal) =>
+      this.botServiceClient().setRotation(
+        {
+          yaw,
+          pitch,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
+    ).pipe(
+      Effect.tap((rpcResponse) =>
+        Effect.try({
+          try: () => {
+            requireSuccess(rpcResponse, "Updating rotation failed");
+          },
+          catch: (cause) => operationError("SoulFireBot.look", cause),
+        }),
+      ),
+      Effect.asVoid,
     );
   }
 
@@ -327,18 +315,18 @@ export abstract class GeneratedSoulFireBot {
     message: string,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.sendChat", (signal) =>
-        this.botLiveServiceClient().sendChat(
-          { message, instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.sendChat", (signal) =>
+      this.botLiveServiceClient().sendChat(
+        { message, instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.sendChat", cause),
         }),
+      ),
     );
   }
 
@@ -418,22 +406,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.digBlock", (signal) =>
-        this.botLiveServiceClient().digBlock(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.digBlock", (signal) =>
+      this.botLiveServiceClient().digBlock(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.digBlock", cause),
         }),
+      ),
     );
   }
 
@@ -447,22 +435,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.placeBlock", (signal) =>
-        this.botLiveServiceClient().placeBlock(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.placeBlock", (signal) =>
+      this.botLiveServiceClient().placeBlock(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.placeBlock", cause),
         }),
+      ),
     );
   }
 
@@ -476,22 +464,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.interactBlock", (signal) =>
-        this.botLiveServiceClient().interactBlock(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.interactBlock", (signal) =>
+      this.botLiveServiceClient().interactBlock(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.interactBlock", cause),
         }),
+      ),
     );
   }
 
@@ -505,22 +493,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.useItem", (signal) =>
-        this.botLiveServiceClient().useItem(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.useItem", (signal) =>
+      this.botLiveServiceClient().useItem(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.useItem", cause),
         }),
+      ),
     );
   }
 
@@ -531,22 +519,22 @@ export abstract class GeneratedSoulFireBot {
     request: Readonly<Record<string, never>> = {},
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.releaseItem", (signal) =>
-        this.botLiveServiceClient().releaseItem(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.releaseItem", (signal) =>
+      this.botLiveServiceClient().releaseItem(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.releaseItem", cause),
         }),
+      ),
     );
   }
 
@@ -560,22 +548,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.attackEntity", (signal) =>
-        this.botLiveServiceClient().attackEntity(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.attackEntity", (signal) =>
+      this.botLiveServiceClient().attackEntity(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.attackEntity", cause),
         }),
+      ),
     );
   }
 
@@ -589,22 +577,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.interactEntity", (signal) =>
-        this.botLiveServiceClient().interactEntity(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.interactEntity", (signal) =>
+      this.botLiveServiceClient().interactEntity(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.interactEntity", cause),
         }),
+      ),
     );
   }
 
@@ -618,22 +606,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.swingArm", (signal) =>
-        this.botLiveServiceClient().swingArm(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.swingArm", (signal) =>
+      this.botLiveServiceClient().swingArm(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.swingArm", cause),
         }),
+      ),
     );
   }
 
@@ -644,22 +632,22 @@ export abstract class GeneratedSoulFireBot {
     request: Readonly<Record<string, never>> = {},
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.respawn", (signal) =>
-        this.botLiveServiceClient().respawn(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.respawn", (signal) =>
+      this.botLiveServiceClient().respawn(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.respawn", cause),
         }),
+      ),
     );
   }
 
@@ -673,22 +661,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.sleep", (signal) =>
-        this.botLiveServiceClient().sleep(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.sleep", (signal) =>
+      this.botLiveServiceClient().sleep(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.sleep", cause),
         }),
+      ),
     );
   }
 
@@ -696,18 +684,18 @@ export abstract class GeneratedSoulFireBot {
    * Gets out of bed.
    */
   public wake(options?: CallOptions): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.wake", (signal) =>
-        this.botLiveServiceClient().wake(
-          { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.wake", (signal) =>
+      this.botLiveServiceClient().wake(
+        { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.wake", cause),
         }),
+      ),
     );
   }
 
@@ -721,24 +709,24 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<MountEntityResponse, SoulFireOperationError> {
-    return Effect.tap(
-      rpc("SoulFireBot.mount", (signal) =>
-        this.botLiveServiceClient().mountEntity(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.mount", (signal) =>
+      this.botLiveServiceClient().mountEntity(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.tap((rpcResponse) =>
         Effect.try({
           try: () => {
             requireCompletedAction(rpcResponse.result);
           },
           catch: (cause) => operationError("SoulFireBot.mount", cause),
         }),
+      ),
     );
   }
 
@@ -749,22 +737,22 @@ export abstract class GeneratedSoulFireBot {
     request: Readonly<Record<string, never>> = {},
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.dismount", (signal) =>
-        this.botLiveServiceClient().dismount(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.dismount", (signal) =>
+      this.botLiveServiceClient().dismount(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.dismount", cause),
         }),
+      ),
     );
   }
 
@@ -778,24 +766,24 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<SetVehicleControlResponse, SoulFireOperationError> {
-    return Effect.tap(
-      rpc("SoulFireBot.setVehicleControl", (signal) =>
-        this.botLiveServiceClient().setVehicleControl(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.setVehicleControl", (signal) =>
+      this.botLiveServiceClient().setVehicleControl(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.tap((rpcResponse) =>
         Effect.try({
           try: () => {
             requireCompletedAction(rpcResponse.result);
           },
           catch: (cause) => operationError("SoulFireBot.setVehicleControl", cause),
         }),
+      ),
     );
   }
 
@@ -809,22 +797,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.updateSign", (signal) =>
-        this.botLiveServiceClient().updateSign(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.updateSign", (signal) =>
+      this.botLiveServiceClient().updateSign(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.updateSign", cause),
         }),
+      ),
     );
   }
 
@@ -838,22 +826,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.writeBook", (signal) =>
-        this.botLiveServiceClient().writeBook(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.writeBook", (signal) =>
+      this.botLiveServiceClient().writeBook(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.writeBook", cause),
         }),
+      ),
     );
   }
 
@@ -867,22 +855,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.respondResourcePack", (signal) =>
-        this.botLiveServiceClient().respondResourcePack(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.respondResourcePack", (signal) =>
+      this.botLiveServiceClient().respondResourcePack(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.respondResourcePack", cause),
         }),
+      ),
     );
   }
 
@@ -896,22 +884,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.setFlying", (signal) =>
-        this.botLiveServiceClient().setFlying(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.setFlying", (signal) =>
+      this.botLiveServiceClient().setFlying(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.setFlying", cause),
         }),
+      ),
     );
   }
 
@@ -921,18 +909,18 @@ export abstract class GeneratedSoulFireBot {
   public startElytraFlight(
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.startElytraFlight", (signal) =>
-        this.botLiveServiceClient().startElytraFlight(
-          { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.startElytraFlight", (signal) =>
+      this.botLiveServiceClient().startElytraFlight(
+        { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.startElytraFlight", cause),
         }),
+      ),
     );
   }
 
@@ -946,22 +934,22 @@ export abstract class GeneratedSoulFireBot {
     >,
     options?: CallOptions,
   ): Effect.Effect<BotActionResult, SoulFireOperationError> {
-    return Effect.flatMap(
-      rpc("SoulFireBot.setCreativeSlot", (signal) =>
-        this.botLiveServiceClient().setCreativeSlot(
-          {
-            ...request,
-            instanceId: this.scopeValue("instance_id"),
-            botId: this.scopeValue("bot_id"),
-          },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.setCreativeSlot", (signal) =>
+      this.botLiveServiceClient().setCreativeSlot(
+        {
+          ...request,
+          instanceId: this.scopeValue("instance_id"),
+          botId: this.scopeValue("bot_id"),
+        },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-      (rpcResponse) =>
+    ).pipe(
+      Effect.flatMap((rpcResponse) =>
         Effect.try({
           try: () => requireCompletedAction(rpcResponse.result),
           catch: (cause) => operationError("SoulFireBot.setCreativeSlot", cause),
         }),
+      ),
     );
   }
 
@@ -1014,13 +1002,11 @@ export abstract class GeneratedSoulFireBot {
    * Stops the current pathfinding.
    */
   public stopPathfinding(options?: CallOptions): Effect.Effect<void, SoulFireOperationError> {
-    return Effect.asVoid(
-      rpc("SoulFireBot.stopPathfinding", (signal) =>
-        this.botLiveServiceClient().stopPathfinding(
-          { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
-          withSignal(this.controlCallOptions(options), signal),
-        ),
+    return rpc("SoulFireBot.stopPathfinding", (signal) =>
+      this.botLiveServiceClient().stopPathfinding(
+        { instanceId: this.scopeValue("instance_id"), botId: this.scopeValue("bot_id") },
+        withSignal(this.controlCallOptions(options), signal),
       ),
-    );
+    ).pipe(Effect.asVoid);
   }
 }
