@@ -16205,11 +16205,19 @@ describe("beat-game run lifecycle", () => {
         }).pipe(
           Effect.flatMap((run) =>
             Effect.gen(function* () {
-              const event = yield* run.events.pipe(
-                Stream.filter((candidate) => candidate.type === "items-recovered"),
-                Stream.runHead,
+              // The run loop observes once more after the recovery. Stop only
+              // after that observation, so its inventory check has run.
+              const events = yield* run.events.pipe(
+                Stream.dropWhile((candidate) => candidate.type !== "items-recovered"),
+                Stream.filter(
+                  (candidate) =>
+                    candidate.type === "items-recovered" ||
+                    candidate.type === "observation-recorded",
+                ),
+                Stream.take(2),
+                Stream.runCollect,
               );
-              const found = Option.getOrUndefined(event);
+              const found = events[0];
               recovered = found?.type === "items-recovered" ? found.detail : undefined;
               yield* run.stop;
               yield* run.awaitCompletion.pipe(Effect.result);

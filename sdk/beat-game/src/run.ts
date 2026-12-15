@@ -22306,7 +22306,10 @@ function shouldRepairCatastrophicInventoryLoss(
         isDeathRecoveryTimestampRecoverable(entry.observedAt, Date.parse(now)),
     );
   const justCompletedRecovery = checkpoint.lastStableAction?.action === "recover-death";
+  // With keepInventory a death drops nothing, so a worn-out inventory after
+  // the recovery is what the bot carried before it died, not a loss.
   return (
+    checkpoint.memory.keepsInventoryOnDeath !== true &&
     !observation.player.dead &&
     !recoverableCorpse &&
     (latestDeath !== undefined || justCompletedRecovery)
