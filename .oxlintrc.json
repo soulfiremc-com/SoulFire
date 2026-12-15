@@ -379,13 +379,6 @@
       }
     },
     {
-      "files": ["**/*.test.ts", "sdk/*/test/**", "e2e/**"],
-      "rules": {
-        // Test doubles and integration scenarios drive raw Promise and socket APIs directly.
-        "effecttsgo/new-promise": "off"
-      }
-    },
-    {
       "files": ["**/*.{ts,tsx,mts,cts}"],
       "rules": {
         "eslint/no-undef": "off"

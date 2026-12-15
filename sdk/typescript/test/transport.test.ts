@@ -1,4 +1,4 @@
-import { Effect, Fiber, Stream } from "effect";
+import { Deferred, Effect, Fiber, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
 import { rpc, rpcStream } from "../src/transport.js";
@@ -6,28 +6,23 @@ import { rpc, rpcStream } from "../src/transport.js";
 describe("RPC interruption", () => {
   effectTest("aborts a pending unary call", () =>
     Effect.gen(function* () {
-      let markStarted!: () => void;
-      const started = new Promise<void>((resolve) => {
-        markStarted = resolve;
-      });
+      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const started = yield* Deferred.make<undefined>();
       let aborted = false;
-      const fiber = yield* rpc(
-        "pending",
-        (signal) =>
-          new Promise<void>((_resolve, reject) => {
-            signal.addEventListener(
-              "abort",
-              () => {
+      const fiber = yield* rpc("pending", (signal) =>
+        runPromise(
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() =>
+              Effect.sync(() => {
                 aborted = true;
-                // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- AbortSignal.reason is typed any; it holds the abort error
-                reject(signal.reason);
-              },
-              { once: true },
-            );
-            markStarted();
-          }),
+              }),
+            ),
+          ),
+          { signal },
+        ),
       ).pipe(Effect.forkScoped);
-      yield* Effect.promise(() => started);
+      yield* Deferred.await(started);
       yield* Fiber.interrupt(fiber);
       expect(aborted).toBe(true);
     }),
@@ -35,34 +30,31 @@ describe("RPC interruption", () => {
 
   effectTest("aborts a pending stream read before closing its async iterator", () =>
     Effect.gen(function* () {
-      let markReading!: () => void;
-      const reading = new Promise<void>((resolve) => {
-        markReading = resolve;
-      });
+      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const reading = yield* Deferred.make<undefined>();
       const cleanup: string[] = [];
       const source = rpcStream("pending", (signal) =>
         (async function* () {
           try {
             yield 1;
-            await new Promise<void>((_resolve, reject) => {
-              signal.addEventListener(
-                "abort",
-                () => {
-                  cleanup.push("abort");
-                  // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- AbortSignal.reason is typed any; it holds the abort error
-                  reject(signal.reason);
-                },
-                { once: true },
-              );
-              markReading();
-            });
+            await runPromise(
+              Deferred.succeed(reading, undefined).pipe(
+                Effect.andThen(Effect.never),
+                Effect.onInterrupt(() =>
+                  Effect.sync(() => {
+                    cleanup.push("abort");
+                  }),
+                ),
+              ),
+              { signal },
+            );
           } finally {
             cleanup.push("return");
           }
         })(),
       );
       const fiber = yield* source.pipe(Stream.runDrain, Effect.forkScoped);
-      yield* Effect.promise(() => reading);
+      yield* Deferred.await(reading);
       yield* Fiber.interrupt(fiber).pipe(Effect.timeout("1 second"));
       expect(cleanup).toStrictEqual(["abort", "return"]);
     }),

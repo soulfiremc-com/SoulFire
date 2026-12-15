@@ -122,17 +122,8 @@ function server(
           yield { event: { case: "status", value: status } };
           if (options.snapshot !== false)
             yield { event: { case: "snapshot", value: { health: 20 } } };
-          await new Promise<void>((resolve) => {
-            if (context.signal.aborted) resolve();
-            else
-              context.signal.addEventListener(
-                "abort",
-                () => {
-                  resolve();
-                },
-                { once: true },
-              );
-          });
+          // Settles with an interrupted Exit once the call is cancelled.
+          await Effect.runPromiseExit(Effect.never, { signal: context.signal });
         } finally {
           release();
         }

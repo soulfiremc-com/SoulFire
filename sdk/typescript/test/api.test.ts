@@ -3,7 +3,7 @@ import { anyPack } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { Cause, Effect, Exit, Stream } from "effect";
+import { Cause, Deferred, Effect, Exit, Stream } from "effect";
 import { describe, expect, it, vi } from "bun:test";
 import { effectTest } from "./effect-test.js";
 
@@ -436,10 +436,8 @@ describe("SoulFire", () => {
 
   effectTest("maintains synchronized session state from snapshots and deltas", () =>
     Effect.gen(function* () {
-      let releaseDelta: (() => void) | undefined;
-      const deltaGate = new Promise<void>((resolve) => {
-        releaseDelta = resolve;
-      });
+      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const deltaGate = yield* Deferred.make<undefined>();
       const transport = createRouterTransport(({ service }) => {
         service(SdkService, {
           handshake() {
@@ -447,7 +445,7 @@ describe("SoulFire", () => {
           },
         });
         service(BotLiveService, {
-          async *watchBotEvents() {
+          async *watchBotEvents(_request, context) {
             yield create(BotEventSchema, {
               envelope: {
                 botId: "bot-id",
@@ -466,7 +464,7 @@ describe("SoulFire", () => {
                 }),
               },
             });
-            await deltaGate;
+            await runPromise(deltaGate.pipe(Deferred.await));
             yield create(BotEventSchema, {
               envelope: {
                 botId: "bot-id",
@@ -482,7 +480,7 @@ describe("SoulFire", () => {
                 },
               },
             });
-            await new Promise(() => {});
+            await runPromise(Effect.never, { signal: context.signal });
           },
         });
       });
@@ -493,7 +491,7 @@ describe("SoulFire", () => {
       const session = yield* soulfire.instance("instance-id").bot("bot-id").observe();
       expect(session.state.player?.health).toBe(20);
       const delta = session.once("stateDelta");
-      releaseDelta?.();
+      yield* Deferred.succeed(deltaGate, undefined);
       yield* delta;
       expect(session.state.player).toMatchObject({
         health: 14,
@@ -550,10 +548,8 @@ describe("SoulFire", () => {
 
   effectTest("indexes semantic entity and block snapshots from live events", () =>
     Effect.gen(function* () {
-      let releaseWorldEvents: (() => void) | undefined;
-      const worldEventGate = new Promise<void>((resolve) => {
-        releaseWorldEvents = resolve;
-      });
+      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const worldEventGate = yield* Deferred.make<undefined>();
       const transport = createRouterTransport(({ service }) => {
         service(SdkService, {
           handshake() {
@@ -561,7 +557,7 @@ describe("SoulFire", () => {
           },
         });
         service(BotLiveService, {
-          async *watchBotEvents() {
+          async *watchBotEvents(_request, context) {
             yield create(BotEventSchema, {
               envelope: {
                 botId: "bot-id",
@@ -574,7 +570,7 @@ describe("SoulFire", () => {
                 value: create(BotLiveStateSchema, {}),
               },
             });
-            await worldEventGate;
+            await runPromise(worldEventGate.pipe(Deferred.await));
             yield create(BotEventSchema, {
               envelope: {
                 botId: "bot-id",
@@ -627,7 +623,7 @@ describe("SoulFire", () => {
                 },
               },
             });
-            await new Promise(() => {});
+            await runPromise(Effect.never, { signal: context.signal });
           },
         });
       });
@@ -637,7 +633,7 @@ describe("SoulFire", () => {
       });
       const session = yield* soulfire.instance("instance-id").bot("bot-id").observe();
       const blockUpdate = session.once("blockUpdate");
-      releaseWorldEvents?.();
+      yield* Deferred.succeed(worldEventGate, undefined);
       yield* blockUpdate;
       expect(session.state.entitySnapshots.get(42)).toMatchObject({
         entityType: "minecraft:zombie",

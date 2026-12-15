@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Effect, Exit, Fiber } from "effect";
+import { Deferred, Effect, Exit, Fiber } from "effect";
 import { describe, expect } from "bun:test";
 import readline from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -106,21 +106,19 @@ describe("managed process scopes", () => {
   effectTest("interrupts a process that has not reached readiness", () =>
     Effect.gen(function* () {
       const options = yield* temporaryInstall();
-      let markStarted!: (pid: number) => void;
-      const started = new Promise<number>((resolve) => {
-        markStarted = resolve;
-      });
+      const started = yield* Deferred.make<number>();
       const fiber = yield* Effect.scoped(
         installLocalServer({
           ...options,
           javaArgs: [fixture, "pending"],
           startupTimeoutMs: 10_000,
           onLog: (line) => {
-            if (line.startsWith("spawned:")) markStarted(Number(line.slice(8)));
+            if (line.startsWith("spawned:"))
+              Deferred.doneUnsafe(started, Effect.succeed(Number(line.slice(8))));
           },
         }),
       ).pipe(Effect.forkScoped);
-      const pid = yield* Effect.promise(() => started);
+      const pid = yield* Deferred.await(started);
       expect(running(pid)).toBe(true);
       yield* Fiber.interrupt(fiber).pipe(Effect.timeout("2 seconds"));
       expect(running(pid)).toBe(false);

@@ -87,24 +87,21 @@ export default {
         });
       });
       yield* Effect.acquireRelease(
-        Effect.tryPromise({
-          try: () =>
-            new Promise<void>((resolve, reject) => {
-              proxy.once("error", reject);
-              proxy.listen(0, "127.0.0.1", resolve);
-            }),
-          catch: (cause) => CheckFailed.make({ message: String(cause) }),
+        Effect.callback<undefined, CheckFailed>((resume) => {
+          proxy.once("error", (cause) => {
+            resume(Effect.fail(CheckFailed.make({ message: String(cause) })));
+          });
+          proxy.listen(0, "127.0.0.1", () => {
+            resume(Effect.undefined);
+          });
         }),
         () =>
-          Effect.promise(
-            () =>
-              new Promise<void>((resolve) => {
-                for (const socket of sockets) socket.destroy();
-                proxy.close(() => {
-                  resolve();
-                });
-              }),
-          ),
+          Effect.callback<undefined>((resume) => {
+            for (const socket of sockets) socket.destroy();
+            proxy.close(() => {
+              resume(Effect.undefined);
+            });
+          }),
       );
       const instance = yield* Effect.acquireRelease(
         client.getOrCreateInstance(`Proxy status ${randomUuid().slice(0, 8)}`, {

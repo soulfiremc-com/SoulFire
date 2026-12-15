@@ -20,6 +20,7 @@ effectTest.each([true, false])(
   "foreground collection cleans up unfinished work (complete=%s)",
   (complete) =>
     Effect.gen(function* () {
+      const runPromiseExit = Effect.runPromiseExitWith(yield* Effect.context());
       let cancellations = 0;
       const transport = createRouterTransport(({ service }) => {
         service(BotTaskService, {
@@ -42,17 +43,8 @@ effectTest.each([true, false])(
                 },
               };
             } else {
-              await new Promise<void>((resolve) => {
-                if (context.signal.aborted) resolve();
-                else
-                  context.signal.addEventListener(
-                    "abort",
-                    () => {
-                      resolve();
-                    },
-                    { once: true },
-                  );
-              });
+              // Settles with an interrupted Exit once the call is cancelled.
+              await runPromiseExit(Effect.never, { signal: context.signal });
             }
           },
           cancelBotTask() {
