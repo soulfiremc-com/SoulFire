@@ -327,6 +327,9 @@ export const startMinecraft = Effect.fn("startMinecraft")(function* ({
         SPAWN_PROTECTION: "0",
         VIEW_DISTANCE: "6",
         SIMULATION_DISTANCE: "6",
+        // Vanilla syncs every chunk write to disk. On a busy disk, a `forceload add` that
+        // generates a chunk then blocks the server thread for many seconds behind those writes.
+        SYNC_CHUNK_WRITES: "FALSE",
       }),
       IMAGE,
     ]);
