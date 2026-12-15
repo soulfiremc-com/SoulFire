@@ -66,3 +66,37 @@ sdk/reference/.venv/
 sdk/reference/.cloudflare/
 sdk/reference/dist/
 sdk/reference/python-docs/api/
+
+# Keep local tool state, caches and secrets out of Git.
+# Cloudflare, Wrangler and Miniflare local state
+.wrangler/
+.mf/
+.cloudflare/
+# Local secrets and environment overrides
+.dev.vars*
+.env
+.env.*
+.env*.local
+*.pem
+*.p12
+*.pfx
+!.dev.vars.example
+!.env.example
+# Local databases
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+# Tool caches
+.turbo/
+.tanstack/
+*.tsbuildinfo
+# Test output
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+.playwright-mcp/
+# Logs and OS files
+Thumbs.db
