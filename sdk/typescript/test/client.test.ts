@@ -3,6 +3,7 @@ import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect, Random, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import { SoulFire, SoulFireBot, SoulFireInstance } from "../src/client.js";
 import {
@@ -58,23 +59,27 @@ describe("SoulFireBot", () => {
           },
         });
         service(BotLiveService, {
-          async *watchBotEvents() {
-            yield {
-              event: {
-                case: "status",
-                value: {
-                  profileId: "bot-id",
-                  desiredState: BotDesiredState.RUNNING,
-                  runtimeState: BotRuntimeState.RUNNING,
+          watchBotEvents() {
+            return serveStream(
+              Stream.make(
+                {
+                  event: {
+                    case: "status",
+                    value: {
+                      profileId: "bot-id",
+                      desiredState: BotDesiredState.RUNNING,
+                      runtimeState: BotRuntimeState.RUNNING,
+                    },
+                  },
                 },
-              },
-            };
-            yield {
-              event: {
-                case: "snapshot",
-                value: create(BotLiveStateSchema),
-              },
-            };
+                {
+                  event: {
+                    case: "snapshot",
+                    value: create(BotLiveStateSchema),
+                  },
+                },
+              ),
+            );
           },
         });
       });
@@ -94,9 +99,9 @@ describe("SoulFireBot", () => {
       let received: WatchBotEventsRequest | undefined;
       const transport = createRouterTransport(({ service }) => {
         service(BotLiveService, {
-          async *watchBotEvents(request) {
+          watchBotEvents(request) {
             received = request;
-            yield {};
+            return serveStream(Stream.make({}));
           },
         });
       });
@@ -502,9 +507,9 @@ describe("SoulFireInstance", () => {
       let received: WatchInstanceEventsRequest | undefined;
       const transport = createRouterTransport(({ service }) => {
         service(InstanceLiveService, {
-          async *watchInstanceEvents(request) {
+          watchInstanceEvents(request) {
             received = request;
-            yield {};
+            return serveStream(Stream.make({}));
           },
         });
       });

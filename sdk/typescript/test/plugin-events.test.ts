@@ -4,6 +4,7 @@ import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import {
   file_soulfire_plugin_example_v1_example,
@@ -81,20 +82,24 @@ function pluginDescriptor() {
 function eventTransport(onRequest?: (request: WatchPluginEventsRequest) => void) {
   return createRouterTransport(({ service }) => {
     service(PluginApiService, {
-      async *watchPluginEvents(request) {
+      watchPluginEvents(request) {
         onRequest?.(request);
-        yield create(PluginEventSchema, {
-          sequence: 41n,
-          kind: PluginEventKind.READY,
-          resumeGap: true,
-        });
-        yield create(PluginEventSchema, {
-          sequence: 42n,
-          kind: PluginEventKind.DATA,
-          pluginId: "example",
-          typeUrl: tickTypeUrl,
-          payload: anyPack(TickSchema, create(TickSchema, { sequence: 42 })),
-        });
+        return serveStream(
+          Stream.make(
+            create(PluginEventSchema, {
+              sequence: 41n,
+              kind: PluginEventKind.READY,
+              resumeGap: true,
+            }),
+            create(PluginEventSchema, {
+              sequence: 42n,
+              kind: PluginEventKind.DATA,
+              pluginId: "example",
+              typeUrl: tickTypeUrl,
+              payload: anyPack(TickSchema, create(TickSchema, { sequence: 42 })),
+            }),
+          ),
+        );
       },
     });
   });

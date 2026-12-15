@@ -422,11 +422,13 @@
       }
     },
     {
-      // Mirror the Effect migration rules from .oxlint-effect.json for the published SDK and smoke
-      // code. Their line exceptions name these rules, so both lint passes must report them.
+      // Mirror the Effect migration rules from .oxlint-effect.json for the published SDK, its
+      // tests and the smoke code. Their line exceptions name these rules, so both lint passes
+      // must report them.
       "files": [
         "sdk/typescript/src/**/*.ts",
         "sdk/typescript/examples/**/*.ts",
+        "sdk/typescript/test/**/*.ts",
         "sdk/beat-game/src/**/*.ts",
         "sdk/beat-game/smoke/**/*.ts"
       ],

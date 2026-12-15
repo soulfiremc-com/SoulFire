@@ -1,3 +1,4 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- this plain Node child stands in for the JVM; an Effect runtime would add its own signal handling to what the tests observe.
 import { writeFileSync } from "node:fs";
 
 const mode = process.argv[2];

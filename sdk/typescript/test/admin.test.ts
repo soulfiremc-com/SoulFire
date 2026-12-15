@@ -2,6 +2,7 @@ import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import { ClientService } from "../src/generated/soulfire/client_pb.js";
 import { LogsService } from "../src/generated/soulfire/logs_pb.js";
@@ -77,8 +78,8 @@ describe("SoulFireAdmin", () => {
           },
         });
         service(LogsService, {
-          async *subscribe() {
-            yield { message: { message: "ready" } };
+          subscribe() {
+            return serveStream(Stream.make({ message: { message: "ready" } }));
           },
         });
         service(ScriptService, {
@@ -93,15 +94,17 @@ describe("SoulFireAdmin", () => {
               ],
             };
           },
-          async *dryRunScript(request) {
-            yield {
-              event: {
-                case: "scriptStarted",
-                value: {
-                  scriptId: request.scriptId,
+          dryRunScript(request) {
+            return serveStream(
+              Stream.make({
+                event: {
+                  case: "scriptStarted",
+                  value: {
+                    scriptId: request.scriptId,
+                  },
                 },
-              },
-            };
+              }),
+            );
           },
         });
       });

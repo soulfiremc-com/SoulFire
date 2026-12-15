@@ -1,14 +1,15 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Cause, Deferred, Effect, Exit, Fiber, FiberSet, Scope } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, FiberSet, Scope, Stream } from "effect";
 import assert from "node:assert/strict";
 import { describe, expect, vi } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 import { SoulFire as NodeSoulFire } from "../src/node.js";
 import { SoulFire as BunSoulFire } from "../src/bun.js";
 import * as LocalServer from "../src/local-server.js";
 import { SoulFire } from "../src/client.js";
-import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
+import { BotEventSchema, BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
 import {
   type BotStatus,
   BotDesiredState,
@@ -25,156 +26,185 @@ import {
 import { MCAuthService } from "../src/generated/soulfire/mc-auth_pb.js";
 import { SdkService } from "../src/generated/soulfire/sdk_pb.js";
 
-function server(
+const server = (
   options: {
     running?: boolean;
     snapshot?: boolean;
     cleanupError?: Code;
     deleteError?: Code;
-    beforeDelete?: () => Promise<unknown>;
-    beforeStop?: () => Promise<unknown>;
+    /** Runs inside each delete request before it answers. */
+    beforeDelete?: Effect.Effect<unknown>;
+    /** Runs inside each stop request before it answers. */
+    beforeStop?: Effect.Effect<unknown>;
   } = {},
-) {
-  const instanceRequests: InstanceGetOrCreateRequest[] = [];
-  const botRequests: InstanceGetOrCreateBotRequest[] = [];
-  const states: BotDesiredState[] = [];
-  const statuses = new Map<string, BotStatus>();
-  const statusFor = (id: string) => {
-    let status = statuses.get(id);
-    if (!status) {
-      status = create(BotStatusSchema, {
-        profileId: "bot-id",
-        desiredState: options.running ? BotDesiredState.RUNNING : BotDesiredState.STOPPED,
+) =>
+  Effect.gen(function* () {
+    // Connect handlers return a Promise. The fibers end with the test scope.
+    const runPromise = yield* FiberSet.makeRuntimePromise();
+    const instanceRequests: InstanceGetOrCreateRequest[] = [];
+    const botRequests: InstanceGetOrCreateBotRequest[] = [];
+    const states: BotDesiredState[] = [];
+    const statuses = new Map<string, BotStatus>();
+    const statusFor = (id: string) => {
+      let status = statuses.get(id);
+      if (!status) {
+        status = create(BotStatusSchema, {
+          profileId: "bot-id",
+          desiredState: options.running ? BotDesiredState.RUNNING : BotDesiredState.STOPPED,
+        });
+        statuses.set(id, status);
+      }
+      return status;
+    };
+    const instanceIds = new Map<string, string>();
+    let accounts = 0;
+    let logins = 0;
+    let subscriptions = 0;
+    const deleted = new Set<string>();
+    let accessRevoked = false;
+    const transport = createRouterTransport(({ service }) => {
+      service(SdkService, {
+        handshake: () => ({
+          identity: { id: "user-id" },
+          apiVersion: { major: 1, minor: 0, patch: 0 },
+          capabilities: [{ id: "instance.provisioning.v1", revision: 1 }],
+        }),
       });
-      statuses.set(id, status);
-    }
-    return status;
-  };
-  const instanceIds = new Map<string, string>();
-  let accounts = 0;
-  let logins = 0;
-  let subscriptions = 0;
-  const deleted = new Set<string>();
-  let accessRevoked = false;
-  const transport = createRouterTransport(({ service }) => {
-    service(SdkService, {
-      handshake: () => ({
-        identity: { id: "user-id" },
-        apiVersion: { major: 1, minor: 0, patch: 0 },
-        capabilities: [{ id: "instance.provisioning.v1", revision: 1 }],
-      }),
-    });
-    service(InstanceService, {
-      deleteInstance: async (request) => {
-        await options.beforeDelete?.();
-        if (options.deleteError !== undefined)
-          throw new ConnectError("Delete rejected", options.deleteError);
-        deleted.add(request.id);
-        return {};
-      },
-      getOrCreateInstance: (request) => {
-        instanceRequests.push(request);
-        let id = instanceIds.get(request.name);
-        if (!id) {
-          id = instanceIds.size === 0 ? "instance-id" : `instance-${instanceIds.size + 1}`;
-          instanceIds.set(request.name, id);
-        }
-        return { id };
-      },
-      getOrCreateBot: (request) => {
-        botRequests.push(request);
-        if (
-          request.auth === BotAuthentication.MICROSOFT &&
-          accounts === 0 &&
-          request.account === undefined
-        )
-          throw new ConnectError("authenticate", Code.NotFound);
-        accounts = 1;
-        return { botId: "bot-id" };
-      },
-    });
-    service(BotService, {
-      getBotInfo: (request) => ({ status: statusFor(request.instanceId) }),
-      setBotsDesiredState: async (request) => {
-        states.push(request.desiredState);
-        if (request.desiredState === BotDesiredState.STOPPED) await options.beforeStop?.();
-        if (accessRevoked) throw new ConnectError("Access revoked", Code.PermissionDenied);
-        if (deleted.has(request.instanceId))
-          throw new ConnectError("Cleanup rejected", options.cleanupError ?? Code.NotFound);
-        const status = statusFor(request.instanceId);
-        status.desiredState = request.desiredState;
-        return { bots: [status] };
-      },
-    });
-    service(BotLiveService, {
-      async *watchBotEvents(request, context) {
-        const status = statusFor(request.instanceId);
-        subscriptions += 1;
-        let active = true;
-        const release = () => {
-          if (active) {
-            active = false;
-            subscriptions -= 1;
+      service(InstanceService, {
+        deleteInstance: (request) =>
+          runPromise(
+            Effect.gen(function* () {
+              if (options.beforeDelete !== undefined) yield* options.beforeDelete;
+              if (options.deleteError !== undefined)
+                return yield* Effect.fail(new ConnectError("Delete rejected", options.deleteError));
+              deleted.add(request.id);
+              return {};
+            }),
+          ),
+        getOrCreateInstance: (request) => {
+          instanceRequests.push(request);
+          let id = instanceIds.get(request.name);
+          if (!id) {
+            id = instanceIds.size === 0 ? "instance-id" : `instance-${instanceIds.size + 1}`;
+            instanceIds.set(request.name, id);
           }
-        };
-        context.signal.addEventListener("abort", release, { once: true });
-        try {
-          yield { event: { case: "status", value: status } };
+          return { id };
+        },
+        getOrCreateBot: (request) => {
+          botRequests.push(request);
+          if (
+            request.auth === BotAuthentication.MICROSOFT &&
+            accounts === 0 &&
+            request.account === undefined
+          )
+            throw new ConnectError("authenticate", Code.NotFound);
+          accounts = 1;
+          return { botId: "bot-id" };
+        },
+      });
+      service(BotService, {
+        getBotInfo: (request) => ({ status: statusFor(request.instanceId) }),
+        setBotsDesiredState: (request) => {
+          states.push(request.desiredState);
+          return runPromise(
+            Effect.gen(function* () {
+              if (
+                request.desiredState === BotDesiredState.STOPPED &&
+                options.beforeStop !== undefined
+              )
+                yield* options.beforeStop;
+              if (accessRevoked)
+                return yield* Effect.fail(
+                  new ConnectError("Access revoked", Code.PermissionDenied),
+                );
+              if (deleted.has(request.instanceId))
+                return yield* Effect.fail(
+                  new ConnectError("Cleanup rejected", options.cleanupError ?? Code.NotFound),
+                );
+              const status = statusFor(request.instanceId);
+              status.desiredState = request.desiredState;
+              return { bots: [status] };
+            }),
+          );
+        },
+      });
+      service(BotLiveService, {
+        watchBotEvents(request, context) {
+          const status = statusFor(request.instanceId);
+          subscriptions += 1;
+          let active = true;
+          const release = () => {
+            if (active) {
+              active = false;
+              subscriptions -= 1;
+            }
+          };
+          context.signal.addEventListener("abort", release, { once: true });
+          const events = [create(BotEventSchema, { event: { case: "status", value: status } })];
           if (options.snapshot !== false)
-            yield { event: { case: "snapshot", value: { health: 20 } } };
-          // Settles with an interrupted Exit once the call is cancelled.
-          await Effect.runPromiseExit(Effect.never, { signal: context.signal });
-        } finally {
-          release();
-        }
-      },
+            events.push(
+              create(BotEventSchema, { event: { case: "snapshot", value: { health: 20 } } }),
+            );
+          return serveStream(
+            Stream.fromIterable(events).pipe(
+              // Ends once the call is cancelled.
+              Stream.concat(Stream.never),
+              Stream.ensuring(Effect.sync(release)),
+            ),
+            context,
+          );
+        },
+      });
+      service(MCAuthService, {
+        loginDeviceCode() {
+          logins += 1;
+          return serveStream(
+            Stream.make(
+              {
+                data: {
+                  case: "deviceCode",
+                  value: { verificationUri: "https://example.com/login", userCode: "123" },
+                },
+              },
+              {
+                data: {
+                  case: "account",
+                  value: {
+                    type: MinecraftAccountProto_AccountTypeProto.MICROSOFT_JAVA_DEVICE_CODE,
+                    profileId: "profile-id",
+                    lastKnownName: "Player",
+                    accountData: { case: "onlineChainJavaData", value: {} },
+                  },
+                },
+              },
+            ),
+          );
+        },
+      });
     });
-    service(MCAuthService, {
-      async *loginDeviceCode() {
-        logins += 1;
-        yield {
-          data: {
-            case: "deviceCode",
-            value: { verificationUri: "https://example.com/login", userCode: "123" },
-          },
-        };
-        yield {
-          data: {
-            case: "account",
-            value: {
-              type: MinecraftAccountProto_AccountTypeProto.MICROSOFT_JAVA_DEVICE_CODE,
-              profileId: "profile-id",
-              lastKnownName: "Player",
-              accountData: { case: "onlineChainJavaData", value: {} },
-            },
-          },
-        };
+    return {
+      connect: SoulFire.connect({ baseUrl: "http://localhost", transport }),
+      instanceRequests,
+      botRequests,
+      revokeAccess: () => {
+        accessRevoked = true;
       },
-    });
+      states,
+      get logins() {
+        return logins;
+      },
+      get subscriptions() {
+        return subscriptions;
+      },
+    };
   });
-  return {
-    connect: SoulFire.connect({ baseUrl: "http://localhost", transport }),
-    instanceRequests,
-    botRequests,
-    revokeAccess: () => {
-      accessRevoked = true;
-    },
-    states,
-    get logins() {
-      return logins;
-    },
-    get subscriptions() {
-      return subscriptions;
-    },
-  };
-}
 
 describe("named bot setup", () => {
   effectTest.each([NodeSoulFire, BunSoulFire])(
     "installs automatically and releases the managed server",
     (entry) =>
       Effect.gen(function* () {
-        const fixture = server();
+        const fixture = yield* server();
         let closed = false;
         const close = Effect.sync(() => {
           closed = true;
@@ -236,7 +266,7 @@ describe("named bot setup", () => {
 
   effectTest("configures an offline bot and owns its start and observation", () =>
     Effect.gen(function* () {
-      const fixture = server();
+      const fixture = yield* server();
       yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
@@ -264,7 +294,7 @@ describe("named bot setup", () => {
 
   effectTest("keeps an already running bot running after scope exit", () =>
     Effect.gen(function* () {
-      const fixture = server({ running: true });
+      const fixture = yield* server({ running: true });
       yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
@@ -280,7 +310,7 @@ describe("named bot setup", () => {
     "releases owned startup after confirmed deletion without hiding explicit stop errors (%s)",
     (code) =>
       Effect.gen(function* () {
-        const fixture = server({ cleanupError: code });
+        const fixture = yield* server({ cleanupError: code });
         const exit = yield* Effect.gen(function* () {
           const client = yield* fixture.connect;
           const instance = yield* client.getOrCreateInstance("farm");
@@ -297,7 +327,7 @@ describe("named bot setup", () => {
 
   effectTest("still reports cleanup permission errors when no deletion succeeded", () =>
     Effect.gen(function* () {
-      const fixture = server();
+      const fixture = yield* server();
       const exit = yield* Effect.gen(function* () {
         const client = yield* fixture.connect;
         yield* client.createBot({ server: "localhost:25565", username: "Builder" });
@@ -315,7 +345,7 @@ describe("named bot setup", () => {
 
   effectTest("keeps cleanup ownership after a failed instance deletion", () =>
     Effect.gen(function* () {
-      const fixture = server({ deleteError: Code.Unavailable });
+      const fixture = yield* server({ deleteError: Code.Unavailable });
       yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
@@ -332,7 +362,7 @@ describe("named bot setup", () => {
 
   effectTest("does not release ownership for a different instance", () =>
     Effect.gen(function* () {
-      const fixture = server();
+      const fixture = yield* server();
       yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
@@ -353,16 +383,12 @@ describe("named bot setup", () => {
       Effect.gen(function* () {
         const entered = Deferred.makeUnsafe<undefined>();
         const proceed = Deferred.makeUnsafe<undefined>();
-        const runPromise = yield* FiberSet.makeRuntimePromise();
-        const fixture = server({
+        const fixture = yield* server({
           ...(deleteError === undefined ? {} : { deleteError }),
-          beforeDelete: () =>
-            runPromise(
-              Effect.gen(function* () {
-                yield* Deferred.succeed(entered, undefined);
-                yield* Deferred.await(proceed);
-              }),
-            ),
+          beforeDelete: Effect.gen(function* () {
+            yield* Deferred.succeed(entered, undefined);
+            yield* Deferred.await(proceed);
+          }),
         });
         yield* Effect.scoped(
           Effect.gen(function* () {
@@ -401,15 +427,11 @@ describe("named bot setup", () => {
     Effect.gen(function* () {
       const entered = Deferred.makeUnsafe<undefined>();
       const proceed = Deferred.makeUnsafe<undefined>();
-      const runPromise = yield* FiberSet.makeRuntimePromise();
-      const fixture = server({
-        beforeDelete: () =>
-          runPromise(
-            Effect.gen(function* () {
-              yield* Deferred.succeed(entered, undefined);
-              yield* Deferred.await(proceed);
-            }),
-          ),
+      const fixture = yield* server({
+        beforeDelete: Effect.gen(function* () {
+          yield* Deferred.succeed(entered, undefined);
+          yield* Deferred.await(proceed);
+        }),
       });
       yield* Effect.scoped(
         Effect.gen(function* () {
@@ -430,16 +452,12 @@ describe("named bot setup", () => {
     Effect.gen(function* () {
       const entered = Deferred.makeUnsafe<undefined>();
       const proceed = Deferred.makeUnsafe<undefined>();
-      const runPromise = yield* FiberSet.makeRuntimePromise();
-      const fixture = server({
+      const fixture = yield* server({
         cleanupError: Code.PermissionDenied,
-        beforeStop: () =>
-          runPromise(
-            Effect.gen(function* () {
-              yield* Deferred.succeed(entered, undefined);
-              yield* Deferred.await(proceed);
-            }),
-          ),
+        beforeStop: Effect.gen(function* () {
+          yield* Deferred.succeed(entered, undefined);
+          yield* Deferred.await(proceed);
+        }),
       });
       yield* Effect.scoped(
         Effect.gen(function* () {
@@ -465,7 +483,7 @@ describe("named bot setup", () => {
 
   effectTest("can provision accounts without connecting them", () =>
     Effect.gen(function* () {
-      const fixture = server();
+      const fixture = yield* server();
       yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
@@ -487,7 +505,7 @@ describe("named bot setup", () => {
 
   effectTest("times out missing initial state and releases the started bot", () =>
     Effect.gen(function* () {
-      const fixture = server({ snapshot: false });
+      const fixture = yield* server({ snapshot: false });
       const error = yield* Effect.scoped(
         Effect.gen(function* () {
           const client = yield* fixture.connect;
@@ -506,7 +524,7 @@ describe("named bot setup", () => {
 
   effectTest("authenticates new Microsoft accounts once and reuses the saved account", () =>
     Effect.gen(function* () {
-      const fixture = server();
+      const fixture = yield* server();
       let codes = 0;
       yield* Effect.scoped(
         Effect.gen(function* () {

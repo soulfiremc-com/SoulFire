@@ -1,9 +1,10 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { anyPack } from "@bufbuild/protobuf/wkt";
 import { createRouterTransport } from "@connectrpc/connect";
-import { Deferred, Effect, Fiber, Stream } from "effect";
+import { Deferred, Effect, Fiber, FiberSet, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import {
   BotConnectionPhase,
@@ -26,7 +27,7 @@ describe("SoulFireFleet", () => {
   effectTest("selects by live state and metadata, distributes work, and controls the result", () =>
     Effect.gen(function* () {
       let lifecycleRequest: SetBotsDesiredStateRequest | undefined;
-      const transport = fleetTransport({
+      const transport = yield* fleetTransport({
         onLifecycle(request) {
           lifecycleRequest = request;
         },
@@ -73,17 +74,20 @@ describe("SoulFireFleet", () => {
 
   effectTest("starts typed tasks with bounded concurrency and aggregates results", () =>
     Effect.gen(function* () {
-      const services = yield* Effect.context();
-      const runPromise = Effect.runPromiseWith(services);
       let active = 0;
       let maximumActive = 0;
-      const transport = fleetTransport({
-        async onStartTask() {
+      const transport = yield* fleetTransport({
+        onStartTask: Effect.sync(() => {
           active++;
           maximumActive = Math.max(maximumActive, active);
-          await runPromise(Effect.sleep("5 millis"));
-          active--;
-        },
+        }).pipe(
+          Effect.andThen(Effect.sleep("5 millis")),
+          Effect.andThen(
+            Effect.sync(() => {
+              active--;
+            }),
+          ),
+        ),
       });
       const soulfire = yield* SoulFire.unauthenticated({
         baseUrl: "https://soulfire.example.com",
@@ -118,13 +122,14 @@ describe("SoulFireFleet", () => {
     Effect.gen(function* () {
       const cancelled: string[] = [];
       const waiting = yield* Deferred.make<undefined>();
+      const transport = yield* fleetTransport({
+        onCancelTask: (id) => {
+          cancelled.push(id);
+        },
+      });
       const soulfire = yield* SoulFire.unauthenticated({
         baseUrl: "https://soulfire.example.com",
-        transport: fleetTransport({
-          onCancelTask: (id) => {
-            cancelled.push(id);
-          },
-        }),
+        transport,
       });
       const fiber = yield* soulfire
         .instance("instance-id")
@@ -146,110 +151,119 @@ describe("SoulFireFleet", () => {
   );
 });
 
-function fleetTransport(options: {
+const fleetTransport = (options: {
   onLifecycle?: (request: SetBotsDesiredStateRequest) => void;
-  onStartTask?: () => Promise<void>;
+  /** Runs inside each start request before it answers. */
+  onStartTask?: Effect.Effect<void>;
   onCancelTask?: (taskId: string) => void;
-}) {
-  return createRouterTransport(({ service }) => {
-    service(BotService, {
-      getBotList() {
-        return {
-          bots: [
-            bot("healthy", 20, 4, 4),
-            bot("nearby", 14, 8, 8),
-            bot("far", 18, 96, 96),
-            {
-              profileId: "offline",
-              isOnline: false,
-              connectionPhase: BotConnectionPhase.DISCONNECTED,
-              accountName: "Offline",
-              status: {
+}) =>
+  Effect.gen(function* () {
+    // Connect handlers return a Promise. The fibers end with the test scope.
+    const runPromise = yield* FiberSet.makeRuntimePromise();
+    return createRouterTransport(({ service }) => {
+      service(BotService, {
+        getBotList() {
+          return {
+            bots: [
+              bot("healthy", 20, 4, 4),
+              bot("nearby", 14, 8, 8),
+              bot("far", 18, 96, 96),
+              {
                 profileId: "offline",
-                desiredState: BotDesiredState.STOPPED,
-                runtimeState: BotRuntimeState.STOPPED,
+                isOnline: false,
+                connectionPhase: BotConnectionPhase.DISCONNECTED,
+                accountName: "Offline",
+                status: {
+                  profileId: "offline",
+                  desiredState: BotDesiredState.STOPPED,
+                  runtimeState: BotRuntimeState.STOPPED,
+                },
               },
-            },
-          ],
-        };
-      },
-      setBotsDesiredState(request) {
-        options.onLifecycle?.(request);
-        return {
-          bots: request.botIds.map((profileId) => ({
-            profileId,
-            desiredState: request.desiredState,
-            runtimeState: BotRuntimeState.STARTING,
-          })),
-        };
-      },
-    });
-    service(InstanceService, {
-      getInstanceInfo() {
-        return {
-          result: {
-            case: "info",
-            value: {
-              config: {
-                accounts: ["healthy", "nearby", "far", "offline"].map((profileId) => ({
-                  profileId,
-                  lastKnownName: profileId,
-                  type: MinecraftAccountProto_AccountTypeProto.OFFLINE,
-                  persistentMetadata: [
-                    {
-                      namespace: "fleet",
-                      entries: [
-                        {
-                          key: "role",
-                          value: {
-                            kind: {
-                              case: "stringValue",
-                              value: profileId === "far" ? "scout" : "builder",
+            ],
+          };
+        },
+        setBotsDesiredState(request) {
+          options.onLifecycle?.(request);
+          return {
+            bots: request.botIds.map((profileId) => ({
+              profileId,
+              desiredState: request.desiredState,
+              runtimeState: BotRuntimeState.STARTING,
+            })),
+          };
+        },
+      });
+      service(InstanceService, {
+        getInstanceInfo() {
+          return {
+            result: {
+              case: "info",
+              value: {
+                config: {
+                  accounts: ["healthy", "nearby", "far", "offline"].map((profileId) => ({
+                    profileId,
+                    lastKnownName: profileId,
+                    type: MinecraftAccountProto_AccountTypeProto.OFFLINE,
+                    persistentMetadata: [
+                      {
+                        namespace: "fleet",
+                        entries: [
+                          {
+                            key: "role",
+                            value: {
+                              kind: {
+                                case: "stringValue",
+                                value: profileId === "far" ? "scout" : "builder",
+                              },
                             },
                           },
-                        },
-                      ],
-                    },
-                  ],
-                })),
+                        ],
+                      },
+                    ],
+                  })),
+                },
               },
             },
-          },
-        };
-      },
-    });
-    service(BotTaskService, {
-      cancelBotTask(request) {
-        options.onCancelTask?.(request.taskId);
-        return { taskId: request.taskId, status: BotTaskStatus.CANCELLED };
-      },
-      async startBotTask(request) {
-        await options.onStartTask?.();
-        return {
-          taskId: `task-${request.botId}`,
-          instanceId: request.instanceId,
-          botId: request.botId,
-          taskType: "soulfire.v1.AutoRespawnTask",
-          status: BotTaskStatus.COMPLETED,
-          revision: 1n,
-          result: anyPack(
-            AutoRespawnTaskResultSchema,
-            create(AutoRespawnTaskResultSchema, { respawns: 1 }),
-          ),
-        };
-      },
-      async *watchBotTask(request) {
-        yield {
-          sequence: 1n,
-          task: {
-            taskId: request.taskId,
-            status: BotTaskStatus.COMPLETED,
-          },
-        };
-      },
+          };
+        },
+      });
+      service(BotTaskService, {
+        cancelBotTask(request) {
+          options.onCancelTask?.(request.taskId);
+          return { taskId: request.taskId, status: BotTaskStatus.CANCELLED };
+        },
+        startBotTask(request) {
+          return runPromise(
+            (options.onStartTask ?? Effect.void).pipe(
+              Effect.as({
+                taskId: `task-${request.botId}`,
+                instanceId: request.instanceId,
+                botId: request.botId,
+                taskType: "soulfire.v1.AutoRespawnTask",
+                status: BotTaskStatus.COMPLETED,
+                revision: 1n,
+                result: anyPack(
+                  AutoRespawnTaskResultSchema,
+                  create(AutoRespawnTaskResultSchema, { respawns: 1 }),
+                ),
+              }),
+            ),
+          );
+        },
+        watchBotTask(request) {
+          return serveStream(
+            Stream.make({
+              sequence: 1n,
+              task: {
+                taskId: request.taskId,
+                status: BotTaskStatus.COMPLETED,
+              },
+            }),
+          );
+        },
+      });
     });
   });
-}
 
 function bot(profileId: string, health: number, x: number, z: number) {
   return {

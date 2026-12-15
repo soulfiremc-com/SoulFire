@@ -4,6 +4,7 @@ import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import { SoulFireBot } from "../src/client.js";
 import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
@@ -33,11 +34,15 @@ function testBot(): { bot: SoulFireBot; requests: StartBotTaskRequest[] } {
           revision: 1n,
         });
       },
-      async *runBotTask(request) {
+      runBotTask(request) {
         requests.push(request);
-        yield create(BotTaskEventSchema, {
-          task: { taskId: "task-id", status: BotTaskStatus.COMPLETED },
-        });
+        return serveStream(
+          Stream.make(
+            create(BotTaskEventSchema, {
+              task: { taskId: "task-id", status: BotTaskStatus.COMPLETED },
+            }),
+          ),
+        );
       },
     });
   });

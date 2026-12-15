@@ -1,22 +1,23 @@
-import { Deferred, Effect, Fiber, Stream } from "effect";
+import { Deferred, Effect, Fiber, FiberSet, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { aborted } from "./fake-rpc.js";
 import { rpc, rpcStream } from "../src/transport.js";
 
 describe("RPC interruption", () => {
   effectTest("aborts a pending unary call", () =>
     Effect.gen(function* () {
-      const services = yield* Effect.context();
-      const runPromise = Effect.runPromiseWith(services);
+      // The SDK calls the fake with a Promise API. The fibers end with the test scope.
+      const runPromise = yield* FiberSet.makeRuntimePromise();
       const started = yield* Deferred.make<undefined>();
-      let aborted = false;
+      let interrupted = false;
       const fiber = yield* rpc("pending", (signal) =>
         runPromise(
           Deferred.succeed(started, undefined).pipe(
             Effect.andThen(Effect.never),
             Effect.onInterrupt(() =>
               Effect.sync(() => {
-                aborted = true;
+                interrupted = true;
               }),
             ),
           ),
@@ -25,35 +26,31 @@ describe("RPC interruption", () => {
       ).pipe(Effect.forkScoped);
       yield* Deferred.await(started);
       yield* Fiber.interrupt(fiber);
-      expect(aborted).toBe(true);
+      expect(interrupted).toBe(true);
     }),
   );
 
   effectTest("aborts a pending stream read before closing its async iterator", () =>
     Effect.gen(function* () {
-      const services = yield* Effect.context();
-      const runPromise = Effect.runPromiseWith(services);
       const reading = yield* Deferred.make<undefined>();
       const cleanup: string[] = [];
       const source = rpcStream("pending", (signal) =>
-        (async function* () {
-          try {
-            yield 1;
-            await runPromise(
-              Deferred.succeed(reading, undefined).pipe(
-                Effect.andThen(Effect.never),
-                Effect.onInterrupt(() =>
-                  Effect.sync(() => {
-                    cleanup.push("abort");
-                  }),
+        Stream.toAsyncIterable(
+          Stream.make(1).pipe(
+            Stream.concat(
+              Stream.fromEffectDrain(
+                reading.pipe(
+                  Deferred.succeed(undefined),
+                  Effect.andThen(aborted(signal)),
+                  Effect.andThen(Effect.sync(() => cleanup.push("abort"))),
+                  Effect.andThen(Effect.never),
                 ),
               ),
-              { signal },
-            );
-          } finally {
-            cleanup.push("return");
-          }
-        })(),
+            ),
+            // Runs when the SDK closes the async iterator.
+            Stream.ensuring(Effect.sync(() => cleanup.push("return"))),
+          ),
+        ),
       );
       const fiber = yield* source.pipe(Stream.runDrain, Effect.forkScoped);
       yield* Deferred.await(reading);
@@ -67,15 +64,18 @@ describe("RPC interruption", () => {
       let opened = 0;
       let closed = 0;
       const source = rpcStream("repeat", () =>
-        (async function* () {
-          opened += 1;
-          try {
-            yield opened;
-            yield -1;
-          } finally {
-            closed += 1;
-          }
-        })(),
+        Stream.toAsyncIterable(
+          Stream.suspend(() => {
+            opened += 1;
+            return Stream.make(opened, -1);
+          }).pipe(
+            Stream.ensuring(
+              Effect.sync(() => {
+                closed += 1;
+              }),
+            ),
+          ),
+        ),
       );
       const result = yield* source.pipe(Stream.take(1), Stream.runCollect);
       const first = [...result];

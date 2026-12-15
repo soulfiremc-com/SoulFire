@@ -3,9 +3,10 @@ import { anyPack } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { Cause, Deferred, Effect, Exit, Stream } from "effect";
+import { Deferred, Effect, Stream } from "effect";
 import { describe, expect, it, vi } from "bun:test";
-import { effectTest } from "./effect-test.js";
+import { effectTest, rejectionOf } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import { examplePlugin } from "../src/example-plugin.js";
 import {
@@ -49,14 +50,6 @@ import { makeEffectHttpClientFetch } from "../src/platform.js";
 import { ReflectivePlugin } from "../src/plugins.js";
 import { emptyBotSessionState, reduceBotSessionState } from "../src/session.js";
 import { objectContaining } from "./matchers.js";
-
-/** Runs a Promise and returns the value it rejects with. */
-function rejectionOf(evaluate: () => Promise<unknown>) {
-  return Effect.promise(evaluate).pipe(
-    Effect.exit,
-    Effect.map((exit) => (Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined)),
-  );
-}
 
 describe("SoulFire", () => {
   effectTest("creates a scoped bot through the public connection hierarchy", () =>
@@ -157,21 +150,25 @@ describe("SoulFire", () => {
               revision: 1n,
             });
           },
-          async *watchBotTask() {
-            yield create(BotTaskEventSchema, {
-              task: create(BotTaskSchema, {
-                taskId: "task-id",
-                instanceId: "instance-id",
-                botId: "bot-id",
-                status: BotTaskStatus.FAILED,
-                revision: 2n,
-                failure: create(BotTaskFailureSchema, {
-                  code: "INVALID_ARGUMENT",
-                  message: "radius must not exceed 128.0",
-                  retryable: false,
+          watchBotTask() {
+            return serveStream(
+              Stream.make(
+                create(BotTaskEventSchema, {
+                  task: create(BotTaskSchema, {
+                    taskId: "task-id",
+                    instanceId: "instance-id",
+                    botId: "bot-id",
+                    status: BotTaskStatus.FAILED,
+                    revision: 2n,
+                    failure: create(BotTaskFailureSchema, {
+                      code: "INVALID_ARGUMENT",
+                      message: "radius must not exceed 128.0",
+                      retryable: false,
+                    }),
+                  }),
                 }),
-              }),
-            });
+              ),
+            );
           },
         });
       });
@@ -229,17 +226,21 @@ describe("SoulFire", () => {
               revision: 1n,
             });
           },
-          async *watchBotTask() {
-            yield create(BotTaskEventSchema, {
-              task: create(BotTaskSchema, {
-                taskId: "task-id",
-                instanceId: "instance-id",
-                botId: "bot-id",
-                status: BotTaskStatus.COMPLETED,
-                revision: 2n,
-                result: anyPack(GoToTaskResultSchema, create(GoToTaskResultSchema)),
-              }),
-            });
+          watchBotTask() {
+            return serveStream(
+              Stream.make(
+                create(BotTaskEventSchema, {
+                  task: create(BotTaskSchema, {
+                    taskId: "task-id",
+                    instanceId: "instance-id",
+                    botId: "bot-id",
+                    status: BotTaskStatus.COMPLETED,
+                    revision: 2n,
+                    result: anyPack(GoToTaskResultSchema, create(GoToTaskResultSchema)),
+                  }),
+                }),
+              ),
+            );
           },
         });
         service(PathfinderService, {
@@ -436,8 +437,6 @@ describe("SoulFire", () => {
 
   effectTest("maintains synchronized session state from snapshots and deltas", () =>
     Effect.gen(function* () {
-      const services = yield* Effect.context();
-      const runPromise = Effect.runPromiseWith(services);
       const deltaGate = yield* Deferred.make<undefined>();
       const transport = createRouterTransport(({ service }) => {
         service(SdkService, {
@@ -446,42 +445,52 @@ describe("SoulFire", () => {
           },
         });
         service(BotLiveService, {
-          async *watchBotEvents(_request, context) {
-            yield create(BotEventSchema, {
-              envelope: {
-                botId: "bot-id",
-                sequence: 1n,
-                snapshotRevision: 1n,
-                streamEpoch: "00000000-0000-0000-0000-000000000001",
-              },
-              event: {
-                case: "snapshot",
-                value: create(BotLiveStateSchema, {
-                  health: 20,
-                  maxHealth: 20,
-                  x: 1,
-                  y: 64,
-                  z: 2,
+          watchBotEvents(_request, context) {
+            return serveStream(
+              Stream.make(
+                create(BotEventSchema, {
+                  envelope: {
+                    botId: "bot-id",
+                    sequence: 1n,
+                    snapshotRevision: 1n,
+                    streamEpoch: "00000000-0000-0000-0000-000000000001",
+                  },
+                  event: {
+                    case: "snapshot",
+                    value: create(BotLiveStateSchema, {
+                      health: 20,
+                      maxHealth: 20,
+                      x: 1,
+                      y: 64,
+                      z: 2,
+                    }),
+                  },
                 }),
-              },
-            });
-            await runPromise(deltaGate.pipe(Deferred.await));
-            yield create(BotEventSchema, {
-              envelope: {
-                botId: "bot-id",
-                sequence: 2n,
-                snapshotRevision: 1n,
-                streamEpoch: "00000000-0000-0000-0000-000000000001",
-              },
-              event: {
-                case: "stateDelta",
-                value: {
-                  health: 14,
-                  x: 3,
-                },
-              },
-            });
-            await runPromise(Effect.never, { signal: context.signal });
+              ).pipe(
+                Stream.concat(Stream.fromEffectDrain(deltaGate.pipe(Deferred.await))),
+                Stream.concat(
+                  Stream.make(
+                    create(BotEventSchema, {
+                      envelope: {
+                        botId: "bot-id",
+                        sequence: 2n,
+                        snapshotRevision: 1n,
+                        streamEpoch: "00000000-0000-0000-0000-000000000001",
+                      },
+                      event: {
+                        case: "stateDelta",
+                        value: {
+                          health: 14,
+                          x: 3,
+                        },
+                      },
+                    }),
+                  ),
+                ),
+                Stream.concat(Stream.never),
+              ),
+              context,
+            );
           },
         });
       });
@@ -509,8 +518,6 @@ describe("SoulFire", () => {
 
   effectTest("keeps bot event watches open past the client's default timeout", () =>
     Effect.gen(function* () {
-      const services = yield* Effect.context();
-      const runPromise = Effect.runPromiseWith(services);
       const deadlines: (number | undefined)[] = [];
       const transport = createRouterTransport(
         ({ service }) => {
@@ -520,14 +527,22 @@ describe("SoulFire", () => {
             },
           });
           service(BotLiveService, {
-            async *watchBotEvents(_request, context) {
+            watchBotEvents(_request, context) {
               deadlines.push(context.timeoutMs());
-              await runPromise(Effect.sleep("100 millis"));
-              yield create(BotEventSchema, {
-                envelope: { botId: "bot-id", sequence: 1n, streamEpoch: "epoch" },
-                event: { case: "heartbeat", value: {} },
-              });
-              await runPromise(Effect.never, { signal: context.signal });
+              return serveStream(
+                Stream.fromEffectDrain(Effect.sleep("100 millis")).pipe(
+                  Stream.concat(
+                    Stream.make(
+                      create(BotEventSchema, {
+                        envelope: { botId: "bot-id", sequence: 1n, streamEpoch: "epoch" },
+                        event: { case: "heartbeat", value: {} },
+                      }),
+                    ),
+                  ),
+                  Stream.concat(Stream.never),
+                ),
+                context,
+              );
             },
           });
         },
@@ -550,8 +565,6 @@ describe("SoulFire", () => {
 
   effectTest("indexes semantic entity and block snapshots from live events", () =>
     Effect.gen(function* () {
-      const services = yield* Effect.context();
-      const runPromise = Effect.runPromiseWith(services);
       const worldEventGate = yield* Deferred.make<undefined>();
       const transport = createRouterTransport(({ service }) => {
         service(SdkService, {
@@ -560,73 +573,83 @@ describe("SoulFire", () => {
           },
         });
         service(BotLiveService, {
-          async *watchBotEvents(_request, context) {
-            yield create(BotEventSchema, {
-              envelope: {
-                botId: "bot-id",
-                sequence: 1n,
-                snapshotRevision: 1n,
-                streamEpoch: "00000000-0000-0000-0000-000000000001",
-              },
-              event: {
-                case: "snapshot",
-                value: create(BotLiveStateSchema, {}),
-              },
-            });
-            await runPromise(worldEventGate.pipe(Deferred.await));
-            yield create(BotEventSchema, {
-              envelope: {
-                botId: "bot-id",
-                sequence: 2n,
-                snapshotRevision: 2n,
-                streamEpoch: "00000000-0000-0000-0000-000000000001",
-              },
-              event: {
-                case: "entityEvent",
-                value: {
-                  kind: EntityEventKind.ENTITY_EVENT_SPAWN,
-                  entity: {
-                    entityId: 42,
-                    entityType: "minecraft:zombie",
-                    position: { x: 2, y: 64, z: 3 },
+          watchBotEvents(_request, context) {
+            return serveStream(
+              Stream.make(
+                create(BotEventSchema, {
+                  envelope: {
+                    botId: "bot-id",
+                    sequence: 1n,
+                    snapshotRevision: 1n,
+                    streamEpoch: "00000000-0000-0000-0000-000000000001",
                   },
-                  snapshot: {
-                    reference: {
-                      connectionEpoch: "00000000-0000-0000-0000-000000000002",
-                      networkId: 42,
-                    },
-                    entityType: "minecraft:zombie",
-                    health: 20,
+                  event: {
+                    case: "snapshot",
+                    value: create(BotLiveStateSchema, {}),
                   },
-                },
-              },
-            });
-            yield create(BotEventSchema, {
-              envelope: {
-                botId: "bot-id",
-                sequence: 3n,
-                snapshotRevision: 3n,
-                streamEpoch: "00000000-0000-0000-0000-000000000001",
-              },
-              event: {
-                case: "blockUpdate",
-                value: {
-                  position: {
-                    dimension: "minecraft:overworld",
-                    x: 1,
-                    y: 64,
-                    z: 2,
-                  },
-                  oldBlockId: "minecraft:stone",
-                  newBlockId: "minecraft:oak_log",
-                  block: {
-                    blockId: "minecraft:oak_log",
-                    properties: { axis: "y" },
-                  },
-                },
-              },
-            });
-            await runPromise(Effect.never, { signal: context.signal });
+                }),
+              ).pipe(
+                Stream.concat(Stream.fromEffectDrain(worldEventGate.pipe(Deferred.await))),
+                Stream.concat(
+                  Stream.make(
+                    create(BotEventSchema, {
+                      envelope: {
+                        botId: "bot-id",
+                        sequence: 2n,
+                        snapshotRevision: 2n,
+                        streamEpoch: "00000000-0000-0000-0000-000000000001",
+                      },
+                      event: {
+                        case: "entityEvent",
+                        value: {
+                          kind: EntityEventKind.ENTITY_EVENT_SPAWN,
+                          entity: {
+                            entityId: 42,
+                            entityType: "minecraft:zombie",
+                            position: { x: 2, y: 64, z: 3 },
+                          },
+                          snapshot: {
+                            reference: {
+                              connectionEpoch: "00000000-0000-0000-0000-000000000002",
+                              networkId: 42,
+                            },
+                            entityType: "minecraft:zombie",
+                            health: 20,
+                          },
+                        },
+                      },
+                    }),
+                    create(BotEventSchema, {
+                      envelope: {
+                        botId: "bot-id",
+                        sequence: 3n,
+                        snapshotRevision: 3n,
+                        streamEpoch: "00000000-0000-0000-0000-000000000001",
+                      },
+                      event: {
+                        case: "blockUpdate",
+                        value: {
+                          position: {
+                            dimension: "minecraft:overworld",
+                            x: 1,
+                            y: 64,
+                            z: 2,
+                          },
+                          oldBlockId: "minecraft:stone",
+                          newBlockId: "minecraft:oak_log",
+                          block: {
+                            blockId: "minecraft:oak_log",
+                            properties: { axis: "y" },
+                          },
+                        },
+                      },
+                    }),
+                  ),
+                ),
+                Stream.concat(Stream.never),
+              ),
+              context,
+            );
           },
         });
       });
@@ -816,10 +839,10 @@ function registerExamplePlugin(
     echo(request) {
       return { message: request.message };
     },
-    async *watchTicks(request) {
-      for (let sequence = 1; sequence <= request.count; sequence += 1) {
-        yield { sequence };
-      }
+    watchTicks(request) {
+      return serveStream(
+        Stream.range(1, request.count).pipe(Stream.map((sequence) => ({ sequence }))),
+      );
     },
   });
 }

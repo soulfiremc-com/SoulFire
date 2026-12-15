@@ -2,6 +2,7 @@ import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import {
   BotService,
@@ -31,16 +32,18 @@ describe("SoulFireCamera", () => {
               },
             };
           },
-          async *watchBotPov(request) {
+          watchBotPov(request) {
             watchRequest = request;
-            yield {
-              sequence: 1n,
-              droppedBefore: 2n,
-              render: {
-                imageBase64: "UE5H",
-                imageMimeType: "image/png",
-              },
-            };
+            return serveStream(
+              Stream.make({
+                sequence: 1n,
+                droppedBefore: 2n,
+                render: {
+                  imageBase64: "UE5H",
+                  imageMimeType: "image/png",
+                },
+              }),
+            );
           },
           getBotWorldMap(request) {
             mapRequest = request;

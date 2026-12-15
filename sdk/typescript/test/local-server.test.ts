@@ -1,28 +1,30 @@
-import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { Deferred, Effect, Exit, Fiber } from "effect";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { Clock, Deferred, Effect, Exit, Fiber, FileSystem, Option, Path, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { describe, expect } from "bun:test";
-import readline from "node:readline";
-import { setTimeout as sleep } from "node:timers/promises";
 import { effectTest } from "./effect-test.js";
 import { installLocalServer } from "../src/local-server.js";
 
-const fixture = fileURLToPath(new URL("fixtures/managed-server.ts", import.meta.url));
-const host = fileURLToPath(new URL("fixtures/managed-host.ts", import.meta.url));
+const services = { layer: NodeServices.layer };
+
+const fixturePath = (url: URL) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    return yield* path.fromFileUrl(url);
+  }).pipe(Effect.orDie);
+
+const fixture = fixturePath(new URL("fixtures/managed-server.ts", import.meta.url));
+const host = fixturePath(new URL("fixtures/managed-host.ts", import.meta.url));
 
 function temporaryInstall() {
-  return Effect.acquireRelease(
-    Effect.promise(async () => {
-      const directory = await mkdtemp(path.join(os.tmpdir(), "soulfire-install-"));
-      const jarPath = path.join(directory, "server.jar");
-      await writeFile(jarPath, "fixture");
-      return { directory, jarPath, javaPath: process.execPath };
-    }),
-    ({ directory }) => Effect.promise(() => rm(directory, { recursive: true, force: true })),
-  );
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: "soulfire-install-" });
+    const jarPath = path.join(directory, "server.jar");
+    yield* fs.writeFileString(jarPath, "fixture");
+    return { directory, jarPath, javaPath: process.execPath };
+  }).pipe(Effect.orDie);
 }
 
 function running(pid: number): boolean {
@@ -36,114 +38,127 @@ function running(pid: number): boolean {
 
 /// Waits up to `timeoutMs` for `pid` to exit. Kills it if it is still running,
 /// so a failed test leaves no process behind.
-async function stopped(pid: number, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (running(pid) && Date.now() < deadline) await sleep(50);
-  if (!running(pid)) return true;
-  process.kill(pid, "SIGKILL");
-  return false;
-}
+const stopped = (pid: number, timeoutMs: number) =>
+  Effect.gen(function* () {
+    const deadline = (yield* Clock.currentTimeMillis) + timeoutMs;
+    while (running(pid) && (yield* Clock.currentTimeMillis) < deadline) {
+      yield* Effect.sleep("50 millis");
+    }
+    if (!running(pid)) return true;
+    process.kill(pid, "SIGKILL");
+    return false;
+  });
 
 /// Starts a host program that owns a managed server in `mode`, waits for the
 /// server's PID, then sends `signal` to the host only.
-function killHost(
+const killHost = (
   options: { directory: string; jarPath: string },
   runner: "plain" | "runMain",
   mode: string,
-  signal: NodeJS.Signals,
-) {
-  return Effect.acquireRelease(
-    Effect.sync(() =>
-      spawn(process.execPath, [host, runner, options.directory, options.jarPath, fixture, mode], {
-        stdio: ["ignore", "pipe", "inherit"],
-      }),
-    ),
-    (child) => Effect.sync(() => child.kill("SIGKILL")),
-  ).pipe(
-    Effect.flatMap((child) =>
-      Effect.promise(async () => {
-        for await (const line of readline.createInterface({ input: child.stdout })) {
-          if (line.startsWith("spawned:")) {
-            const pid = Number(line.slice(8));
-            expect(running(pid)).toBe(true);
-            child.kill(signal);
-            return pid;
-          }
-        }
-        throw new Error("The host exited before it started the server");
-      }),
-    ),
-  );
-}
+  signal: ChildProcess.Signal,
+) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const child = yield* spawner.spawn(
+      ChildProcess.make(
+        process.execPath,
+        [yield* host, runner, options.directory, options.jarPath, yield* fixture, mode],
+        // Not detached, so a signal reaches the host and not its process group.
+        { detached: false, stderr: "inherit", killSignal: "SIGKILL" },
+      ),
+    );
+    const line = yield* child.stdout.pipe(
+      Stream.decodeText,
+      Stream.splitLines,
+      Stream.filter((text) => text.startsWith("spawned:")),
+      Stream.runHead,
+    );
+    if (Option.isNone(line)) {
+      return yield* Effect.die(new Error("The host exited before it started the server"));
+    }
+    const pid = Number(line.value.slice(8));
+    expect(running(pid)).toBe(true);
+    yield* child.kill({ killSignal: signal });
+    return pid;
+  }).pipe(Effect.orDie);
 
 describe("managed process scopes", () => {
-  effectTest("owns startup, restart, and shutdown in the enclosing scope", () =>
-    Effect.gen(function* () {
-      const options = yield* temporaryInstall();
-      let firstPid = 0;
-      let lastPid = 0;
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          const server = yield* installLocalServer({
+  effectTest(
+    "owns startup, restart, and shutdown in the enclosing scope",
+    () =>
+      Effect.gen(function* () {
+        const options = yield* temporaryInstall();
+        let firstPid = 0;
+        let lastPid = 0;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const server = yield* installLocalServer({
+              ...options,
+              javaArgs: [yield* fixture, "ready"],
+              startupTimeoutMs: 2000,
+            });
+            firstPid = server.info.pid;
+            expect(running(firstPid)).toBe(true);
+            expect(server.token.length).toBeGreaterThan(0);
+            yield* server.restart();
+            lastPid = server.info.pid;
+            expect(lastPid).not.toBe(firstPid);
+            expect(running(firstPid)).toBe(false);
+            expect(running(lastPid)).toBe(true);
+          }),
+        );
+        expect(running(lastPid)).toBe(false);
+      }),
+    services,
+  );
+
+  effectTest(
+    "interrupts a process that has not reached readiness",
+    () =>
+      Effect.gen(function* () {
+        const options = yield* temporaryInstall();
+        const started = yield* Deferred.make<number>();
+        const fiber = yield* Effect.scoped(
+          installLocalServer({
             ...options,
-            javaArgs: [fixture, "ready"],
-            startupTimeoutMs: 2000,
-          });
-          firstPid = server.info.pid;
-          expect(running(firstPid)).toBe(true);
-          expect(server.token.length).toBeGreaterThan(0);
-          yield* server.restart();
-          lastPid = server.info.pid;
-          expect(lastPid).not.toBe(firstPid);
-          expect(running(firstPid)).toBe(false);
-          expect(running(lastPid)).toBe(true);
-        }),
-      );
-      expect(running(lastPid)).toBe(false);
-    }),
-  );
-
-  effectTest("interrupts a process that has not reached readiness", () =>
-    Effect.gen(function* () {
-      const options = yield* temporaryInstall();
-      const started = yield* Deferred.make<number>();
-      const fiber = yield* Effect.scoped(
-        installLocalServer({
-          ...options,
-          javaArgs: [fixture, "pending"],
-          startupTimeoutMs: 10_000,
-          onLog: (line) => {
-            if (line.startsWith("spawned:"))
-              Deferred.doneUnsafe(started, Effect.succeed(Number(line.slice(8))));
-          },
-        }),
-      ).pipe(Effect.forkScoped);
-      const pid = yield* Deferred.await(started);
-      expect(running(pid)).toBe(true);
-      yield* Fiber.interrupt(fiber).pipe(Effect.timeout("2 seconds"));
-      expect(running(pid)).toBe(false);
-    }),
-  );
-
-  effectTest("cleans up when readiness fails or times out", () =>
-    Effect.gen(function* () {
-      const options = yield* temporaryInstall();
-      for (const mode of ["fail", "pending"]) {
-        let pid = 0;
-        const exit = yield* installLocalServer({
-          ...options,
-          javaArgs: [fixture, mode],
-          // Allow the fixture to report its PID before testing the timeout.
-          startupTimeoutMs: mode === "pending" ? 1000 : 2000,
-          onLog: (line) => {
-            if (line.startsWith("spawned:")) pid = Number(line.slice(8));
-          },
-        }).pipe(Effect.scoped, Effect.exit);
-        expect(Exit.isFailure(exit)).toBe(true);
-        expect(pid).toBeGreaterThan(0);
+            javaArgs: [yield* fixture, "pending"],
+            startupTimeoutMs: 10_000,
+            onLog: (line) => {
+              if (line.startsWith("spawned:"))
+                Deferred.doneUnsafe(started, Effect.succeed(Number(line.slice(8))));
+            },
+          }),
+        ).pipe(Effect.forkScoped);
+        const pid = yield* Deferred.await(started);
+        expect(running(pid)).toBe(true);
+        yield* Fiber.interrupt(fiber).pipe(Effect.timeout("2 seconds"));
         expect(running(pid)).toBe(false);
-      }
-    }),
+      }),
+    services,
+  );
+
+  effectTest(
+    "cleans up when readiness fails or times out",
+    () =>
+      Effect.gen(function* () {
+        const options = yield* temporaryInstall();
+        for (const mode of ["fail", "pending"]) {
+          let pid = 0;
+          const exit = yield* installLocalServer({
+            ...options,
+            javaArgs: [yield* fixture, mode],
+            // Allow the fixture to report its PID before testing the timeout.
+            startupTimeoutMs: mode === "pending" ? 1000 : 2000,
+            onLog: (line) => {
+              if (line.startsWith("spawned:")) pid = Number(line.slice(8));
+            },
+          }).pipe(Effect.scoped, Effect.exit);
+          expect(Exit.isFailure(exit)).toBe(true);
+          expect(pid).toBeGreaterThan(0);
+          expect(running(pid)).toBe(false);
+        }
+      }),
+    services,
   );
 
   effectTest(
@@ -154,7 +169,7 @@ describe("managed process scopes", () => {
         let pid = 0;
         const exit = yield* installLocalServer({
           ...options,
-          javaArgs: [fixture, "stubborn"],
+          javaArgs: [yield* fixture, "stubborn"],
           startupTimeoutMs: 1000,
           onLog: (line) => {
             if (line.startsWith("spawned:")) pid = Number(line.slice(8));
@@ -164,7 +179,7 @@ describe("managed process scopes", () => {
         expect(pid).toBeGreaterThan(0);
         expect(running(pid)).toBe(false);
       }),
-    { timeout: 15_000 },
+    { ...services, timeout: 15_000 },
   );
 });
 
@@ -187,10 +202,10 @@ describe.skipIf(process.platform === "win32")("host process exit", () => {
         Effect.gen(function* () {
           const options = yield* temporaryInstall();
           const pid = yield* killHost(options, runner, mode, signal);
-          const wasStopped = yield* Effect.promise(() => stopped(pid, 8000));
+          const wasStopped = yield* stopped(pid, 8000);
           expect(wasStopped).toBe(true);
         }),
-      { timeout: 15_000 },
+      { ...services, timeout: 15_000 },
     );
   }
 });

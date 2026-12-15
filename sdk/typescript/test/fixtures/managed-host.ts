@@ -20,4 +20,7 @@ const program = Effect.scoped(
   }),
 );
 if (runner === "runMain") NodeRuntime.runMain(program, { disableErrorReporting: true });
+// The guard tests need a host that runs the program without NodeRuntime.runMain, so nothing
+// stops the server when the host dies.
+// oxlint-disable-next-line eslint/no-restricted-properties -- this fixture is a host program whose runner under test is a bare Effect.runFork.
 else Effect.runFork(program);

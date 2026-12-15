@@ -2,6 +2,7 @@ import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import {
   BotProtocolService,
@@ -44,15 +45,17 @@ describe("SoulFireProtocol", () => {
               ],
             };
           },
-          async *watchPackets(request) {
+          watchPackets(request) {
             watchRequest = request;
-            yield {
-              sequence: 1n,
-              direction: PacketDirection.CLIENTBOUND,
-              name: "minecraft:game_event",
-              networkId: 31,
-              protocolState: "play",
-            };
+            return serveStream(
+              Stream.make({
+                sequence: 1n,
+                direction: PacketDirection.CLIENTBOUND,
+                name: "minecraft:game_event",
+                networkId: 31,
+                protocolState: "play",
+              }),
+            );
           },
           sendRawPacket(request) {
             sendRequest = request;

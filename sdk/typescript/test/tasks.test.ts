@@ -4,6 +4,7 @@ import { createClient, createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { serveStream } from "./fake-rpc.js";
 
 import { SoulFireBot } from "../src/client.js";
 import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
@@ -68,29 +69,33 @@ describe("SoulFireTasks", () => {
               revision: 2n,
             });
           },
-          async *watchBotTask() {
-            yield create(BotTaskEventSchema, {
-              sequence: 3n,
-              task: create(BotTaskSchema, {
-                taskId,
-                instanceId: "instance-id",
-                botId: "bot-id",
-                taskType: "type.googleapis.com/soulfire.v1.GoToTask",
-                status: BotTaskStatus.COMPLETED,
-                revision: 3n,
-                result: anyPack(
-                  GoToTaskResultSchema,
-                  create(GoToTaskResultSchema, {
-                    finalPosition: {
-                      x: 12,
-                      y: 64,
-                      z: -4,
-                      dimension: "minecraft:overworld",
-                    },
+          watchBotTask() {
+            return serveStream(
+              Stream.make(
+                create(BotTaskEventSchema, {
+                  sequence: 3n,
+                  task: create(BotTaskSchema, {
+                    taskId,
+                    instanceId: "instance-id",
+                    botId: "bot-id",
+                    taskType: "type.googleapis.com/soulfire.v1.GoToTask",
+                    status: BotTaskStatus.COMPLETED,
+                    revision: 3n,
+                    result: anyPack(
+                      GoToTaskResultSchema,
+                      create(GoToTaskResultSchema, {
+                        finalPosition: {
+                          x: 12,
+                          y: 64,
+                          z: -4,
+                          dimension: "minecraft:overworld",
+                        },
+                      }),
+                    ),
                   }),
-                ),
-              }),
-            });
+                }),
+              ),
+            );
           },
         });
       });
@@ -1346,16 +1351,20 @@ describe("SoulFireTasks", () => {
       let started: StartBotTaskRequest | undefined;
       const transport = createRouterTransport(({ service }) => {
         service(BotTaskService, {
-          async *runBotTask(request) {
+          runBotTask(request) {
             started = request;
-            yield create(BotTaskEventSchema, {
-              task: create(BotTaskSchema, {
-                taskId: "task-id",
-                instanceId: request.instanceId,
-                botId: request.botId,
-                status: BotTaskStatus.COMPLETED,
-              }),
-            });
+            return serveStream(
+              Stream.make(
+                create(BotTaskEventSchema, {
+                  task: create(BotTaskSchema, {
+                    taskId: "task-id",
+                    instanceId: request.instanceId,
+                    botId: request.botId,
+                    status: BotTaskStatus.COMPLETED,
+                  }),
+                }),
+              ),
+            );
           },
         });
       });
