@@ -118,13 +118,6 @@
         "effecttsgo/prefer-effect-array": "warn",
         "effecttsgo/prefer-effect-string": "warn"
       }
-    },
-    {
-      "files": ["check-effect.ts"],
-      // The standalone lint command launches the local Oxlint binary and reads its baseline.
-      "rules": {
-        "effecttsgo/node-builtin-import": "off"
-      }
     }
   ]
 }
