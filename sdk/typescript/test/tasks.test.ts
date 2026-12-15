@@ -1,14 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { anyIs, anyPack, anyUnpack } from "@bufbuild/protobuf/wkt";
-import { createClient, createRouterTransport } from "@connectrpc/connect";
+import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
 import { serveStream } from "./fake-rpc.js";
 
 import { SoulFireBot } from "../src/client.js";
-import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
-import { BotService } from "../src/generated/soulfire/bot_pb.js";
 import { EntityCategory } from "../src/generated/soulfire/domain_pb.js";
 import {
   BrewTaskSchema,
@@ -99,13 +97,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       const task = yield* bot.tasks.start(GoToTaskSchema, {}, GoToTaskResultSchema);
       const result = yield* task.result();
       expect(started).toMatchObject({
@@ -142,13 +134,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.followEntity({ networkId: 42, connectionEpoch: "connection-epoch" }, 2.5, {
         targetUnavailableTimeoutSeconds: 7,
       });
@@ -181,13 +167,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.attackEntity(
         {
           networkId: 42,
@@ -242,13 +222,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.rangedAttack(
         {
           networkId: 42,
@@ -307,13 +281,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.attackNearest(
         { entityTypes: ["minecraft:zombie"] },
         {
@@ -352,13 +320,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.flee(
         { categories: [EntityCategory.HOSTILE] },
         {
@@ -397,13 +359,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.guard(
         { x: 10, y: 64, z: -5 },
         { categories: [EntityCategory.HOSTILE] },
@@ -462,13 +418,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.sleep({
         bed: { x: 10, y: 64, z: -5 },
         searchRadius: 30,
@@ -503,13 +453,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.fish({
         maximumCatches: 3,
         maximumFailedCasts: 4,
@@ -548,13 +492,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.farm({
         cropIds: ["minecraft:wheat", "minecraft:carrots"],
         center: {
@@ -607,13 +545,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.breed({
         animals: { entityTypes: ["minecraft:cow"] },
         food: { itemIds: ["minecraft:wheat"] },
@@ -670,13 +602,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.explore({
         origin: {
           x: 0,
@@ -725,13 +651,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.withdraw(
         {
           x: 30,
@@ -798,13 +718,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.maintainLoadout(
         { x: 14, y: 64, z: -9, dimension: "minecraft:overworld" },
         [
@@ -872,13 +786,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.autoEat(["minecraft:bread", "minecraft:cooked_beef"], {
         foodLevel: 12,
         checkIntervalTicks: 10,
@@ -915,13 +823,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.autoRespawn({
         respawnDelayTicks: 15,
         maximumRespawns: 2,
@@ -951,13 +853,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.autoTotem({
         checkIntervalTicks: 8,
         maximumEquips: 2,
@@ -1000,13 +896,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.collectBlocks(["oak_log", "#logs"], {
         count: 6,
         searchRadius: 48,
@@ -1057,13 +947,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.excavate(
         { x: 1, y: 62, z: 3, dimension: "minecraft:overworld" },
         { x: 8, y: 65, z: 10, dimension: "minecraft:overworld" },
@@ -1098,13 +982,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.build(
         { x: 100, y: 64, z: -20, dimension: "minecraft:overworld" },
         [
@@ -1179,13 +1057,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.craft("display:42", 3, {
         station: {
           x: 12,
@@ -1224,13 +1096,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.smelt({ itemIds: ["minecraft:raw_iron"] }, 8, {
         fuel: { tags: ["minecraft:coals"] },
         station: {
@@ -1271,13 +1137,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.brew(
         { fingerprint: "water-potion" },
         { itemIds: ["minecraft:nether_wart"] },
@@ -1326,13 +1186,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.tasks.villagerTrade(4, 3, {
         expectedResult: { itemIds: ["minecraft:ender_pearl"] },
         closeWhenDone: true,
@@ -1368,13 +1222,7 @@ describe("SoulFireTasks", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       const collected = yield* Stream.runCollect(bot.tasks.run(GoToTaskSchema, {}));
       const updates = [...collected];
       expect(updates).toHaveLength(1);

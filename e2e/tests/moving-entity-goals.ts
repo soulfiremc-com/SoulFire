@@ -90,7 +90,9 @@ export default {
           );
           const entityGoal = away ? goals.awayFromEntity(target, 8) : goals.entity(target, 1);
           const goal = name.startsWith("composite")
-            ? goals.any([entityGoal, goals.block({ x: 4277, y: 64, z: 8 })])
+            ? yield* Effect.fromResult(
+                goals.any([entityGoal, goals.block({ x: 4277, y: 64, z: 8 })]),
+              ).pipe(Effect.mapError((error) => CheckFailed.make({ message: error.message })))
             : entityGoal;
           const task = yield* bot.tasks.goTo(goal);
           yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));

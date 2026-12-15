@@ -1,8 +1,7 @@
-import { throwPublished } from "./published.js";
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import type { CallOptions, Client } from "@connectrpc/connect";
-import { Effect } from "effect";
-import { operationError, type SoulFireOperationError } from "./errors.js";
+import { Effect, Result } from "effect";
+import { operationError, TaskInputError, type SoulFireOperationError } from "./errors.js";
 import { rpc, withSignal } from "./transport.js";
 
 import {
@@ -188,7 +187,7 @@ export interface PathGoals {
    * Reached when any of `nested` is. At least one goal; nested at most 16
    * levels deep.
    */
-  any: (nested: readonly PathfindGoal[]) => PathfindGoal;
+  any: (nested: readonly PathfindGoal[]) => Result.Result<PathfindGoal, TaskInputError>;
 }
 
 export const goals: PathGoals = {
@@ -275,12 +274,16 @@ export const goals: PathGoals = {
     });
   },
 
-  any(nested: readonly PathfindGoal[]): PathfindGoal {
+  any(nested) {
     if (nested.length === 0) {
-      throwPublished(new RangeError("A composite path goal needs at least one goal"));
+      return Result.fail(
+        new TaskInputError({ message: "A composite path goal needs at least one goal" }),
+      );
     }
-    return create(PathfindGoalSchema, {
-      goal: { case: "any", value: { goals: [...nested] } },
-    });
+    return Result.succeed(
+      create(PathfindGoalSchema, {
+        goal: { case: "any", value: { goals: [...nested] } },
+      }),
+    );
   },
 };

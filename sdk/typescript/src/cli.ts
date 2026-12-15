@@ -125,7 +125,7 @@ function downloadDescriptor(
       requiredCapabilities: ["plugin.rpc.v1", "plugin.discovery.v1"],
       requiredPlugins: [{ pluginId }],
     });
-    const descriptor = client.plugins.requireDescriptor(pluginId);
+    const descriptor = yield* Effect.fromResult(client.plugins.requireDescriptor(pluginId));
     return {
       descriptorSet: yield* client.plugins.descriptorSet(pluginId),
       metadata: pluginMetadata(descriptor),

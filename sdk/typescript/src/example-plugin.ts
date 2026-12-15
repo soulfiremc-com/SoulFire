@@ -1,5 +1,5 @@
 import type { Client } from "@connectrpc/connect";
-import { Effect, Stream } from "effect";
+import { Effect, Result, Stream } from "effect";
 import { SoulFirePluginError } from "./errors.js";
 import { rpcStream } from "./transport.js";
 
@@ -51,8 +51,10 @@ export const examplePlugin: SoulFirePluginModule<ExamplePluginClient> = {
   pluginId: "example",
   isCompatible: (descriptor) => descriptor.apiMajorVersion === 1 && hasExampleService(descriptor),
   create(catalog: PluginCatalog) {
-    const client = catalog.service("example", ExamplePluginService);
-    return new ExamplePluginClient(client);
+    return Result.map(
+      catalog.service("example", ExamplePluginService),
+      (client) => new ExamplePluginClient(client),
+    );
   },
 };
 

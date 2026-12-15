@@ -63,7 +63,9 @@ const program = Effect.gen(function* () {
       discard: true,
     });
   }
-  const checkpointStore = new JsonFileBeatGameCheckpointStore(configuration.checkpointDirectory);
+  const checkpointStore = yield* JsonFileBeatGameCheckpointStore.make(
+    configuration.checkpointDirectory,
+  );
   const [onlyBot, ...otherBots] = bots;
   const run =
     onlyBot !== undefined && otherBots.length === 0

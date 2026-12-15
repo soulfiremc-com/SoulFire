@@ -61,6 +61,7 @@ export {
   SoulFireBot,
   SoulFireBotControlLease,
   SoulFireClient,
+  type ConnectedSoulFireClient,
   SoulFireInstance,
   SoulFireService,
   type BotMovement,

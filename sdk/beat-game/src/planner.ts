@@ -1,4 +1,4 @@
-import { DateTime, Record as EffectRecord } from "effect";
+import { DateTime, Record as EffectRecord, Result } from "effect";
 import {
   BeatGamePhase,
   type BeatGameCheckpoint,
@@ -127,250 +127,254 @@ export interface BeatGamePlannerInput {
   readonly strategy: BeatGameStrategy;
 }
 
-export function decideBeatGameAction(input: BeatGamePlannerInput): BeatGamePlannerDecision {
-  const { checkpoint, observation, strategy } = input;
-  const { phase } = checkpoint.planner;
-  if (observation.player.dead) {
-    return { type: "recover-death", action: "recover-death" };
-  }
-  if (
-    observation.player.food <= strategy.eatBelowFood &&
-    hasEdibleFood(observation) &&
-    (hasReadyFood(observation) || observation.player.food <= CRITICAL_HUNGER_FOOD_LEVEL)
-  ) {
-    return { type: "eat", action: "eat" };
-  }
-  const reusablePortalAvailable = hasReusablePortalCandidate(checkpoint, observation);
-  const requirements = requirementsForPhase(phase, observation.inventory, strategy, {
-    reusablePortalAvailable,
-    bedUnavailable: bedSearchExhausted(checkpoint, observation),
-    underground: isDeepUnderground(observation),
-    portalEyesNeeded: checkpoint.memory.emptyPortalFrames,
-    portalRoomDistant: isPortalRoomDistant(checkpoint, observation),
-  });
-  if (
-    observation.player.food <= strategy.eatBelowFood &&
-    hasCookableRawFood(observation) &&
-    !needsOverworldForPreparation(phase, observation)
-  ) {
-    const food =
-      requirements.find(({ key }) => key === "food") ??
-      (isOverworld(observation.player.position.dimension)
-        ? requirementsForPhase(
-            BeatGamePhase.PREPARE_OVERWORLD,
-            observation.inventory,
-            strategy,
-          ).find(({ key }) => key === "food")
-        : undefined);
-    const logs = requirements.find(({ key }) => key === "logs");
+export function decideBeatGameAction(
+  input: BeatGamePlannerInput,
+): Result.Result<BeatGamePlannerDecision, TypeError> {
+  return Result.gen(function* () {
+    const { checkpoint, observation, strategy } = input;
+    const { phase } = checkpoint.planner;
+    if (observation.player.dead) {
+      return { type: "recover-death", action: "recover-death" };
+    }
     if (
-      food !== undefined &&
-      !food.satisfied &&
-      (observation.player.health < strategy.minimumHealth ||
-        logs === undefined ||
-        logs.satisfied ||
-        shouldDeferReserveRefill(logs, observation, strategy))
+      observation.player.food <= strategy.eatBelowFood &&
+      hasEdibleFood(observation) &&
+      (hasReadyFood(observation) || observation.player.food <= CRITICAL_HUNGER_FOOD_LEVEL)
     ) {
-      return requirementDecision(food);
+      return { type: "eat", action: "eat" };
     }
-  }
-  if (
-    observation.player.food <= URGENT_HUNGER_FOOD_LEVEL &&
-    !needsOverworldForPreparation(phase, observation)
-  ) {
-    // The Nether has almost nothing to eat and nothing cooks raw food. A live
-    // bot retried its food supply there hundreds of times while it carried
-    // raw pork, so a hungry bot without ready food goes back to the
-    // Overworld, as a wounded one does.
-    if (isNether(observation.player.position.dimension) && !hasReadyFood(observation)) {
-      return { type: "return-through-portal", action: "return-through-portal" };
-    }
-    const foodSupply = requirementsForPhase(
-      BeatGamePhase.PREPARE_OVERWORLD,
-      observation.inventory,
-      strategy,
-    ).find(({ key }) => key === "food-supply");
-    if (foodSupply !== undefined && !foodSupply.satisfied) {
-      return requirementDecision(foodSupply);
-    }
-  }
-  if (observation.player.health < strategy.minimumHealth) {
-    const phaseFood = requirements.find(({ key }) => key === "food");
-    const food =
-      phaseFood ??
-      (isOverworld(observation.player.position.dimension)
-        ? requirementsForPhase(
-            BeatGamePhase.PREPARE_OVERWORLD,
-            observation.inventory,
-            strategy,
-          ).find(({ key }) => key === "food")
-        : undefined);
-    if (!hasFood(observation, strategy)) {
-      // Without food a retreat cannot heal, and food is only in the
-      // Overworld, so the wounded bot heads back first.
-      if (
-        needsOverworldForPreparation(phase, observation) ||
-        isNether(observation.player.position.dimension)
-      ) {
-        return { type: "return-through-portal", action: "return-through-portal" };
-      }
+    const reusablePortalAvailable = hasReusablePortalCandidate(checkpoint, observation);
+    const requirements = yield* requirementsForPhase(phase, observation.inventory, strategy, {
+      reusablePortalAvailable,
+      bedUnavailable: bedSearchExhausted(checkpoint, observation),
+      underground: isDeepUnderground(observation),
+      portalEyesNeeded: checkpoint.memory.emptyPortalFrames,
+      portalRoomDistant: isPortalRoomDistant(checkpoint, observation),
+    });
+    if (
+      observation.player.food <= strategy.eatBelowFood &&
+      hasCookableRawFood(observation) &&
+      !needsOverworldForPreparation(phase, observation)
+    ) {
+      const food =
+        requirements.find(({ key }) => key === "food") ??
+        (isOverworld(observation.player.position.dimension)
+          ? (yield* requirementsForPhase(
+              BeatGamePhase.PREPARE_OVERWORLD,
+              observation.inventory,
+              strategy,
+            )).find(({ key }) => key === "food")
+          : undefined);
+      const logs = requirements.find(({ key }) => key === "logs");
       if (
         food !== undefined &&
         !food.satisfied &&
-        (phaseFood !== undefined || hasCookableRawFood(observation))
+        (observation.player.health < strategy.minimumHealth ||
+          logs === undefined ||
+          logs.satisfied ||
+          shouldDeferReserveRefill(logs, observation, strategy))
       ) {
         return requirementDecision(food);
       }
-      const emergencyFoodSupply = requirementsForPhase(
+    }
+    if (
+      observation.player.food <= URGENT_HUNGER_FOOD_LEVEL &&
+      !needsOverworldForPreparation(phase, observation)
+    ) {
+      // The Nether has almost nothing to eat and nothing cooks raw food. A live
+      // bot retried its food supply there hundreds of times while it carried
+      // raw pork, so a hungry bot without ready food goes back to the
+      // Overworld, as a wounded one does.
+      if (isNether(observation.player.position.dimension) && !hasReadyFood(observation)) {
+        return { type: "return-through-portal", action: "return-through-portal" };
+      }
+      const foodSupply = (yield* requirementsForPhase(
         BeatGamePhase.PREPARE_OVERWORLD,
         observation.inventory,
         strategy,
-      ).find(({ key }) => key === "food-supply");
-      if (
-        isOverworld(observation.player.position.dimension) &&
-        emergencyFoodSupply !== undefined &&
-        !emergencyFoodSupply.satisfied
-      ) {
-        return requirementDecision(emergencyFoodSupply);
+      )).find(({ key }) => key === "food-supply");
+      if (foodSupply !== undefined && !foodSupply.satisfied) {
+        return requirementDecision(foodSupply);
       }
     }
-    return { type: "retreat", action: "retreat" };
-  }
-  if (
-    needsOverworldForPreparation(phase, observation) ||
-    (needsOverworldWoodForPickaxe(phase, observation) &&
-      hasReusablePortalCandidate(checkpoint, observation))
-  ) {
-    return { type: "return-through-portal", action: "return-through-portal" };
-  }
-  if (phase === BeatGamePhase.PREPARE_OVERWORLD) {
-    const basicWeapon = requirements.find(({ key }) => key === "basic-melee-weapon");
-    if (basicWeapon !== undefined && !basicWeapon.satisfied && canCraftWoodenSword(observation)) {
-      return requirementDecision(basicWeapon);
-    }
-  }
-  const missingRequirements = requirements.filter(({ satisfied }) => !satisfied);
-  const firstMissing = missingRequirements[0];
-  const actionableMissing = missingRequirements.find(
-    (requirement) => !shouldDeferReserveRefill(requirement, observation, strategy),
-  );
-  const missing =
-    actionableMissing ?? (phase === BeatGamePhase.PREPARE_OVERWORLD ? firstMissing : undefined);
-  switch (phase) {
-    case BeatGamePhase.PREPARE_OVERWORLD: {
-      if (missing !== undefined) {
-        return requirementDecision(missing);
-      }
-      return checkpoint.planner.completedActions.includes("prepare-equipment")
-        ? phaseTransition(phase, BeatGamePhase.ENTER_NETHER)
-        : {
-            type: "prepare-equipment",
-            action: "prepare-equipment",
-          };
-    }
-    case BeatGamePhase.ENTER_NETHER: {
-      if (isNether(observation.player.position.dimension)) {
-        return phaseTransition(phase, BeatGamePhase.COLLECT_NETHER_RESOURCES);
-      }
-      return missing === undefined
-        ? {
-            type: "build-and-enter-nether",
-            action: "build-and-enter-nether",
-          }
-        : requirementDecision(missing);
-    }
-    case BeatGamePhase.COLLECT_NETHER_RESOURCES: {
-      if (!isNether(observation.player.position.dimension)) {
-        const reentryRequirement = requirementsForPhase(
-          BeatGamePhase.ENTER_NETHER,
+    if (observation.player.health < strategy.minimumHealth) {
+      const phaseFood = requirements.find(({ key }) => key === "food");
+      const food =
+        phaseFood ??
+        (isOverworld(observation.player.position.dimension)
+          ? (yield* requirementsForPhase(
+              BeatGamePhase.PREPARE_OVERWORLD,
+              observation.inventory,
+              strategy,
+            )).find(({ key }) => key === "food")
+          : undefined);
+      if (!(yield* hasFood(observation, strategy))) {
+        // Without food a retreat cannot heal, and food is only in the
+        // Overworld, so the wounded bot heads back first.
+        if (
+          needsOverworldForPreparation(phase, observation) ||
+          isNether(observation.player.position.dimension)
+        ) {
+          return { type: "return-through-portal", action: "return-through-portal" };
+        }
+        if (
+          food !== undefined &&
+          !food.satisfied &&
+          (phaseFood !== undefined || hasCookableRawFood(observation))
+        ) {
+          return requirementDecision(food);
+        }
+        const emergencyFoodSupply = (yield* requirementsForPhase(
+          BeatGamePhase.PREPARE_OVERWORLD,
           observation.inventory,
           strategy,
-          { reusablePortalAvailable },
-        ).find(
-          (requirement) =>
-            !requirement.satisfied &&
-            !shouldDeferReserveRefill(requirement, observation, strategy) &&
-            !hasNetherReentryFood(requirement, observation),
-        );
-        if (reentryRequirement !== undefined) {
-          return requirementDecision(reentryRequirement);
+        )).find(({ key }) => key === "food-supply");
+        if (
+          isOverworld(observation.player.position.dimension) &&
+          emergencyFoodSupply !== undefined &&
+          !emergencyFoodSupply.satisfied
+        ) {
+          return requirementDecision(emergencyFoodSupply);
         }
-        return {
-          type: "build-and-enter-nether",
-          action: "build-and-enter-nether",
-        };
       }
-      return missing === undefined
-        ? phaseTransition(phase, BeatGamePhase.RETURN_TO_OVERWORLD)
-        : requirementDecision(missing);
+      return { type: "retreat", action: "retreat" };
     }
-    case BeatGamePhase.RETURN_TO_OVERWORLD: {
-      return isNether(observation.player.position.dimension)
-        ? {
-            type: "return-through-portal",
-            action: "return-through-portal",
-          }
-        : phaseTransition(phase, BeatGamePhase.LOCATE_STRONGHOLD);
+    if (
+      needsOverworldForPreparation(phase, observation) ||
+      (needsOverworldWoodForPickaxe(phase, observation) &&
+        hasReusablePortalCandidate(checkpoint, observation))
+    ) {
+      return { type: "return-through-portal", action: "return-through-portal" };
     }
-    case BeatGamePhase.LOCATE_STRONGHOLD: {
-      // The search digs its way down and meets mobs on the way. A live run
-      // resumed it with no pickaxe left and ended at once, so missing tools
-      // come first. Eyes are only needed at the portal itself.
-      if (checkpoint.memory.strongholdEstimate !== undefined) {
-        return missing === undefined || missing.key === "eyes-of-ender"
-          ? { type: "search-stronghold", action: "search-stronghold" }
+    if (phase === BeatGamePhase.PREPARE_OVERWORLD) {
+      const basicWeapon = requirements.find(({ key }) => key === "basic-melee-weapon");
+      if (basicWeapon !== undefined && !basicWeapon.satisfied && canCraftWoodenSword(observation)) {
+        return requirementDecision(basicWeapon);
+      }
+    }
+    const missingRequirements = requirements.filter(({ satisfied }) => !satisfied);
+    const firstMissing = missingRequirements[0];
+    const actionableMissing = missingRequirements.find(
+      (requirement) => !shouldDeferReserveRefill(requirement, observation, strategy),
+    );
+    const missing =
+      actionableMissing ?? (phase === BeatGamePhase.PREPARE_OVERWORLD ? firstMissing : undefined);
+    switch (phase) {
+      case BeatGamePhase.PREPARE_OVERWORLD: {
+        if (missing !== undefined) {
+          return requirementDecision(missing);
+        }
+        return checkpoint.planner.completedActions.includes("prepare-equipment")
+          ? phaseTransition(phase, BeatGamePhase.ENTER_NETHER)
+          : {
+              type: "prepare-equipment",
+              action: "prepare-equipment",
+            };
+      }
+      case BeatGamePhase.ENTER_NETHER: {
+        if (isNether(observation.player.position.dimension)) {
+          return phaseTransition(phase, BeatGamePhase.COLLECT_NETHER_RESOURCES);
+        }
+        return missing === undefined
+          ? {
+              type: "build-and-enter-nether",
+              action: "build-and-enter-nether",
+            }
           : requirementDecision(missing);
       }
-      // Locating the stronghold takes one eye, not twelve. A live bot that
-      // dropped a bad estimate went hunting pearls for its twelfth eye
-      // instead of throwing one of the eleven it carried.
-      return missing === undefined ||
-        (missing.key === "eyes-of-ender" &&
-          checkpoint.memory.eyeSamples.length > 0 &&
-          (observation.inventory.counts["minecraft:ender_eye"] ?? 0) > 0)
-        ? { type: "throw-eye", action: "throw-eye" }
-        : requirementDecision(missing);
-    }
-    case BeatGamePhase.ACTIVATE_END_PORTAL: {
-      if (isEnd(observation.player.position.dimension)) {
-        return phaseTransition(phase, BeatGamePhase.FIGHT_ENDER_DRAGON);
-      }
-      return missing === undefined
-        ? {
-            type: "activate-end-portal",
-            action: "activate-end-portal",
+      case BeatGamePhase.COLLECT_NETHER_RESOURCES: {
+        if (!isNether(observation.player.position.dimension)) {
+          const reentryRequirement = (yield* requirementsForPhase(
+            BeatGamePhase.ENTER_NETHER,
+            observation.inventory,
+            strategy,
+            { reusablePortalAvailable },
+          )).find(
+            (requirement) =>
+              !requirement.satisfied &&
+              !shouldDeferReserveRefill(requirement, observation, strategy) &&
+              !hasNetherReentryFood(requirement, observation),
+          );
+          if (reentryRequirement !== undefined) {
+            return requirementDecision(reentryRequirement);
           }
-        : requirementDecision(missing);
-    }
-    case BeatGamePhase.FIGHT_ENDER_DRAGON: {
-      // A live bot died in the End and woke in the Overworld, where it
-      // looked for the dragon around its bed. It goes back through the
-      // portal first.
-      if (observation.player.position.dimension === "minecraft:overworld") {
-        return phaseTransition(phase, BeatGamePhase.ACTIVATE_END_PORTAL);
+          return {
+            type: "build-and-enter-nether",
+            action: "build-and-enter-nether",
+          };
+        }
+        return missing === undefined
+          ? phaseTransition(phase, BeatGamePhase.RETURN_TO_OVERWORLD)
+          : requirementDecision(missing);
       }
-      // Nothing the fight asks for can be gathered in the End. A live bot
-      // stepped through the portal without cooked food and retried the food
-      // requirement every second, so it fights with what it carried in.
-      return missing === undefined || isEnd(observation.player.position.dimension)
-        ? {
-            type: "fight-ender-dragon",
-            action: "fight-ender-dragon",
-          }
-        : requirementDecision(missing);
+      case BeatGamePhase.RETURN_TO_OVERWORLD: {
+        return isNether(observation.player.position.dimension)
+          ? {
+              type: "return-through-portal",
+              action: "return-through-portal",
+            }
+          : phaseTransition(phase, BeatGamePhase.LOCATE_STRONGHOLD);
+      }
+      case BeatGamePhase.LOCATE_STRONGHOLD: {
+        // The search digs its way down and meets mobs on the way. A live run
+        // resumed it with no pickaxe left and ended at once, so missing tools
+        // come first. Eyes are only needed at the portal itself.
+        if (checkpoint.memory.strongholdEstimate !== undefined) {
+          return missing === undefined || missing.key === "eyes-of-ender"
+            ? { type: "search-stronghold", action: "search-stronghold" }
+            : requirementDecision(missing);
+        }
+        // Locating the stronghold takes one eye, not twelve. A live bot that
+        // dropped a bad estimate went hunting pearls for its twelfth eye
+        // instead of throwing one of the eleven it carried.
+        return missing === undefined ||
+          (missing.key === "eyes-of-ender" &&
+            checkpoint.memory.eyeSamples.length > 0 &&
+            (observation.inventory.counts["minecraft:ender_eye"] ?? 0) > 0)
+          ? { type: "throw-eye", action: "throw-eye" }
+          : requirementDecision(missing);
+      }
+      case BeatGamePhase.ACTIVATE_END_PORTAL: {
+        if (isEnd(observation.player.position.dimension)) {
+          return phaseTransition(phase, BeatGamePhase.FIGHT_ENDER_DRAGON);
+        }
+        return missing === undefined
+          ? {
+              type: "activate-end-portal",
+              action: "activate-end-portal",
+            }
+          : requirementDecision(missing);
+      }
+      case BeatGamePhase.FIGHT_ENDER_DRAGON: {
+        // A live bot died in the End and woke in the Overworld, where it
+        // looked for the dragon around its bed. It goes back through the
+        // portal first.
+        if (observation.player.position.dimension === "minecraft:overworld") {
+          return phaseTransition(phase, BeatGamePhase.ACTIVATE_END_PORTAL);
+        }
+        // Nothing the fight asks for can be gathered in the End. A live bot
+        // stepped through the portal without cooked food and retried the food
+        // requirement every second, so it fights with what it carried in.
+        return missing === undefined || isEnd(observation.player.position.dimension)
+          ? {
+              type: "fight-ender-dragon",
+              action: "fight-ender-dragon",
+            }
+          : requirementDecision(missing);
+      }
+      case BeatGamePhase.EXIT_END: {
+        return isEnd(observation.player.position.dimension)
+          ? { type: "exit-end", action: "exit-end" }
+          : phaseTransition(phase, BeatGamePhase.COMPLETE);
+      }
+      case BeatGamePhase.COMPLETE: {
+        return phaseTransition(phase, phase);
+      }
+      default: {
+        return phase satisfies never;
+      }
     }
-    case BeatGamePhase.EXIT_END: {
-      return isEnd(observation.player.position.dimension)
-        ? { type: "exit-end", action: "exit-end" }
-        : phaseTransition(phase, BeatGamePhase.COMPLETE);
-    }
-    case BeatGamePhase.COMPLETE: {
-      return phaseTransition(phase, phase);
-    }
-    default: {
-      return phase satisfies never;
-    }
-  }
+  });
 }
 
 // Sea level is 63, so a bot this far down is in a cave or a dug shaft.
@@ -498,17 +502,24 @@ function shouldRefillDeferredFoodReserve(observation: BeatGameObservation): bool
   );
 }
 
-function hasFood(observation: BeatGameObservation, strategy: BeatGameStrategy): boolean {
-  if (observation.player.food >= 18) {
-    return true;
-  }
-  const foodIds =
-    requirementsForPhase(BeatGamePhase.PREPARE_OVERWORLD, observation.inventory, strategy).find(
-      ({ key }) => key === "food",
-    )?.itemIds ?? [];
-  return [...foodIds, ...EMERGENCY_FOOD_ITEM_IDS].some(
-    (itemId) => (observation.inventory.counts[itemId] ?? 0) > 0,
-  );
+function hasFood(
+  observation: BeatGameObservation,
+  strategy: BeatGameStrategy,
+): Result.Result<boolean, TypeError> {
+  return Result.gen(function* () {
+    if (observation.player.food >= 18) {
+      return true;
+    }
+    const foodIds =
+      (yield* requirementsForPhase(
+        BeatGamePhase.PREPARE_OVERWORLD,
+        observation.inventory,
+        strategy,
+      )).find(({ key }) => key === "food")?.itemIds ?? [];
+    return [...foodIds, ...EMERGENCY_FOOD_ITEM_IDS].some(
+      (itemId) => (observation.inventory.counts[itemId] ?? 0) > 0,
+    );
+  });
 }
 
 function hasEdibleFood(observation: BeatGameObservation): boolean {
@@ -535,20 +546,22 @@ export function plannerWithObservation(
   observation: BeatGameObservation,
   strategy: BeatGameStrategy,
   checkpoint?: BeatGameCheckpoint,
-): BeatGamePlannerState {
-  const now = DateTime.formatIso(DateTime.nowUnsafe());
-  return {
-    ...planner,
-    requirements: requirementsForPhase(planner.phase, observation.inventory, strategy, {
-      reusablePortalAvailable:
-        checkpoint !== undefined && hasReusablePortalCandidate(checkpoint, observation),
-      bedUnavailable: checkpoint !== undefined && bedSearchExhausted(checkpoint, observation),
-      underground: isDeepUnderground(observation),
-      portalEyesNeeded: checkpoint?.memory.emptyPortalFrames,
-      portalRoomDistant: checkpoint !== undefined && isPortalRoomDistant(checkpoint, observation),
-    }),
-    updatedAt: now,
-  };
+): Result.Result<BeatGamePlannerState, TypeError> {
+  return Result.gen(function* () {
+    const now = DateTime.formatIso(DateTime.nowUnsafe());
+    return {
+      ...planner,
+      requirements: yield* requirementsForPhase(planner.phase, observation.inventory, strategy, {
+        reusablePortalAvailable:
+          checkpoint !== undefined && hasReusablePortalCandidate(checkpoint, observation),
+        bedUnavailable: checkpoint !== undefined && bedSearchExhausted(checkpoint, observation),
+        underground: isDeepUnderground(observation),
+        portalEyesNeeded: checkpoint?.memory.emptyPortalFrames,
+        portalRoomDistant: checkpoint !== undefined && isPortalRoomDistant(checkpoint, observation),
+      }),
+      updatedAt: now,
+    };
+  });
 }
 
 // A live run found no sheep near spawn and then went without a bed for hours

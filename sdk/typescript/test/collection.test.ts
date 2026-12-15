@@ -1,14 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { anyPack } from "@bufbuild/protobuf/wkt";
-import { createClient, createRouterTransport } from "@connectrpc/connect";
+import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Exit, Stream } from "effect";
 import { expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
 import { serveStream } from "./fake-rpc.js";
 
 import { SoulFireBot } from "../src/client.js";
-import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
-import { BotService } from "../src/generated/soulfire/bot_pb.js";
 import {
   BotTaskService,
   BotTaskStatus,
@@ -54,13 +52,7 @@ effectTest.each([true, false])(
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance",
-        "bot",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(BotTaskService, transport),
-      );
+      const bot = new SoulFireBot("instance", "bot", transport);
       const exit = yield* Effect.exit(
         bot.collect("#logs", { count: 8 }).pipe(Effect.timeout("100 millis")),
       );

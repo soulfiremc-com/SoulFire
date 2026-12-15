@@ -1,4 +1,3 @@
-import { throwPublished } from "./published.js";
 import { Effect } from "effect";
 import type { PluginApiDescriptor } from "./generated/soulfire/plugin_api_pb.js";
 import type {
@@ -64,10 +63,13 @@ export class CapabilitySet {
     return (this.#revisions.get(capability) ?? 0) >= minimumRevision;
   }
 
-  public require(capability: string, minimumRevision = 1): void {
-    if (!this.supports(capability, minimumRevision)) {
-      throwPublished(new SoulFireCapabilityError(capability));
-    }
+  public require(
+    capability: string,
+    minimumRevision = 1,
+  ): Effect.Effect<void, SoulFireCapabilityError> {
+    return this.supports(capability, minimumRevision)
+      ? Effect.void
+      : Effect.fail(new SoulFireCapabilityError(capability));
   }
 
   public revision(capability: string): number | undefined {
@@ -85,17 +87,6 @@ export interface ConnectionMetadata {
   readonly capabilities: CapabilitySet;
   readonly plugins: readonly PluginApiDescriptor[];
   readonly limits: ReadonlyMap<string, bigint>;
-}
-
-/** The Effect form of `CapabilitySet.require` for SDK code. */
-export function requireCapability(
-  capabilities: CapabilitySet,
-  capability: string,
-  minimumRevision = 1,
-): Effect.Effect<void, SoulFireCapabilityError> {
-  return capabilities.supports(capability, minimumRevision)
-    ? Effect.void
-    : Effect.fail(new SoulFireCapabilityError(capability));
 }
 
 export function connectionMetadata(

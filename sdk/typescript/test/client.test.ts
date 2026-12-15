@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { createClient, createRouterTransport } from "@connectrpc/connect";
+import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Random, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
@@ -41,7 +41,51 @@ import {
   InstanceLiveService,
   type WatchInstanceEventsRequest,
 } from "../src/generated/soulfire/instance_live_pb.js";
+import { LoginService } from "../src/generated/soulfire/login_pb.js";
+import { SdkService } from "../src/generated/soulfire/sdk_pb.js";
 import { InstanceService } from "../src/generated/soulfire/instance_pb.js";
+
+effectTest("metadata and revision checks follow the login handshake", () =>
+  Effect.gen(function* () {
+    const transport = createRouterTransport(({ service }) => {
+      service(LoginService, {
+        emailCode() {
+          return { next: { case: "success", value: { token: "session-token" } } };
+        },
+      });
+      service(SdkService, {
+        handshake() {
+          return {
+            serverId: "test-server",
+            apiVersion: { major: 1 },
+            identity: { username: "test-user" },
+            capabilities: [{ id: "plugin.rpc.v1", revision: 2 }],
+          };
+        },
+      });
+    });
+    const client = yield* SoulFire.unauthenticated({
+      baseUrl: "https://soulfire.example.com",
+      transport,
+    });
+    const requireConnection = client.requireConnection();
+    expect(client.isConnected()).toBe(false);
+    expect(client.plugins).toBeUndefined();
+    const before = yield* Effect.flip(requireConnection);
+    expect(before._tag).toBe("SoulFireStateError");
+    yield* client.completeLogin("flow", "123456");
+    const connected = yield* requireConnection;
+    expect(connected.identity.username).toBe("test-user");
+    expect(connected.server.id).toBe("test-server");
+    expect(connected.plugins).toBeDefined();
+    yield* connected.capabilities.require("plugin.rpc.v1", 2);
+    const unsupported = yield* Effect.flip(connected.capabilities.require("plugin.rpc.v1", 3));
+    expect(unsupported).toMatchObject({
+      _tag: "SoulFireCapabilityError",
+      capability: "plugin.rpc.v1",
+    });
+  }),
+);
 
 describe("SoulFireBot", () => {
   effectTest("waits for a usable player snapshot instead of runtime startup", () =>
@@ -83,12 +127,7 @@ describe("SoulFireBot", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       const status = yield* bot.waitForOnline();
       expect(status.runtimeState).toBe(BotRuntimeState.RUNNING);
     }),
@@ -105,12 +144,7 @@ describe("SoulFireBot", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* Stream.runHead(bot.events());
       expect(received).toMatchObject({
         instanceId: "instance-id",
@@ -143,12 +177,7 @@ describe("SoulFireBot", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.sendChat("hello");
       expect(received).toMatchObject({
         instanceId: "instance-id",
@@ -185,12 +214,7 @@ describe("SoulFireBot", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.interactBlock({
         position: { x: 1, y: 64, z: 2 },
         face: BlockFace.NORTH,
@@ -250,12 +274,7 @@ describe("SoulFireBot", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.attackEntity({
         entityId: 42,
         connectionEpoch: "00000000-0000-0000-0000-000000000042",
@@ -323,14 +342,18 @@ describe("SoulFireBot", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       const lease = yield* bot.acquireControl();
+      expect(lease.value?.token).toBe("lease-token");
       yield* bot.sendChat("leased");
+      const renew = lease.renew();
+      yield* lease.release();
+      expect(lease.value).toBeUndefined();
+      const released = yield* Effect.flip(renew);
+      expect(released).toMatchObject({
+        _tag: "SoulFireStateError",
+        message: "The bot control lease has been released",
+      });
       yield* lease.release();
       yield* bot.sendChat("unleased");
       expect(actionTokens).toStrictEqual(["lease-token", null]);
@@ -360,12 +383,7 @@ describe("SoulFireBot", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.clickContainerButton(1);
       yield* bot.acquireControl();
       yield* bot.clickContainerButton(2);
@@ -436,12 +454,7 @@ describe("SoulFireBot", () => {
           },
         });
       });
-      const bot = new SoulFireBot(
-        "instance-id",
-        "bot-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-      );
+      const bot = new SoulFireBot("instance-id", "bot-id", transport);
       yield* bot.updateSign({
         position: { dimension: "minecraft:overworld", x: 1, y: 64, z: 2 },
         frontText: true,
@@ -589,12 +602,7 @@ describe("SoulFireInstance", () => {
           },
         });
       });
-      const instance = new SoulFireInstance(
-        "instance-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(InstanceService, transport),
-      );
+      const instance = new SoulFireInstance("instance-id", transport);
       yield* instance.start({ count: 1 }).pipe(
         Effect.provideService(Random.Random, {
           nextDoubleUnsafe: () => 0,
@@ -642,12 +650,7 @@ describe("SoulFireInstance", () => {
           },
         });
       });
-      const instance = new SoulFireInstance(
-        "instance-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(InstanceService, transport),
-      );
+      const instance = new SoulFireInstance("instance-id", transport);
       yield* instance.restart();
       expect(received).toMatchObject({
         instanceId: "instance-id",

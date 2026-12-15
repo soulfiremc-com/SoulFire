@@ -1,14 +1,12 @@
 import { create } from "@bufbuild/protobuf";
 import { anyUnpack } from "@bufbuild/protobuf/wkt";
-import { createClient, createRouterTransport } from "@connectrpc/connect";
+import { createRouterTransport } from "@connectrpc/connect";
 import { Effect, Stream } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
 import { serveStream } from "./fake-rpc.js";
 
 import { SoulFireBot } from "../src/client.js";
-import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
-import { BotService } from "../src/generated/soulfire/bot_pb.js";
 import {
   BotTaskEventSchema,
   BotTaskSchema,
@@ -46,13 +44,7 @@ function testBot(): { bot: SoulFireBot; requests: StartBotTaskRequest[] } {
       },
     });
   });
-  const bot = new SoulFireBot(
-    "instance-id",
-    "bot-id",
-    createClient(BotService, transport),
-    createClient(BotLiveService, transport),
-    createClient(BotTaskService, transport),
-  );
+  const bot = new SoulFireBot("instance-id", "bot-id", transport);
   return { bot, requests };
 }
 

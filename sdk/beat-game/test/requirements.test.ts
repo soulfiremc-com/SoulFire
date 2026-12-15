@@ -1,3 +1,5 @@
+import assert from "node:assert/strict";
+import { Result } from "effect";
 import { describe, expect, it } from "bun:test";
 
 import {
@@ -5,10 +7,16 @@ import {
   defaultBeatGameStrategy,
   fastBeatGameStrategy,
   PortalStrategy,
-  requirementsForPhase,
+  requirementsForPhase as evaluate,
 } from "../src/index.js";
 import { observation } from "./fixtures.js";
 import { arrayContaining } from "./matchers.js";
+
+function requirementsForPhase(...args: Parameters<typeof evaluate>) {
+  const result = evaluate(...args);
+  assert.ok(Result.isSuccess(result));
+  return result.success;
+}
 
 const goldBootsSatisfied = (remainingDurability: number, count = 1) =>
   requirementsForPhase(
@@ -685,4 +693,13 @@ describe("beat-game requirements", () => {
       satisfied: false,
     });
   });
+});
+
+it("reports invalid target counts instead of returning a partial plan", () => {
+  const result = evaluate(BeatGamePhase.PREPARE_OVERWORLD, observation({}).inventory, {
+    ...defaultBeatGameStrategy,
+    targetLogCount: Number.NaN,
+  });
+  assert.ok(Result.isFailure(result));
+  expect(result.failure.message).toContain("logs.target");
 });

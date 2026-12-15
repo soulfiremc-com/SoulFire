@@ -19,6 +19,20 @@ const temporaryDirectory = Effect.gen(function* () {
 });
 
 describe("beat-game checkpoint stores", () => {
+  effectTest("rejects invalid lock durations before opening the store", () =>
+    Effect.gen(function* () {
+      for (const options of [
+        { lockTimeoutMs: 0 },
+        { staleLockMs: 1.5 },
+        { lockTimeoutMs: Infinity },
+      ]) {
+        const error = yield* Effect.flip(JsonFileBeatGameCheckpointStore.make("unused", options));
+        expect(error._tag).toBe("CheckpointOptionsError");
+        expect(error.option).toBe("staleLockMs" in options ? "staleLockMs" : "lockTimeoutMs");
+      }
+    }),
+  );
+
   effectTest("enforces compare-and-set revisions and returns defensive copies", () =>
     Effect.gen(function* () {
       const store = new InMemoryBeatGameCheckpointStore();
@@ -43,7 +57,7 @@ describe("beat-game checkpoint stores", () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* temporaryDirectory;
-        const store = new JsonFileBeatGameCheckpointStore(directory);
+        const store = yield* JsonFileBeatGameCheckpointStore.make(directory);
         const initial = checkpoint(BeatGamePhase.LOCATE_STRONGHOLD);
 
         yield* store.save(initial, undefined);
@@ -73,7 +87,9 @@ describe("beat-game checkpoint stores", () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* temporaryDirectory;
-        const store = new JsonFileBeatGameCheckpointStore(directory, { lockTimeoutMs: 100 });
+        const store = yield* JsonFileBeatGameCheckpointStore.make(directory, {
+          lockTimeoutMs: 100,
+        });
         const initial = checkpoint(BeatGamePhase.LOCATE_STRONGHOLD);
         yield* store.save(initial, undefined);
         const checkpointFile = (yield* fs.readDirectory(directory)).find((file) =>
@@ -88,7 +104,9 @@ describe("beat-game checkpoint stores", () => {
         expect(blocked.cause).toBeInstanceOf(Error);
         expect(String(blocked.cause)).toContain("Timed out waiting for checkpoint lock");
 
-        const staleStore = new JsonFileBeatGameCheckpointStore(directory, { staleLockMs: 1 });
+        const staleStore = yield* JsonFileBeatGameCheckpointStore.make(directory, {
+          staleLockMs: 1,
+        });
         const recovered = yield* Effect.sleep("10 millis").pipe(
           Effect.andThen(staleStore.save({ ...initial, revision: 2 }, 1)),
         );
@@ -106,7 +124,7 @@ describe("beat-game checkpoint stores", () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const directory = yield* temporaryDirectory;
-        const store = new JsonFileBeatGameCheckpointStore(directory);
+        const store = yield* JsonFileBeatGameCheckpointStore.make(directory);
         const initial = checkpoint(BeatGamePhase.LOCATE_STRONGHOLD);
         yield* store.save(initial, undefined);
         const file = (yield* fs.readDirectory(directory)).find((entry) => entry.endsWith(".json"));

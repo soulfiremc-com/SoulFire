@@ -13,7 +13,6 @@ import {
   validateCheckpointRevision,
   type BeatGameCheckpointStore,
 } from "./stores.js";
-import { throwPublished } from "./published.js";
 import { randomUuid } from "./uuid.js";
 
 export interface JsonFileCheckpointStoreOptions {
@@ -35,15 +34,43 @@ const encodeCheckpointJson = Schema.encodeEffect(CheckpointJson);
 
 const LOCK_RETRY_DELAY = "50 millis";
 
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError creates a class.
+export class CheckpointOptionsError extends Schema.TaggedError<
+  CheckpointOptionsError,
+  { readonly brand: unique symbol }
+>()("CheckpointOptionsError", {
+  option: Schema.Literals(["lockTimeoutMs", "staleLockMs"]),
+}) {
+  public override get message() {
+    return `${this.option} must be a positive safe integer`;
+  }
+}
+
 export class JsonFileBeatGameCheckpointStore implements BeatGameCheckpointStore {
   private readonly directory: string;
   readonly #lockTimeoutMs: number;
   readonly #staleLockMs: number;
 
-  public constructor(directory: string, options: JsonFileCheckpointStoreOptions = {}) {
+  private constructor(directory: string, lockTimeoutMs: number, staleLockMs: number) {
     this.directory = directory;
-    this.#lockTimeoutMs = positiveInteger(options.lockTimeoutMs ?? 5000, "lockTimeoutMs");
-    this.#staleLockMs = positiveInteger(options.staleLockMs ?? 30_000, "staleLockMs");
+    this.#lockTimeoutMs = lockTimeoutMs;
+    this.#staleLockMs = staleLockMs;
+  }
+
+  public static make(directory: string, options: JsonFileCheckpointStoreOptions = {}) {
+    return Effect.gen(function* () {
+      const lockTimeoutMs = options.lockTimeoutMs ?? 5000;
+      const staleLockMs = options.staleLockMs ?? 30_000;
+      for (const [name, value] of [
+        ["lockTimeoutMs", lockTimeoutMs],
+        ["staleLockMs", staleLockMs],
+      ] as const) {
+        if (!Number.isSafeInteger(value) || value <= 0) {
+          return yield* CheckpointOptionsError.make({ option: name });
+        }
+      }
+      return new JsonFileBeatGameCheckpointStore(directory, lockTimeoutMs, staleLockMs);
+    });
   }
 
   public readonly load = (
@@ -272,10 +299,4 @@ function syncDirectory(directory: string): Effect.Effect<void, CheckpointFileErr
       () => Effect.void,
     ),
   );
-}
-
-function positiveInteger(value: number, name: string): number {
-  return !Number.isSafeInteger(value) || value <= 0
-    ? throwPublished(new RangeError(`${name} must be a positive safe integer`))
-    : value;
 }

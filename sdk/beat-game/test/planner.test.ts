@@ -1,14 +1,22 @@
+import assert from "node:assert/strict";
+import { Result } from "effect";
 import { describe, expect, it } from "bun:test";
 
 import {
   BeatGamePhase,
-  decideBeatGameAction,
+  decideBeatGameAction as evaluate,
   defaultBeatGameStrategy,
   fastBeatGameStrategy,
   PortalStrategy,
 } from "../src/index.js";
 import { blockObservation, checkpoint, observation } from "./fixtures.js";
 import { stringMatching } from "./matchers.js";
+
+function decideBeatGameAction(...args: Parameters<typeof evaluate>) {
+  const result = evaluate(...args);
+  assert.ok(Result.isSuccess(result));
+  return result.success;
+}
 
 describe("beat-game planner", () => {
   it("goes back through the portal after waking in the Overworld mid-fight", () => {

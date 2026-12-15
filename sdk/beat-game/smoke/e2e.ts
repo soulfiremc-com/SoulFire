@@ -699,7 +699,7 @@ const program = Effect.scoped(
       yield* record("bot-provisioned", { player });
       yield* controlEndEncounter(fixture, botName, bot).pipe(Effect.forkScoped);
     }
-    const checkpointStore = new JsonFileBeatGameCheckpointStore(
+    const checkpointStore = yield* JsonFileBeatGameCheckpointStore.make(
       path.join(artifactDirectory, "checkpoints"),
     );
     const environmentSession = yield* bot.observe({
@@ -1354,6 +1354,13 @@ const program = Effect.scoped(
                 ],
                 limit: debugApiTimelineEntries,
               });
+              const nextIfReplanned = yield* Effect.fromResult(
+                decideBeatGameAction({
+                  checkpoint: snapshot.checkpoint,
+                  observation,
+                  strategy: beatGameStrategy,
+                }),
+              );
               return {
                 analysis: buildSmokeStuckDiagnostics({
                   capturedAt,
@@ -1366,11 +1373,7 @@ const program = Effect.scoped(
                   checkpoint: snapshot.checkpoint,
                   observation,
                   strategy: beatGameStrategy,
-                  nextIfReplanned: decideBeatGameAction({
-                    checkpoint: snapshot.checkpoint,
-                    observation,
-                    strategy: beatGameStrategy,
-                  }),
+                  nextIfReplanned,
                 }),
                 player: observation.player,
                 inventory: observation.inventory,
@@ -1416,11 +1419,13 @@ const program = Effect.scoped(
               );
               const finalPlayer = yield* bot.world.player();
               const planner = snapshot.checkpoint.planner;
-              const nextIfReplanned = decideBeatGameAction({
-                checkpoint: snapshot.checkpoint,
-                observation,
-                strategy: beatGameStrategy,
-              });
+              const nextIfReplanned = yield* Effect.fromResult(
+                decideBeatGameAction({
+                  checkpoint: snapshot.checkpoint,
+                  observation,
+                  strategy: beatGameStrategy,
+                }),
+              );
               const spatial = summarizeSmokeSpatialDiagnostics(
                 buildSmokeSpatialDiagnostics({
                   origin,
@@ -1524,16 +1529,19 @@ const program = Effect.scoped(
                 concurrency: "unbounded",
               });
               const planner = snapshot.checkpoint.planner;
+              const nextIfReplanned = yield* Effect.fromResult(
+                decideBeatGameAction({
+                  checkpoint: snapshot.checkpoint,
+                  observation,
+                  strategy: beatGameStrategy,
+                }),
+              );
               return {
                 ...buildSmokeDecisionDiagnostics({
                   checkpoint: snapshot.checkpoint,
                   observation,
                   strategy: beatGameStrategy,
-                  nextIfReplanned: decideBeatGameAction({
-                    checkpoint: snapshot.checkpoint,
-                    observation,
-                    strategy: beatGameStrategy,
-                  }),
+                  nextIfReplanned,
                 }),
                 activity: queryCurrentDecisionActivity(debugTimeline, planner.currentAction, 250),
                 environment: summarizeSmokeEnvironment(debugSession?.state.environment),
@@ -2655,7 +2663,7 @@ function captureSmokeDiagnostics(
   }>,
 ): Effect.Effect<
   unknown,
-  BeatGameDriverError | BeatGameError | SmokeDebugRequestError | SoulFireOperationError
+  BeatGameDriverError | BeatGameError | SmokeDebugRequestError | SoulFireOperationError | TypeError
 > {
   const { debugTimeline } = options;
   return Effect.gen(function* () {
@@ -2699,11 +2707,13 @@ function captureSmokeDiagnostics(
     const completedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const planner = snapshot.checkpoint.planner;
     const finalPosition = finalPlayer.position ?? origin;
-    const nextIfReplanned = decideBeatGameAction({
-      checkpoint: snapshot.checkpoint,
-      observation,
-      strategy: options.strategy,
-    });
+    const nextIfReplanned = yield* Effect.fromResult(
+      decideBeatGameAction({
+        checkpoint: snapshot.checkpoint,
+        observation,
+        strategy: options.strategy,
+      }),
+    );
     return {
       run: {
         runId: snapshot.checkpoint.runId,

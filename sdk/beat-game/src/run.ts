@@ -1428,14 +1428,18 @@ export function beatGameWithDriver(
     const initializedAtIso = DateTime.formatIso(initializedAt);
     const initial =
       restored === undefined
-        ? createInitialCheckpoint(
-            runId,
-            teamId,
-            driver,
-            member.role,
-            observation,
-            strategy,
-            initializedAtIso,
+        ? yield* checkedPlan(
+            createInitialCheckpoint(
+              runId,
+              teamId,
+              driver,
+              member.role,
+              observation,
+              strategy,
+              initializedAtIso,
+            ),
+            { runId, instanceId: driver.instanceId, botId: driver.botId },
+            BeatGamePhase.PREPARE_OVERWORLD,
           )
         : adoptRestoredCheckpoint(restored, driver, member.role, observation, initializedAtIso);
     const stored = yield* store.save(initial, restored?.revision);
@@ -1698,16 +1702,14 @@ function runLoop(state: RunState): Effect.Effect<BeatGameResult, BeatGameError> 
         const recovered = shouldRepairCatastrophicInventoryLoss(current, observation, now)
           ? resetAfterCatastrophicInventoryLoss(current, observation, now)
           : current;
-        return {
-          ...recovered,
-          connectionEpoch: observation.player.connectionEpoch,
-          planner: plannerWithObservation(
-            recovered.planner,
-            observation,
-            state.strategy,
-            recovered,
-          ),
-        };
+        return Result.map(
+          plannerWithObservation(recovered.planner, observation, state.strategy, recovered),
+          (planner) => ({
+            ...recovered,
+            connectionEpoch: observation.player.connectionEpoch,
+            planner,
+          }),
+        );
       });
       yield* emit(state, {
         type: "observation-recorded",
@@ -1772,11 +1774,15 @@ function runLoop(state: RunState): Effect.Effect<BeatGameResult, BeatGameError> 
           Effect.catchTag("BeatGameDriverError", () => Effect.void),
         );
       }
-      const decision = decideBeatGameAction({
+      const decision = yield* checkedPlan(
+        decideBeatGameAction({
+          checkpoint,
+          observation,
+          strategy: state.strategy,
+        }),
         checkpoint,
-        observation,
-        strategy: state.strategy,
-      });
+        checkpoint.planner.phase,
+      );
       if (decision.type === "advance-phase") {
         yield* advancePhase(state, decision.to);
         continue;
@@ -3794,29 +3800,27 @@ function runDecisionWithRetry(
                       "fresh observation confirmed completion before retry",
                       now,
                     );
-                    return {
-                      ...completed,
-                      connectionEpoch: fresh.player.connectionEpoch,
-                      lastStableAction: stableActionResult(
-                        action,
-                        actionCheckpoint,
-                        fresh,
-                        "OBSERVATION_AFTER_UNCERTAIN_RESULT",
-                        now,
-                      ),
-                      planner: withoutCurrentAction({
-                        ...plannerWithObservation(
-                          completed.planner,
+                    return Result.map(
+                      plannerWithObservation(completed.planner, fresh, state.strategy, completed),
+                      (planner) => ({
+                        ...completed,
+                        connectionEpoch: fresh.player.connectionEpoch,
+                        lastStableAction: stableActionResult(
+                          action,
+                          actionCheckpoint,
                           fresh,
-                          state.strategy,
-                          completed,
+                          "OBSERVATION_AFTER_UNCERTAIN_RESULT",
+                          now,
                         ),
-                        retryCount: 0,
-                        completedActions: [...completed.planner.completedActions, action].slice(
-                          -128,
-                        ),
+                        planner: withoutCurrentAction({
+                          ...planner,
+                          retryCount: 0,
+                          completedActions: [...completed.planner.completedActions, action].slice(
+                            -128,
+                          ),
+                        }),
                       }),
-                    };
+                    );
                   });
                   yield* emit(state, {
                     type: "action-succeeded",
@@ -23651,14 +23655,42 @@ function isoAt(epochMillis: number): string {
   return DateTime.formatIso(DateTime.makeUnsafe(epochMillis));
 }
 
+function checkedPlan<A>(
+  result: Result.Result<A, TypeError>,
+  context: Pick<BeatGameCheckpoint, "runId" | "instanceId" | "botId">,
+  phase: BeatGamePhase,
+) {
+  return Effect.fromResult(result).pipe(
+    Effect.mapError(
+      (cause) =>
+        new BeatGameProtocolError({
+          runId: context.runId,
+          instanceId: context.instanceId,
+          botId: context.botId,
+          phase,
+          action: "plan",
+          retryable: false,
+          message: cause.message,
+          cause,
+        }),
+    ),
+  );
+}
+
 function persist(
   state: RunState,
-  update: (checkpoint: BeatGameCheckpoint, now: string) => BeatGameCheckpoint,
+  update: (
+    checkpoint: BeatGameCheckpoint,
+    now: string,
+  ) => BeatGameCheckpoint | Result.Result<BeatGameCheckpoint, TypeError>,
 ): Effect.Effect<BeatGameCheckpoint, BeatGameError> {
   return Effect.gen(function* () {
     const current = yield* Ref.get(state.checkpoint);
     const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-    const updated = update(current, now);
+    const change = update(current, now);
+    const updated = Result.isResult(change)
+      ? yield* checkedPlan(change, current, current.planner.phase)
+      : change;
     const next: BeatGameCheckpoint = {
       ...updated,
       revision: current.revision + 1,
@@ -23917,43 +23949,37 @@ function createInitialCheckpoint(
   observation: BeatGameObservation,
   strategy: BeatGameStrategy,
   now: string,
-): BeatGameCheckpoint {
-  return {
-    schemaVersion: BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,
-    runId,
-    teamId,
-    instanceId: driver.instanceId,
-    botId: driver.botId,
-    role,
-    revision: 1,
-    connectionEpoch: observation.player.connectionEpoch,
-    planner: {
-      phase: BeatGamePhase.PREPARE_OVERWORLD,
-      status: BeatGameRunStatus.CREATED,
-      objective: objectiveForPhase(BeatGamePhase.PREPARE_OVERWORLD),
-      requirements: plannerWithObservation(
-        {
-          phase: BeatGamePhase.PREPARE_OVERWORLD,
-          status: BeatGameRunStatus.CREATED,
-          objective: objectiveForPhase(BeatGamePhase.PREPARE_OVERWORLD),
-          requirements: [],
-          retryCount: 0,
-          completedActions: [],
-          startedAt: now,
-          updatedAt: now,
-        },
-        observation,
-        strategy,
-      ).requirements,
-      retryCount: 0,
-      completedActions: [],
-      startedAt: now,
+): Result.Result<BeatGameCheckpoint, TypeError> {
+  return Result.map(
+    plannerWithObservation(
+      {
+        phase: BeatGamePhase.PREPARE_OVERWORLD,
+        status: BeatGameRunStatus.CREATED,
+        objective: objectiveForPhase(BeatGamePhase.PREPARE_OVERWORLD),
+        requirements: [],
+        retryCount: 0,
+        completedActions: [],
+        startedAt: now,
+        updatedAt: now,
+      },
+      observation,
+      strategy,
+    ),
+    (planner) => ({
+      schemaVersion: BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,
+      runId,
+      teamId,
+      instanceId: driver.instanceId,
+      botId: driver.botId,
+      role,
+      revision: 1,
+      connectionEpoch: observation.player.connectionEpoch,
+      planner: { ...planner, updatedAt: now },
+      memory: emptyBeatGameWorldMemory(),
+      createdAt: now,
       updatedAt: now,
-    },
-    memory: emptyBeatGameWorldMemory(),
-    createdAt: now,
-    updatedAt: now,
-  };
+    }),
+  );
 }
 
 function validateRestoredCheckpoint(

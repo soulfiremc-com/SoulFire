@@ -98,7 +98,10 @@ describe("SoulFire", () => {
       });
       expect(soulfire.server.id).toBe("server-id");
       expect(soulfire.capabilities.supports("plugin.rpc.v1")).toBe(true);
-      expect(soulfire.plugins.requireDescriptor("example").apiMajorVersion).toBe(1);
+      const exampleDescriptor = yield* Effect.fromResult(
+        soulfire.plugins.requireDescriptor("example"),
+      );
+      expect(exampleDescriptor.apiMajorVersion).toBe(1);
       const example = yield* soulfire.plugins.require(examplePlugin);
       expect((yield* example.echo("instance-id", "hello")).message).toBe("hello");
       yield* soulfire.close();

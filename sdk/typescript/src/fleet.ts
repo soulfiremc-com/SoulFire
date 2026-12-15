@@ -5,7 +5,7 @@ import { Effect, Random, Record as EffectRecord, Result, Stream } from "effect";
 import { operationError, SoulFireStateError, type SoulFireOperationError } from "./errors.js";
 
 import type { SoulFireInstance } from "./client.js";
-import { requireCapability, type CapabilitySet } from "./connection.js";
+import type { CapabilitySet } from "./connection.js";
 import type {
   BotConnectionPhase,
   BotDesiredState,
@@ -273,9 +273,9 @@ export class SoulFireFleet {
             message: "Fleet capability selection requires a negotiated SoulFire connection",
           });
         }
-        yield* requireCapability(this.capabilities, capability).pipe(
-          Effect.mapError((cause) => operationError("fleet.select", cause)),
-        );
+        yield* this.capabilities
+          .require(capability)
+          .pipe(Effect.mapError((cause) => operationError("fleet.select", cause)));
       }
       const [entries, info] = yield* Effect.all(
         [this.instance.bots(options), this.instance.info(options)],

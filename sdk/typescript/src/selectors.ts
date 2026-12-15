@@ -1,4 +1,3 @@
-import { throwPublished } from "./published.js";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Effect, Result } from "effect";
 import { TaskInputError } from "./errors.js";
@@ -8,14 +7,6 @@ export type ItemSelectorInput = string | MessageInitShape<typeof ItemSelectorSch
 
 /** An item ID or a #tag, with the Minecraft namespace as the default. */
 export function itemSelector(
-  input: ItemSelectorInput,
-): MessageInitShape<typeof ItemSelectorSchema> {
-  const selector = parseItemSelector(input);
-  return Result.getOrElse(selector, (error) => throwPublished(new TypeError(error.message)));
-}
-
-/** The checked form of `itemSelector` for SDK code. */
-export function parseItemSelector(
   input: ItemSelectorInput,
 ): Result.Result<MessageInitShape<typeof ItemSelectorSchema>, TaskInputError> {
   if (typeof input !== "string") return Result.succeed(input);

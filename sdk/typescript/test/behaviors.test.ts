@@ -2,9 +2,13 @@ import { Context, Deferred, Effect, Exit, Schema } from "effect";
 import { describe, expect, expectTypeOf } from "bun:test";
 import { effectTest } from "./effect-test.js";
 import {
+  type BotBehavior,
   cleanup,
   defineBehavior,
   race,
+  repeat,
+  scopedLease,
+  timeout,
   retry,
   sequence,
   until,
@@ -14,6 +18,31 @@ import type { SoulFireBot } from "../src/index.js";
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unsafe-class-instance-assignment -- these combinator tests never call methods on the bot
 const effectBot = {} as SoulFireBot;
 describe("Effect behavior combinators", () => {
+  effectTest("invalid options fail before starting a behavior or acquiring control", () =>
+    Effect.gen(function* () {
+      let started = 0;
+      const action = defineBehavior(() => {
+        started += 1;
+        return Effect.succeed(1);
+      });
+      const invalid: readonly (readonly [string, BotBehavior<number | readonly number[]>])[] = [
+        ["repeat", repeat(action, { times: 1.5 })],
+        ["retry", retry(action, { attempts: 0 })],
+        ["retry", retry(action, { delayMs: -1 })],
+        ["retry", retry(action, { backoff: 0 })],
+        ["retry", retry(action, { maximumDelayMs: Infinity })],
+        ["timeout", timeout(action, Number.NaN)],
+        ["until", until(action, () => true, { maximumIterations: 0 })],
+        ["scopedLease", scopedLease(action, -1)],
+      ];
+      for (const [behavior, invalidAction] of invalid) {
+        const failure = yield* Effect.flip(invalidAction.run(effectBot));
+        expect(failure).toMatchObject({ _tag: "SoulFireBehaviorError", behavior });
+      }
+      expect(started).toBe(0);
+    }),
+  );
+
   effectTest("composes typed results, retries failures, and races for first success", () =>
     Effect.gen(function* () {
       let attempts = 0;

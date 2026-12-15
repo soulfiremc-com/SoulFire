@@ -1,4 +1,3 @@
-import { throwPublished } from "./published.js";
 import {
   createFileRegistry,
   fromBinary,
@@ -18,7 +17,12 @@ import { FileDescriptorSetSchema } from "@bufbuild/protobuf/wkt";
 import { createClient, type CallOptions, type Client, type Transport } from "@connectrpc/connect";
 import { createAsyncIterable } from "@connectrpc/connect/protocol";
 import { Effect, Result, Stream } from "effect";
-import { operationError, SoulFirePluginError, type SoulFireOperationError } from "./errors.js";
+import {
+  operationError,
+  SoulFirePluginError,
+  SoulFireValidationError,
+  type SoulFireOperationError,
+} from "./errors.js";
 import { rpc, rpcStream, withSignal } from "./transport.js";
 
 import {
@@ -53,7 +57,10 @@ export interface ReflectivePluginEvent {
 export interface SoulFirePluginModule<T extends SoulFireExtension> {
   readonly pluginId: string;
   readonly isCompatible?: (descriptor: PluginApiDescriptor) => boolean;
-  create: (catalog: PluginCatalog, descriptor: PluginApiDescriptor) => T;
+  create: (
+    catalog: PluginCatalog,
+    descriptor: PluginApiDescriptor,
+  ) => Result.Result<T, SoulFirePluginError>;
 }
 
 // oxlint-disable-next-line effecttsgo/extends-native-error -- SoulFirePluginNotFoundError is a published @soulfiremc/sdk export; changing its base class or constructor would break callers
@@ -356,11 +363,9 @@ export class PluginCatalog {
     return this.#plugins.get(pluginId);
   }
 
-  public requireDescriptor(pluginId: string): PluginApiDescriptor {
-    return Result.getOrElse(this.#descriptor(pluginId), (error) => throwPublished(error));
-  }
-
-  #descriptor(pluginId: string): Result.Result<PluginApiDescriptor, SoulFirePluginNotFoundError> {
+  public requireDescriptor(
+    pluginId: string,
+  ): Result.Result<PluginApiDescriptor, SoulFirePluginNotFoundError> {
     const descriptor = this.get(pluginId);
     return descriptor === undefined
       ? Result.fail(new SoulFirePluginNotFoundError(pluginId))
@@ -370,41 +375,58 @@ export class PluginCatalog {
   public require<T extends SoulFireExtension>(
     module: SoulFirePluginModule<T>,
   ): Effect.Effect<T, SoulFirePluginError> {
-    return Effect.gen({ self: this }, function* () {
-      const descriptor = yield* Effect.fromResult(this.#descriptor(module.pluginId));
-      if (module.isCompatible !== undefined && !module.isCompatible(descriptor)) {
-        return yield* Effect.fail(
-          new SoulFirePluginCompatibilityError(
-            module.pluginId,
-            "Installed plugin is incompatible with its SDK module",
-          ),
-        );
+    return Effect.suspend(() => {
+      const pluginId = module.pluginId;
+      const descriptor = this.requireDescriptor(pluginId);
+      if (Result.isFailure(descriptor)) {
+        return Effect.fail(new SoulFirePluginError({ pluginId, cause: descriptor.failure }));
       }
-      // create is plugin code and may throw, for example from catalog.service.
-      return yield* Effect.try({
-        try: () => module.create(this, descriptor),
-        catch: (cause) => new SoulFirePluginError({ pluginId: module.pluginId, cause }),
-      });
-    }).pipe(
-      Effect.mapError((cause) =>
-        cause instanceof SoulFirePluginError
-          ? cause
-          : new SoulFirePluginError({ pluginId: module.pluginId, cause }),
-      ),
-    );
+      // Third-party compatibility checks and factories can still throw.
+      return Effect.try({
+        try: () => {
+          if (module.isCompatible !== undefined && !module.isCompatible(descriptor.success)) {
+            return Result.fail(
+              new SoulFirePluginError({
+                pluginId,
+                cause: new SoulFirePluginCompatibilityError(
+                  pluginId,
+                  "Installed plugin is incompatible with its SDK module",
+                ),
+              }),
+            );
+          }
+          return module.create(this, descriptor.success);
+        },
+        catch: (cause) => new SoulFirePluginError({ pluginId, cause }),
+      }).pipe(Effect.flatMap(Effect.fromResult));
+    });
   }
 
-  public service<T extends DescService>(pluginId: string, service: T): Client<T> {
+  public service<T extends DescService>(
+    pluginId: string,
+    service: T,
+  ): Result.Result<Client<T>, SoulFirePluginError> {
     const descriptor = this.requireDescriptor(pluginId);
-    if (!descriptor.services.some((registered) => registered.fullName === service.typeName)) {
-      throwPublished(
-        new SoulFirePluginCompatibilityError(
+    if (Result.isFailure(descriptor)) {
+      return Result.fail(new SoulFirePluginError({ pluginId, cause: descriptor.failure }));
+    }
+    if (
+      !descriptor.success.services.some((registered) => registered.fullName === service.typeName)
+    ) {
+      return Result.fail(
+        new SoulFirePluginError({
           pluginId,
-          `Plugin ${pluginId} does not expose ${service.typeName}`,
-        ),
+          cause: new SoulFirePluginCompatibilityError(
+            pluginId,
+            `Plugin ${pluginId} does not expose ${service.typeName}`,
+          ),
+        }),
       );
     }
-    return createClient(service, this.#transport);
+    return Result.try({
+      try: () => createClient(service, this.#transport),
+      catch: (cause) => new SoulFirePluginError({ pluginId, cause }),
+    });
   }
 
   public refresh(
@@ -424,7 +446,7 @@ export class PluginCatalog {
     options?: CallOptions,
   ): Effect.Effect<Uint8Array, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const descriptor = yield* Effect.fromResult(this.#descriptor(pluginId)).pipe(
+      const descriptor = yield* Effect.fromResult(this.requireDescriptor(pluginId)).pipe(
         Effect.mapError((cause) => operationError("PluginCatalog.descriptorSet", cause)),
       );
       const response = yield* rpc("PluginCatalog.descriptorSet", (signal) =>
@@ -462,7 +484,7 @@ export class PluginCatalog {
     options?: CallOptions,
   ): Effect.Effect<ReflectivePlugin, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const descriptor = yield* Effect.fromResult(this.#descriptor(pluginId)).pipe(
+      const descriptor = yield* Effect.fromResult(this.requireDescriptor(pluginId)).pipe(
         Effect.mapError((cause) => operationError("PluginCatalog.reflective", cause)),
       );
       const cached = this.#reflective.get(pluginId);
@@ -540,7 +562,7 @@ export class PluginCatalog {
     return Stream.unwrap(
       Effect.gen({ self: this }, function* () {
         const typeUrl = typeUrlFor(schema);
-        const descriptor = yield* Effect.fromResult(this.#descriptor(pluginId)).pipe(
+        const descriptor = yield* Effect.fromResult(this.requireDescriptor(pluginId)).pipe(
           Effect.mapError((cause) => operationError("PluginCatalog.typedEvents", cause)),
         );
         const eventTypeUrls = new Set([
@@ -688,10 +710,25 @@ export interface SoulFireExtension {
 }
 export function defineSoulFirePlugin<T extends SoulFireExtension>(
   module: SoulFirePluginModule<T>,
-): SoulFirePluginModule<T> {
-  if (module.pluginId.trim().length === 0)
-    throwPublished(new TypeError("SoulFire plugin modules require a non-empty pluginId"));
-  return Object.freeze(module);
+): Result.Result<SoulFirePluginModule<T>, SoulFireValidationError> {
+  const operation = "defineSoulFirePlugin";
+  if (typeof module.pluginId !== "string" || module.pluginId.trim().length === 0) {
+    return Result.fail(
+      new SoulFireValidationError({
+        operation,
+        message: "SoulFire plugin modules require a non-empty pluginId",
+      }),
+    );
+  }
+  return Result.try({
+    try: () => Object.freeze(module),
+    catch: (cause) =>
+      new SoulFireValidationError({
+        operation,
+        message: "Could not freeze SoulFire plugin module",
+        cause,
+      }),
+  });
 }
 
 const startTaskError = (cause: unknown) => operationError("ReflectivePlugin.startTask", cause);

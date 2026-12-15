@@ -1,4 +1,3 @@
-import { requirePublished } from "./published.js";
 import type { DescMessage, DescService, MessageInitShape } from "@bufbuild/protobuf";
 import {
   Code,
@@ -263,6 +262,15 @@ function normalizeBaseUrl(baseUrl: string): Result.Result<string, TypeError> {
     : Result.succeed(normalized);
 }
 
+/** Metadata and plugins become available together after a successful SDK handshake. */
+export interface ConnectedSoulFireClient extends SoulFireClient {
+  readonly server: ServerMetadata;
+  readonly identity: Readonly<SdkIdentity>;
+  readonly capabilities: CapabilitySet;
+  readonly limits: ReadonlyMap<string, bigint>;
+  readonly plugins: PluginCatalog;
+}
+
 /**
  * A scoped connection to a SoulFire server and its instances.
  *
@@ -277,20 +285,14 @@ function normalizeBaseUrl(baseUrl: string): Result.Result<string, TypeError> {
  * local process but leaves persistent server data and downloaded files in place.
  * @category Connection
  */
-function requiredClient<T>(client: T | undefined, service: string): T {
-  return requirePublished(client, `The ${service} service is unavailable`);
-}
-
 export class SoulFireClient {
   readonly #transport: Transport;
   readonly #instanceClient: Client<typeof InstanceService>;
   readonly #loginClient: Client<typeof LoginService>;
-  readonly #mcAuthClient: Client<typeof MCAuthService>;
   readonly #sdkClient: Client<typeof SdkService>;
   readonly #instanceScopes = new InstanceScopes();
   #localServer: LocalServerController | undefined;
-  #connection: ConnectionMetadata | undefined;
-  #plugins: PluginCatalog | undefined;
+  #connection: (ConnectionMetadata & { readonly catalog: PluginCatalog }) | undefined;
   #token: string | TokenProvider | undefined;
 
   private constructor(options: SoulFireOptions, localServer?: LocalServerController) {
@@ -325,7 +327,6 @@ export class SoulFireClient {
 
     this.#instanceClient = createClient(InstanceService, this.#transport);
     this.#loginClient = createClient(LoginService, this.#transport);
-    this.#mcAuthClient = createClient(MCAuthService, this.#transport);
     this.#sdkClient = createClient(SdkService, this.#transport);
   }
 
@@ -344,9 +345,9 @@ export class SoulFireClient {
    */
   public static connect(
     options: SoulFireOptions,
-  ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
+  ): Effect.Effect<ConnectedSoulFireClient, SoulFireConnectionError, Scope.Scope> {
     return SoulFireClient.unauthenticated(options).pipe(
-      Effect.tap((client) => client.#handshake(options)),
+      Effect.flatMap((client) => client.#handshake(options)),
       Effect.mapError((cause) =>
         cause instanceof SoulFireConnectionError ? cause : new SoulFireConnectionError({ cause }),
       ),
@@ -390,11 +391,11 @@ export class SoulFireClient {
   public static connectManaged(
     options: SoulFireOptions,
     localServer: LocalServerController,
-  ): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
+  ): Effect.Effect<ConnectedSoulFireClient, SoulFireConnectionError, Scope.Scope> {
     return Effect.acquireRelease(SoulFireClient.#create(options, localServer), (client) =>
       client.close(),
     ).pipe(
-      Effect.tap((client) => client.#handshake(options)),
+      Effect.flatMap((client) => client.#handshake(options)),
       Effect.mapError((cause) =>
         cause instanceof SoulFireConnectionError ? cause : new SoulFireConnectionError({ cause }),
       ),
@@ -415,27 +416,43 @@ export class SoulFireClient {
     return this.#localServer?.info;
   }
 
-  public get server(): ServerMetadata {
-    return this.#requireConnection().server;
+  /** True after connect or a successful login has negotiated the SDK version. */
+  public isConnected(): this is ConnectedSoulFireClient {
+    return this.#connection !== undefined;
   }
 
-  public get identity(): Readonly<SdkIdentity> {
-    return this.#requireConnection().identity;
-  }
-
-  public get capabilities(): CapabilitySet {
-    return this.#requireConnection().capabilities;
-  }
-
-  public get limits(): ReadonlyMap<string, bigint> {
-    return this.#requireConnection().limits;
-  }
-
-  public get plugins(): PluginCatalog {
-    return requirePublished(
-      this.#plugins,
-      "SoulFire connection has not completed its SDK handshake",
+  /** Check the connection when the Effect runs, including after a deferred login. */
+  public requireConnection(): Effect.Effect<ConnectedSoulFireClient, SoulFireStateError> {
+    return Effect.suspend(() =>
+      this.isConnected()
+        ? Effect.succeed(this)
+        : Effect.fail(
+            new SoulFireStateError({
+              operation: "SoulFire.requireConnection",
+              message: "SoulFire connection has not completed its SDK handshake",
+            }),
+          ),
     );
+  }
+
+  public get server(): ServerMetadata | undefined {
+    return this.#connection?.server;
+  }
+
+  public get identity(): Readonly<SdkIdentity> | undefined {
+    return this.#connection?.identity;
+  }
+
+  public get capabilities(): CapabilitySet | undefined {
+    return this.#connection?.capabilities;
+  }
+
+  public get limits(): ReadonlyMap<string, bigint> | undefined {
+    return this.#connection?.limits;
+  }
+
+  public get plugins(): PluginCatalog | undefined {
+    return this.#connection?.catalog;
   }
 
   public get admin(): SoulFireAdmin {
@@ -476,20 +493,8 @@ export class SoulFireClient {
   public instance(instanceId: string): SoulFireInstance {
     return new SoulFireInstance(
       instanceId,
-      createClient(BotService, this.#transport),
-      createClient(BotLiveService, this.#transport),
-      this.#instanceClient,
-      this.#mcAuthClient,
-      createClient(BotTaskService, this.#transport),
-      createClient(PathfinderService, this.#transport),
-      createClient(ChatService, this.#transport),
-      createClient(InventoryService, this.#transport),
-      createClient(RecipeService, this.#transport),
-      createClient(RegistryService, this.#transport),
-      createClient(WorldService, this.#transport),
-      createClient(BotProtocolService, this.#transport),
-      this.#connection?.capabilities,
-      createClient(InstanceLiveService, this.#transport),
+      this.#transport,
+      this.capabilities,
       this.#instanceScopes,
     );
   }
@@ -533,12 +538,10 @@ export class SoulFireClient {
     options: GetOrCreateInstanceOptions = {},
   ): Effect.Effect<SoulFireInstance, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      yield* Effect.try({
-        try: () => {
-          this.capabilities.require("instance.provisioning.v1");
-        },
-        catch: (cause) => operationError("SoulFire.getOrCreateInstance", cause),
-      });
+      const connection = yield* this.requireConnection();
+      yield* connection.capabilities
+        .require("instance.provisioning.v1")
+        .pipe(Effect.mapError((cause) => operationError("SoulFire.getOrCreateInstance", cause)));
       const response = yield* rpc("SoulFire.getOrCreateInstance", (signal) =>
         this.#instanceClient.getOrCreateInstance(
           { name, ...(options.server === undefined ? {} : { server: options.server }) },
@@ -633,14 +636,9 @@ export class SoulFireClient {
     );
   }
 
-  #requireConnection(): ConnectionMetadata {
-    return requirePublished(
-      this.#connection,
-      "SoulFire connection has not completed its SDK handshake",
-    );
-  }
-
-  #handshake(options: SoulFireOptions): Effect.Effect<void, SoulFireOperationError> {
+  #handshake(
+    options: SoulFireOptions,
+  ): Effect.Effect<ConnectedSoulFireClient, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
       const response = yield* rpc("SoulFire.handshake", (signal) =>
         this.#sdkClient.handshake(
@@ -659,10 +657,14 @@ export class SoulFireClient {
           { signal },
         ),
       );
-      this.#connection = yield* connectionMetadata(response).pipe(
+      const metadata = yield* connectionMetadata(response).pipe(
         Effect.mapError((cause) => operationError("SoulFire.handshake", cause)),
       );
-      this.#plugins = new PluginCatalog(this.#transport, this.#connection.plugins);
+      this.#connection = {
+        ...metadata,
+        catalog: new PluginCatalog(this.#transport, metadata.plugins),
+      };
+      return yield* this.requireConnection();
     });
   }
 }
@@ -679,57 +681,28 @@ export class SoulFireClient {
 export class SoulFireInstance extends GeneratedSoulFireInstance {
   public readonly id: string;
 
+  readonly #transport: Transport;
   readonly #botClient: Client<typeof BotService>;
-  readonly #botLiveClient: Client<typeof BotLiveService>;
   readonly #instanceClient: Client<typeof InstanceService>;
-  readonly #mcAuthClient: Client<typeof MCAuthService> | undefined;
-  readonly #taskClient: Client<typeof BotTaskService> | undefined;
-  readonly #pathfinderClient: Client<typeof PathfinderService> | undefined;
-  readonly #chatClient: Client<typeof ChatService> | undefined;
-  readonly #inventoryClient: Client<typeof InventoryService> | undefined;
-  readonly #recipeClient: Client<typeof RecipeService> | undefined;
-  readonly #registryClient: Client<typeof RegistryService> | undefined;
-  readonly #worldClient: Client<typeof WorldService> | undefined;
-  readonly #protocolClient: Client<typeof BotProtocolService> | undefined;
+  readonly #mcAuthClient: Client<typeof MCAuthService>;
+  readonly #instanceLiveClient: Client<typeof InstanceLiveService>;
   readonly #capabilities: CapabilitySet | undefined;
-  readonly #instanceLiveClient: Client<typeof InstanceLiveService> | undefined;
   readonly #instanceScopes: InstanceScopes;
 
   public constructor(
     id: string,
-    botClient: Client<typeof BotService>,
-    botLiveClient: Client<typeof BotLiveService>,
-    instanceClient: Client<typeof InstanceService>,
-    mcAuthClient?: Client<typeof MCAuthService>,
-    taskClient?: Client<typeof BotTaskService>,
-    pathfinderClient?: Client<typeof PathfinderService>,
-    chatClient?: Client<typeof ChatService>,
-    inventoryClient?: Client<typeof InventoryService>,
-    recipeClient?: Client<typeof RecipeService>,
-    registryClient?: Client<typeof RegistryService>,
-    worldClient?: Client<typeof WorldService>,
-    protocolClient?: Client<typeof BotProtocolService>,
+    transport: Transport,
     capabilities?: CapabilitySet,
-    instanceLiveClient?: Client<typeof InstanceLiveService>,
     instanceScopes: InstanceScopes = new InstanceScopes(),
   ) {
     super();
     this.id = id;
-
-    this.#botClient = botClient;
-    this.#botLiveClient = botLiveClient;
-    this.#taskClient = taskClient;
-    this.#pathfinderClient = pathfinderClient;
-    this.#instanceClient = instanceClient;
-    this.#mcAuthClient = mcAuthClient;
-    this.#chatClient = chatClient;
-    this.#inventoryClient = inventoryClient;
-    this.#recipeClient = recipeClient;
-    this.#registryClient = registryClient;
-    this.#worldClient = worldClient;
-    this.#protocolClient = protocolClient;
+    this.#transport = transport;
+    this.#botClient = createClient(BotService, transport);
+    this.#instanceClient = createClient(InstanceService, transport);
+    this.#mcAuthClient = createClient(MCAuthService, transport);
+    this.#instanceLiveClient = createClient(InstanceLiveService, transport);
     this.#capabilities = capabilities;
-    this.#instanceLiveClient = instanceLiveClient;
     this.#instanceScopes = instanceScopes;
   }
 
@@ -744,21 +717,7 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
    * @returns An unobserved handle. Call {@link SoulFireBot.connect} for scoped readiness.
    */
   public bot(botId: string): SoulFireBot {
-    return new SoulFireBot(
-      this.id,
-      botId,
-      this.#botClient,
-      this.#botLiveClient,
-      this.#taskClient,
-      this.#pathfinderClient,
-      this.#chatClient,
-      this.#inventoryClient,
-      this.#recipeClient,
-      this.#registryClient,
-      this.#worldClient,
-      this.#protocolClient,
-      this.#instanceScopes,
-    );
+    return new SoulFireBot(this.id, botId, this.#transport, this.#instanceScopes);
   }
 
   /**
@@ -919,27 +878,11 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
     filter: MessageInitShape<typeof InstanceEventFilterSchema> = DEFAULT_INSTANCE_EVENT_FILTER,
     options?: CallOptions,
   ): Stream.Stream<InstanceEvent, SoulFireOperationError> {
-    return Stream.unwrap(
-      Effect.gen({ self: this }, function* () {
-        if (this.#instanceLiveClient === undefined) {
-          return yield* Effect.fail(
-            operationError(
-              "SoulFireInstance.events",
-              new Error("The instance live service is unavailable"),
-            ),
-          );
-        }
-        const client = this.#instanceLiveClient;
-        return rpcStream("SoulFireInstance.events", (signal) =>
-          client.watchInstanceEvents(
-            {
-              instanceId: this.id,
-              filter,
-            },
-            withWatchSignal(options, signal),
-          ),
-        );
-      }),
+    return rpcStream("SoulFireInstance.events", (signal) =>
+      this.#instanceLiveClient.watchInstanceEvents(
+        { instanceId: this.id, filter },
+        withWatchSignal(options, signal),
+      ),
     );
   }
 
@@ -1097,18 +1040,37 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
   }
 
   protected override mcAuthServiceClient(): Client<typeof MCAuthService> {
-    return this.#requireMcAuthClient();
+    return this.#mcAuthClient;
   }
 
   protected override scopeValue(_source: "instance_id"): string {
     return this.id;
   }
+}
 
-  // The generated accessor runs inside a ConnectRPC call, where rpc turns the throw into a
-  // SoulFireRpcError. A remote client always passes this client; a hand-built instance may not.
-  #requireMcAuthClient(): Client<typeof MCAuthService> {
-    return requirePublished(this.#mcAuthClient, "Minecraft authentication is unavailable");
-  }
+// A fleet can own thousands of bot handles on one transport. Connect clients
+// are stateless, so keep one complete set for the lifetime of that transport.
+function createBotServiceClients(transport: Transport) {
+  return {
+    bot: createClient(BotService, transport),
+    live: createClient(BotLiveService, transport),
+    task: createClient(BotTaskService, transport),
+    pathfinder: createClient(PathfinderService, transport),
+    chat: createClient(ChatService, transport),
+    inventory: createClient(InventoryService, transport),
+    recipe: createClient(RecipeService, transport),
+    registry: createClient(RegistryService, transport),
+    world: createClient(WorldService, transport),
+    protocol: createClient(BotProtocolService, transport),
+  };
+}
+const clientsByTransport = new WeakMap<Transport, ReturnType<typeof createBotServiceClients>>();
+function botServiceClients(transport: Transport) {
+  const clients = clientsByTransport.get(transport);
+  if (clients) return clients;
+  const created = createBotServiceClients(transport);
+  clientsByTransport.set(transport, created);
+  return created;
 }
 
 /**
@@ -1116,7 +1078,7 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
  *
  * Obtain a handle through {@link SoulFireClient.createBot},
  * {@link SoulFireInstance.getOrCreateBot}, or {@link SoulFireInstance.bot}.
- * Direct construction requires RPC clients and is intended for transport integration.
+ * Direct construction requires a Connect transport and is intended for transport integration.
  *
  * @remarks
  * Call {@link connect} before reading {@link state}. Operations are lazy Effects
@@ -1128,16 +1090,7 @@ export class SoulFireInstance extends GeneratedSoulFireInstance {
 export class SoulFireBot extends GeneratedSoulFireBot {
   public readonly instanceId: string;
   public readonly id: string;
-  private readonly botClient: Client<typeof BotService>;
-  private readonly liveClient: Client<typeof BotLiveService>;
-  private readonly taskClient?: Client<typeof BotTaskService> | undefined;
-  private readonly pathfinderClient?: Client<typeof PathfinderService> | undefined;
-  private readonly chatClient?: Client<typeof ChatService> | undefined;
-  private readonly inventoryClient?: Client<typeof InventoryService> | undefined;
-  private readonly recipeClient?: Client<typeof RecipeService> | undefined;
-  private readonly registryClient?: Client<typeof RegistryService> | undefined;
-  private readonly worldClient?: Client<typeof WorldService> | undefined;
-  private readonly protocolClient?: Client<typeof BotProtocolService> | undefined;
+  readonly #clients: ReturnType<typeof botServiceClients>;
   private readonly instanceScopes: InstanceScopes;
 
   #controlToken: string | undefined;
@@ -1246,40 +1199,22 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   public constructor(
     instanceId: string,
     id: string,
-    botClient: Client<typeof BotService>,
-    liveClient: Client<typeof BotLiveService>,
-    taskClient?: Client<typeof BotTaskService>,
-    pathfinderClient?: Client<typeof PathfinderService>,
-    chatClient?: Client<typeof ChatService>,
-    inventoryClient?: Client<typeof InventoryService>,
-    recipeClient?: Client<typeof RecipeService>,
-    registryClient?: Client<typeof RegistryService>,
-    worldClient?: Client<typeof WorldService>,
-    protocolClient?: Client<typeof BotProtocolService>,
+    transport: Transport,
     instanceScopes: InstanceScopes = new InstanceScopes(),
   ) {
     super();
     this.instanceId = instanceId;
     this.id = id;
-    this.botClient = botClient;
-    this.liveClient = liveClient;
-    this.taskClient = taskClient;
-    this.pathfinderClient = pathfinderClient;
-    this.chatClient = chatClient;
-    this.inventoryClient = inventoryClient;
-    this.recipeClient = recipeClient;
-    this.registryClient = registryClient;
-    this.worldClient = worldClient;
-    this.protocolClient = protocolClient;
+    this.#clients = botServiceClients(transport);
     this.instanceScopes = instanceScopes;
   }
 
   protected override botServiceClient(): Client<typeof BotService> {
-    return this.botClient;
+    return this.#clients.bot;
   }
 
   protected override botLiveServiceClient(): Client<typeof BotLiveService> {
-    return this.liveClient;
+    return this.#clients.live;
   }
 
   protected override scopeValue(source: "bot_id" | "instance_id"): string {
@@ -1297,8 +1232,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
    * streams with cancellation tied to stream interruption by default.
    */
   public get tasks(): SoulFireTasks {
-    const taskClient = requirePublished(this.taskClient, "The bot task service is unavailable");
-    return new SoulFireTasks(this.instanceId, this.id, taskClient, (options) =>
+    return new SoulFireTasks(this.instanceId, this.id, this.#clients.task, (options) =>
       this.#actionOptions(options),
     );
   }
@@ -1332,19 +1266,14 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   }
 
   public get pathfinder(): SoulFirePathfinder {
-    return new SoulFirePathfinder(
-      this.instanceId,
-      this.id,
-      requiredClient(this.pathfinderClient, "pathfinder"),
-      this.tasks,
-    );
+    return new SoulFirePathfinder(this.instanceId, this.id, this.#clients.pathfinder, this.tasks);
   }
 
   public get chat(): SoulFireChat {
     return new SoulFireChat(
       this.instanceId,
       this.id,
-      requiredClient(this.chatClient, "chat"),
+      this.#clients.chat,
       (options) => this.#actionOptions(options),
       (filter, options) =>
         this.#session !== undefined && options === undefined
@@ -1354,45 +1283,29 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   }
 
   public get inventory(): SoulFireInventory {
-    return new SoulFireInventory(
-      this.instanceId,
-      this.id,
-      requiredClient(this.inventoryClient, "inventory"),
-      (options) => this.#actionOptions(options),
+    return new SoulFireInventory(this.instanceId, this.id, this.#clients.inventory, (options) =>
+      this.#actionOptions(options),
     );
   }
 
   public get recipes(): SoulFireRecipes {
-    return new SoulFireRecipes(
-      this.instanceId,
-      this.id,
-      requiredClient(this.recipeClient, "recipe"),
-      this.tasks,
-    );
+    return new SoulFireRecipes(this.instanceId, this.id, this.#clients.recipe, this.tasks);
   }
 
   public get registry(): SoulFireRegistry {
-    return new SoulFireRegistry(
-      this.instanceId,
-      this.id,
-      requiredClient(this.registryClient, "registry"),
-    );
+    return new SoulFireRegistry(this.instanceId, this.id, this.#clients.registry);
   }
 
   public get world(): SoulFireWorld {
-    return new SoulFireWorld(this.instanceId, this.id, requiredClient(this.worldClient, "world"));
+    return new SoulFireWorld(this.instanceId, this.id, this.#clients.world);
   }
 
   public get camera(): SoulFireCamera {
-    return new SoulFireCamera(this.instanceId, this.id, this.botClient);
+    return new SoulFireCamera(this.instanceId, this.id, this.#clients.bot);
   }
 
   public get protocol(): SoulFireProtocol {
-    return new SoulFireProtocol(
-      this.instanceId,
-      this.id,
-      requiredClient(this.protocolClient, "protocol"),
-    );
+    return new SoulFireProtocol(this.instanceId, this.id, this.#clients.protocol);
   }
 
   /**
@@ -1401,7 +1314,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   public start(options?: CallOptions): Effect.Effect<BotStatus, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
       const response = yield* rpc("SoulFireBot.start", (signal) =>
-        this.botClient.setBotsDesiredState(
+        this.#clients.bot.setBotsDesiredState(
           {
             instanceId: this.instanceId,
             botIds: [this.id],
@@ -1420,7 +1333,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   public stop(options?: CallOptions): Effect.Effect<BotStatus, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
       const response = yield* rpc("SoulFireBot.stop", (signal) =>
-        this.botClient.setBotsDesiredState(
+        this.#clients.bot.setBotsDesiredState(
           {
             instanceId: this.instanceId,
             botIds: [this.id],
@@ -1439,7 +1352,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   public restart(options?: CallOptions): Effect.Effect<BotStatus, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
       const response = yield* rpc("SoulFireBot.restart", (signal) =>
-        this.botClient.restartBots(
+        this.#clients.bot.restartBots(
           { instanceId: this.instanceId, botIds: [this.id] },
           withSignal(options, signal),
         ),
@@ -1531,7 +1444,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
     return Stream.unwrap(
       Effect.sync(() =>
         rpcStream("SoulFireBot.events", (signal) =>
-          this.liveClient.watchBotEvents(
+          this.#clients.live.watchBotEvents(
             {
               instanceId: this.instanceId,
               botId: this.id,
@@ -1562,7 +1475,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
     return BotSession.open(
       (request, callOptions) =>
         rpcStream("bot.observe", (signal) =>
-          this.liveClient.watchBotEvents(
+          this.#clients.live.watchBotEvents(
             { ...request, instanceId: this.instanceId, botId: this.id },
             withWatchSignal(callOptions, signal),
           ),
@@ -1633,7 +1546,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
     options?: CallOptions,
   ): Effect.Effect<BotRenderPovResponse, SoulFireOperationError> {
     return rpc("SoulFireBot.renderPov", (signal) =>
-      this.botClient.renderBotPov(
+      this.#clients.bot.renderBotPov(
         {
           instanceId: this.instanceId,
           botId: this.id,
@@ -1680,7 +1593,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
         );
       }
       const response = yield* rpc("SoulFireBot.acquireControl", (signal) =>
-        this.liveClient.acquireBotControl(
+        this.#clients.live.acquireBotControl(
           {
             instanceId: this.instanceId,
             botId: this.id,
@@ -1728,7 +1641,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   ): Effect.Effect<BotControlLease, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
       const response = yield* rpc("SoulFireBot.renewControl", (signal) =>
-        this.liveClient.renewBotControl(
+        this.#clients.live.renewBotControl(
           {
             instanceId: this.instanceId,
             botId: this.id,
@@ -1757,7 +1670,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
   ): Effect.Effect<void, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
       yield* rpc("SoulFireBot.releaseControl", (signal) =>
-        this.liveClient.releaseBotControl(
+        this.#clients.live.releaseBotControl(
           {
             instanceId: this.instanceId,
             botId: this.id,
@@ -1801,8 +1714,9 @@ export class SoulFireBotControlLease {
     this.#lease = lease;
   }
 
-  public get value(): BotControlLease {
-    return requirePublished(this.#lease, "The bot control lease has been released");
+  /** The current lease, or undefined after a successful release. */
+  public get value(): BotControlLease | undefined {
+    return this.#lease;
   }
 
   /**
@@ -1817,7 +1731,14 @@ export class SoulFireBotControlLease {
     options?: CallOptions,
   ): Effect.Effect<BotControlLease, SoulFireOperationError> {
     return Effect.gen({ self: this }, function* () {
-      const lease = yield* this.bot.renewControl(this.value, ttlSeconds, options);
+      const current = this.#lease;
+      if (current === undefined) {
+        return yield* new SoulFireStateError({
+          operation: "SoulFireBotControlLease.renew",
+          message: "The bot control lease has been released",
+        });
+      }
+      const lease = yield* this.bot.renewControl(current, ttlSeconds, options);
       this.#lease = lease;
       return lease;
     });
@@ -1862,8 +1783,8 @@ function requiredBotStatus(
 const SoulFireServiceBase: Context.ServiceClass<
   SoulFireService,
   "@soulfiremc/sdk/SoulFireService",
-  SoulFireClient
-> = Context.Service<SoulFireService, SoulFireClient>()("@soulfiremc/sdk/SoulFireService");
+  ConnectedSoulFireClient
+> = Context.Service<SoulFireService, ConnectedSoulFireClient>()("@soulfiremc/sdk/SoulFireService");
 
 export class SoulFireService extends SoulFireServiceBase {}
 
@@ -1878,10 +1799,12 @@ export const SoulFire: {
   connect: typeof SoulFireClient.connect;
   unauthenticated: typeof SoulFireClient.unauthenticated;
   connectManaged: typeof SoulFireClient.connectManaged;
-  connectWithHttpClient: (
-    options: SoulFireOptions,
+  connectWithHttpClient: (options: SoulFireOptions) => Effect.Effect<
+    ConnectedSoulFireClient,
+    SoulFireConnectionError,
     // oxlint-disable-next-line effecttsgo/unstable-api-usage -- SoulFire.connectWithHttpClient and layerWithHttpClient are published API that require a caller-provided Effect HttpClient
-  ) => Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope | HttpClient.HttpClient>;
+    Scope.Scope | HttpClient.HttpClient
+  >;
   layer: (options: SoulFireOptions) => Layer.Layer<SoulFireService, SoulFireConnectionError>;
   layerWithHttpClient: (
     options: SoulFireOptions,

@@ -1,4 +1,3 @@
-import { throwPublished } from "./published.js";
 import { Data, Duration, Effect, Option, Schedule, Stream, type Cause } from "effect";
 
 import type { SoulFireBot } from "./client.js";
@@ -97,10 +96,18 @@ export interface RepeatOptions {
 export function repeat<A, E, R>(
   behavior: BotBehavior<A, E, R>,
   options: RepeatOptions,
-): BotBehavior<readonly A[], E, R> {
-  const times = positiveInteger(options.times, "times");
+): BotBehavior<readonly A[], E | SoulFireBehaviorError, R> {
+  const { times } = options;
   return defineBehavior((bot) =>
-    Effect.forEach(Array.from({ length: times }), () => behavior.run(bot), { concurrency: 1 }),
+    Effect.gen(function* () {
+      yield* positiveInteger(times, "repeat", "times");
+      const results: A[] = [];
+      for (let iteration = 0; iteration < times; iteration += 1) {
+        const result = yield* behavior.run(bot);
+        results.push(result);
+      }
+      return results;
+    }),
   );
 }
 
@@ -114,24 +121,29 @@ export interface RetryOptions<E = BehaviorFailure> {
 export function retry<A, E, R>(
   behavior: BotBehavior<A, E, R>,
   options: RetryOptions<E> = {},
-): BotBehavior<A, E, R> {
-  const attempts = positiveInteger(options.attempts ?? 3, "attempts");
-  const initialDelay = nonNegativeFinite(options.delayMs ?? 0, "delayMs");
-  const backoff = positiveFinite(options.backoff ?? 1, "backoff");
-  const maximumDelay = nonNegativeFinite(
-    options.maximumDelayMs ?? Number.MAX_SAFE_INTEGER,
-    "maximumDelayMs",
-  );
-  const schedule = Schedule.exponential(initialDelay, backoff).pipe(
-    Schedule.modifyDelay(({ duration }) =>
-      duration.pipe(Duration.min(Duration.millis(maximumDelay)), Effect.succeed),
-    ),
-    Schedule.upTo({ times: attempts - 1 }),
-  );
+): BotBehavior<A, E | SoulFireBehaviorError, R> {
+  const {
+    attempts = 3,
+    delayMs = 0,
+    backoff = 1,
+    maximumDelayMs = Number.MAX_SAFE_INTEGER,
+  } = options;
   return defineBehavior((bot) =>
-    Effect.suspend(() => behavior.run(bot)).pipe(
-      Effect.retry({ schedule, while: options.while ?? (() => true) }),
-    ),
+    Effect.gen(function* () {
+      yield* positiveInteger(attempts, "retry", "attempts");
+      yield* nonNegativeFinite(delayMs, "delayMs");
+      yield* positiveFinite(backoff, "retry", "backoff");
+      yield* nonNegativeFinite(maximumDelayMs, "maximumDelayMs");
+      const schedule = Schedule.exponential(delayMs, backoff).pipe(
+        Schedule.modifyDelay(({ duration }) =>
+          duration.pipe(Duration.min(Duration.millis(maximumDelayMs)), Effect.succeed),
+        ),
+        Schedule.upTo({ times: attempts - 1 }),
+      );
+      return yield* Effect.suspend(() => behavior.run(bot)).pipe(
+        Effect.retry({ schedule, while: options.while ?? (() => true) }),
+      );
+    }),
   );
 }
 
@@ -139,20 +151,22 @@ export function timeout<A, E, R>(
   behavior: BotBehavior<A, E, R>,
   durationMs: number,
 ): BotBehavior<A, E | SoulFireBehaviorError, R> {
-  const duration = positiveFinite(durationMs, "durationMs");
   return defineBehavior((bot) =>
-    behavior.run(bot).pipe(
-      Effect.timeoutOrElse({
-        duration,
-        orElse: () =>
-          Effect.fail(
-            new SoulFireBehaviorError({
-              behavior: "timeout",
-              message: `Behavior exceeded ${duration} ms`,
-            }),
-          ),
-      }),
-    ),
+    Effect.gen(function* () {
+      yield* positiveFinite(durationMs, "timeout", "durationMs");
+      return yield* behavior.run(bot).pipe(
+        Effect.timeoutOrElse({
+          duration: durationMs,
+          orElse: () =>
+            Effect.fail(
+              new SoulFireBehaviorError({
+                behavior: "timeout",
+                message: `Behavior exceeded ${durationMs} ms`,
+              }),
+            ),
+        }),
+      );
+    }),
   );
 }
 
@@ -167,12 +181,10 @@ export function until<A, E, R, E2 = never, R2 = never>(
   predicate: BehaviorPredicate<A, E2, R2>,
   options: UntilOptions = {},
 ): BotBehavior<A, E | E2 | SoulFireBehaviorError, R | R2> {
-  const maximumIterations =
-    options.maximumIterations === undefined
-      ? Number.MAX_SAFE_INTEGER
-      : positiveInteger(options.maximumIterations, "maximumIterations");
+  const { maximumIterations = Number.MAX_SAFE_INTEGER } = options;
   return defineBehavior((bot) =>
     Effect.gen(function* () {
+      yield* positiveInteger(maximumIterations, "until", "maximumIterations");
       for (let iteration = 0; iteration < maximumIterations; iteration += 1) {
         const result = yield* behavior.run(bot);
         const decision = predicate(result);
@@ -231,12 +243,12 @@ export function cleanup<A, E, R, E2, R2>(
 export function scopedLease<A, E, R>(
   behavior: BotBehavior<A, E, R>,
   ttlSeconds = 30,
-): BotBehavior<A, E | SoulFireOperationError, R> {
-  const ttl = positiveInteger(ttlSeconds, "ttlSeconds");
+): BotBehavior<A, E | BehaviorFailure, R> {
   return defineBehavior((bot) =>
     Effect.scoped(
       Effect.gen(function* () {
-        yield* bot.acquireControlScoped(ttl);
+        yield* positiveInteger(ttlSeconds, "scopedLease", "ttlSeconds");
+        yield* bot.acquireControlScoped(ttlSeconds);
         return yield* behavior.run(bot);
       }),
     ),
@@ -455,21 +467,32 @@ function completeTask(
   );
 }
 
-// The published combinators check their options when called, like other synchronous SDK APIs.
-function positiveInteger(value: number, name: string): number {
-  return !Number.isSafeInteger(value) || value <= 0
-    ? throwPublished(new RangeError(`${name} must be a positive safe integer`))
-    : value;
+function positiveInteger(value: number, behavior: string, name: string) {
+  return Number.isSafeInteger(value) && value > 0
+    ? Effect.void
+    : Effect.fail(
+        new SoulFireBehaviorError({ behavior, message: `${name} must be a positive safe integer` }),
+      );
 }
 
-function nonNegativeFinite(value: number, name: string): number {
-  return !Number.isFinite(value) || value < 0
-    ? throwPublished(new RangeError(`${name} must be a finite non-negative number`))
-    : value;
+function nonNegativeFinite(value: number, name: string) {
+  return Number.isFinite(value) && value >= 0
+    ? Effect.void
+    : Effect.fail(
+        new SoulFireBehaviorError({
+          behavior: "retry",
+          message: `${name} must be a finite non-negative number`,
+        }),
+      );
 }
 
-function positiveFinite(value: number, name: string): number {
-  return !Number.isFinite(value) || value <= 0
-    ? throwPublished(new RangeError(`${name} must be a finite positive number`))
-    : value;
+function positiveFinite(value: number, behavior: string, name: string) {
+  return Number.isFinite(value) && value > 0
+    ? Effect.void
+    : Effect.fail(
+        new SoulFireBehaviorError({
+          behavior,
+          message: `${name} must be a finite positive number`,
+        }),
+      );
 }

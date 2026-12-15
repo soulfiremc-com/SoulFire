@@ -1,5 +1,4 @@
-import { throwPublished } from "./published.js";
-import { Record as EffectRecord } from "effect";
+import { Record as EffectRecord, Result } from "effect";
 import {
   BeatGamePhase,
   BeatGameRiskProfile,
@@ -379,7 +378,7 @@ export function requirementsForPhase(
   inventory: BeatGameInventory,
   strategy: BeatGameStrategy,
   context: BeatGameRequirementContext = {},
-): readonly BeatGameItemRequirement[] {
+): Result.Result<readonly BeatGameItemRequirement[], TypeError> {
   const definitions =
     phase === BeatGamePhase.ENTER_NETHER
       ? portalRequirements(inventory, strategy, context.reusablePortalAvailable === true)
@@ -420,38 +419,41 @@ export function requirementsForPhase(
   // eleven eyes in its pack, and left to make a twelfth it did not need.
   const portalEyesNeeded =
     phase === BeatGamePhase.ACTIVATE_END_PORTAL ? context.portalEyesNeeded : undefined;
-  return (
-    reachableDefinitions
-      // oxlint-disable-next-line oxc/no-map-spread -- copies keep the shared requirement definitions unchanged
-      .map((definition) =>
-        portalEyesNeeded !== undefined && definition.key === "eyes-of-ender"
-          ? { ...definition, target: () => portalEyesNeeded }
-          : // A fast run takes its bed right after wood and a weapon: every night
-            // without one costs ten minutes in a shelter.
-            fastPreparation && definition.key === "bed"
-            ? { ...definition, priority: FAST_BED_PRIORITY }
-            : // A live fast run spent whole days stocking cooked food at full
-              // hunger before it had any iron. The small food supply still
-              // comes first; the full stock waits for the iron and the shield.
-              fastPreparation && definition.key === "food"
-              ? { ...definition, priority: FAST_COOKED_FOOD_PRIORITY }
-              : // Once the iron is in hand the shield is a few seconds of
-                // crafting, and every night without it costs a shelter. A live
-                // run held four iron for a whole day while it searched for food.
-                fastPreparation &&
-                  definition.key === "shield" &&
-                  (inventory.counts["minecraft:iron_ingot"] ?? 0) > 0
-                ? { ...definition, priority: FAST_READY_SHIELD_PRIORITY }
-                : fastPreparation && definition.key === "chestplate"
-                  ? { ...definition, priority: FAST_CHESTPLATE_PRIORITY }
-                  : fastPreparation && definition.key === "helmet"
-                    ? { ...definition, priority: FAST_HELMET_PRIORITY }
-                    : definition,
-      )
-      .map((definition) => materializeRequirement(definition, inventory, strategy))
-      .toSorted(
+  return Result.map(
+    Result.all(
+      reachableDefinitions
+        // oxlint-disable-next-line oxc/no-map-spread -- copies keep the shared requirement definitions unchanged
+        .map((definition) =>
+          portalEyesNeeded !== undefined && definition.key === "eyes-of-ender"
+            ? { ...definition, target: () => portalEyesNeeded }
+            : // A fast run takes its bed right after wood and a weapon: every night
+              // without one costs ten minutes in a shelter.
+              fastPreparation && definition.key === "bed"
+              ? { ...definition, priority: FAST_BED_PRIORITY }
+              : // A live fast run spent whole days stocking cooked food at full
+                // hunger before it had any iron. The small food supply still
+                // comes first; the full stock waits for the iron and the shield.
+                fastPreparation && definition.key === "food"
+                ? { ...definition, priority: FAST_COOKED_FOOD_PRIORITY }
+                : // Once the iron is in hand the shield is a few seconds of
+                  // crafting, and every night without it costs a shelter. A live
+                  // run held four iron for a whole day while it searched for food.
+                  fastPreparation &&
+                    definition.key === "shield" &&
+                    (inventory.counts["minecraft:iron_ingot"] ?? 0) > 0
+                  ? { ...definition, priority: FAST_READY_SHIELD_PRIORITY }
+                  : fastPreparation && definition.key === "chestplate"
+                    ? { ...definition, priority: FAST_CHESTPLATE_PRIORITY }
+                    : fastPreparation && definition.key === "helmet"
+                      ? { ...definition, priority: FAST_HELMET_PRIORITY }
+                      : definition,
+        )
+        .map((definition) => materializeRequirement(definition, inventory, strategy)),
+    ),
+    (requirements) =>
+      requirements.toSorted(
         (left, right) => right.priority - left.priority || left.key.localeCompare(right.key),
-      )
+      ),
   );
 }
 
@@ -631,9 +633,9 @@ export function unsatisfiedRequirements(
   inventory: BeatGameInventory,
   strategy: BeatGameStrategy,
   context: BeatGameRequirementContext = {},
-): readonly BeatGameItemRequirement[] {
-  return requirementsForPhase(phase, inventory, strategy, context).filter(
-    ({ satisfied }) => !satisfied,
+): Result.Result<readonly BeatGameItemRequirement[], TypeError> {
+  return Result.map(requirementsForPhase(phase, inventory, strategy, context), (requirements) =>
+    requirements.filter(({ satisfied }) => !satisfied),
   );
 }
 
@@ -712,10 +714,16 @@ function materializeRequirement(
   definition: BeatGameRequirementDefinition,
   inventory: BeatGameInventory,
   strategy: BeatGameStrategy,
-): BeatGameItemRequirement {
-  const targetCount = nonNegativeInteger(definition.target(strategy), `${definition.key}.target`);
+): Result.Result<BeatGameItemRequirement, TypeError> {
+  const target = definition.target(strategy);
+  if (!Number.isFinite(target) || target < 0) {
+    return Result.fail(
+      new TypeError(`${definition.key}.target must be a non-negative finite number`),
+    );
+  }
+  const targetCount = Math.floor(target);
   const currentCount = usableRequirementCount(inventory, definition);
-  return {
+  return Result.succeed({
     key: definition.key,
     itemIds: definition.itemIds ?? [],
     tags: definition.tags ?? [],
@@ -723,7 +731,7 @@ function materializeRequirement(
     currentCount,
     priority: definition.priority,
     satisfied: currentCount >= targetCount,
-  };
+  });
 }
 
 function itemRequirement(
@@ -733,12 +741,6 @@ function itemRequirement(
   priority: number,
 ): BeatGameRequirementDefinition {
   return { key, itemIds, target, priority };
-}
-
-function nonNegativeInteger(value: number, name: string): number {
-  return !Number.isFinite(value) || value < 0
-    ? throwPublished(new TypeError(`${name} must be a non-negative finite number`))
-    : Math.floor(value);
 }
 
 const DRAGON_BEDS_REQUIREMENT = itemRequirement(

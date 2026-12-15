@@ -4,7 +4,7 @@ import { Effect, type Scope } from "effect";
 import { GeneratedSoulFireInventory } from "./inventory.generated.js";
 import { operationError, ResponseError, type SoulFireOperationError } from "./errors.js";
 import { rpc, withSignal } from "./transport.js";
-import { parseItemSelector } from "./selectors.js";
+import { itemSelector } from "./selectors.js";
 
 import type { BlockPositionSchema } from "./generated/soulfire/common_pb.js";
 import {
@@ -274,7 +274,7 @@ export class SoulFireInventory extends GeneratedSoulFireInventory {
       const normalized =
         typeof request === "string"
           ? {
-              selector: yield* Effect.fromResult(parseItemSelector(request)).pipe(
+              selector: yield* Effect.fromResult(itemSelector(request)).pipe(
                 Effect.mapError((cause) => operationError("SoulFireInventory.count", cause)),
               ),
             }

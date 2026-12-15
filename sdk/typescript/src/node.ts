@@ -6,6 +6,7 @@ import { connectWithFetch, layerWithFetch, provideFetchHttpClient } from "./fetc
 import {
   type SoulFireBot,
   type SoulFireClient,
+  type ConnectedSoulFireClient,
   SoulFireConnectionError,
   type SoulFireOperationError,
   SoulFireService,
@@ -20,7 +21,7 @@ export * from "./index.js";
 
 function install(
   options: SoulFireInstallOptions = {},
-): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
+): Effect.Effect<ConnectedSoulFireClient, SoulFireConnectionError, Scope.Scope> {
   return provideFetchHttpClient(
     Effect.gen(function* () {
       // oxlint-disable-next-line effecttsgo/unstable-api-usage -- install sends its downloads through the fetch HttpClient that provideFetchHttpClient binds, unless the caller passes its own fetch
@@ -77,13 +78,13 @@ export const SoulFire: {
   readonly layerWithHttpClient: typeof UniversalSoulFire.layerWithHttpClient;
   readonly connect: (
     options: SoulFireOptions,
-  ) => Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope>;
+  ) => Effect.Effect<ConnectedSoulFireClient, SoulFireConnectionError, Scope.Scope>;
   readonly layer: (
     options: SoulFireOptions,
   ) => Layer.Layer<SoulFireService, SoulFireConnectionError>;
   readonly install: (
     options?: SoulFireInstallOptions,
-  ) => Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope>;
+  ) => Effect.Effect<ConnectedSoulFireClient, SoulFireConnectionError, Scope.Scope>;
   readonly installLayer: (
     options?: SoulFireInstallOptions,
   ) => Layer.Layer<SoulFireService, SoulFireConnectionError>;

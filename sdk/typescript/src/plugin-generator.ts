@@ -299,7 +299,7 @@ const generationModel = Effect.fn("generationModel")(function* (options: Generat
   });
   const supplied = options.metadata;
   const pluginId = options.pluginId ?? supplied?.pluginId ?? inferred.pluginId;
-  if (pluginId.length === 0) {
+  if (pluginId.trim().length === 0) {
     return yield* failGeneration("Unable to infer a plugin ID from the descriptor. Pass --plugin.");
   }
   if (supplied !== undefined && supplied.descriptorSha256.toLowerCase() !== descriptorSha256) {
@@ -808,7 +808,7 @@ const typeScriptEffectSource = Effect.fn("typeScriptEffectSource")(function* (
     .map(
       (service) =>
         `new ${service.name}Client(
-  catalog.service(PLUGIN_ID, ${service.name}),
+  yield* catalog.service(PLUGIN_ID, ${service.name}),
 ),`,
     )
     .join("\n");
@@ -850,14 +850,13 @@ const typeScriptEffectSource = Effect.fn("typeScriptEffectSource")(function* (
 
   return `import type { MessageInitShape } from "@bufbuild/protobuf";
 import type { Client } from "@connectrpc/connect";
-import { Effect, Stream } from "effect";
+import { Effect, Result, Stream } from "effect";
 import {
   type PluginCatalog,
   type SoulFireTask,
   type SoulFireTasks,
   defineSoulFirePlugin,
   SoulFireExtensionTypeId,
-  type SoulFirePluginModule,
   SoulFirePluginError,
   rpcStream,
   type SoulFireOperationError,
@@ -875,7 +874,7 @@ type StreamValue<T> = T extends AsyncIterable<infer Value> ? Value : never;
 ${clients}
 
 export class ${pascalCase(model.metadata.pluginId)}PluginClient {
-  public readonly [SoulFireExtensionTypeId] = true;
+  public readonly [SoulFireExtensionTypeId] = true as const;
 
   public constructor(
     private readonly catalog: PluginCatalog,
@@ -885,16 +884,18 @@ ${fields}
 ${extensionMethods}
 }
 
-export const plugin: SoulFirePluginModule<${pascalCase(model.metadata.pluginId)}PluginClient> = defineSoulFirePlugin({
+export const plugin = defineSoulFirePlugin<${pascalCase(model.metadata.pluginId)}PluginClient>({
   pluginId: PLUGIN_ID,
   isCompatible: (descriptor) =>
     descriptor.apiMajorVersion === API_MAJOR_VERSION
     && ${compatibilityChecks},
   create(catalog: PluginCatalog) {
-    return new ${pascalCase(model.metadata.pluginId)}PluginClient(
-      catalog,
-${indent(constructors, 6)}
-    );
+    return Result.gen(function* () {
+      return new ${pascalCase(model.metadata.pluginId)}PluginClient(
+        catalog,
+${indent(constructors, 8)}
+      );
+    });
   },
 });
 `;
@@ -1342,7 +1343,8 @@ const program = Effect.scoped(
       baseUrl: process.env.SOULFIRE_URL!,
       token: process.env.SOULFIRE_TOKEN,
     });
-    const extension = yield* soulfire.plugins.require(plugin);
+    const definition = yield* Effect.fromResult(plugin);
+    const extension = yield* soulfire.plugins.require(definition);
     return extension;
   }),
 );

@@ -25,6 +25,7 @@
   },
   "files": [
     "dist",
+    "MIGRATION.md",
     "README.md"
   ],
   "type": "module",

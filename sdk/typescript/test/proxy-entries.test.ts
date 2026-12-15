@@ -1,11 +1,9 @@
 import { create } from "@bufbuild/protobuf";
-import { createClient, createRouterTransport } from "@connectrpc/connect";
+import { createRouterTransport } from "@connectrpc/connect";
 import { Effect } from "effect";
 import { expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
 import { SoulFireInstance } from "../src/client.js";
-import { BotLiveService } from "../src/generated/soulfire/bot_live_pb.js";
-import { BotService } from "../src/generated/soulfire/bot_pb.js";
 import { ProxyProto_Type, ProxyProtoSchema } from "../src/generated/soulfire/common_pb.js";
 import {
   InstanceService,
@@ -31,12 +29,7 @@ effectTest(
           },
         });
       });
-      const instance = new SoulFireInstance(
-        "instance-id",
-        createClient(BotService, transport),
-        createClient(BotLiveService, transport),
-        createClient(InstanceService, transport),
-      );
+      const instance = new SoulFireInstance("instance-id", transport);
       const proxy = create(ProxyProtoSchema, {
         type: ProxyProto_Type.SOCKS5,
         address: "inet://127.0.0.1:1080",

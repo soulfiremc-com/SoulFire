@@ -6,6 +6,7 @@ import {
   type SoulFireService,
   SoulFire as UniversalSoulFire,
   type SoulFireClient,
+  type ConnectedSoulFireClient,
   type SoulFireConnectionError,
 } from "./index.js";
 
@@ -22,7 +23,7 @@ export const SoulFire: {
   readonly layerWithHttpClient: typeof UniversalSoulFire.layerWithHttpClient;
   readonly connect: (
     options: SoulFireOptions,
-  ) => Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope>;
+  ) => Effect.Effect<ConnectedSoulFireClient, SoulFireConnectionError, Scope.Scope>;
   readonly layer: (
     options: SoulFireOptions,
   ) => Layer.Layer<SoulFireService, SoulFireConnectionError>;

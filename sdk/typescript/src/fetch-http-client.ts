@@ -4,7 +4,7 @@ import { Effect, Layer, type Scope } from "effect";
 
 import type { SoulFireOptions } from "./client.js";
 import {
-  type SoulFireClient,
+  type ConnectedSoulFireClient,
   type SoulFireConnectionError,
   type SoulFireService,
   SoulFire as UniversalSoulFire,
@@ -25,7 +25,7 @@ export function provideFetchHttpClient<A, E>(
 /** `SoulFire.connect` for entry points that send requests with fetch. */
 export function connectWithFetch(
   options: SoulFireOptions,
-): Effect.Effect<SoulFireClient, SoulFireConnectionError, Scope.Scope> {
+): Effect.Effect<ConnectedSoulFireClient, SoulFireConnectionError, Scope.Scope> {
   return provideFetchHttpClient(UniversalSoulFire.connectWithHttpClient(options));
 }
 

@@ -52,12 +52,10 @@ sync before reporting a successful save.
 ```ts
 import { JsonFileBeatGameCheckpointStore } from "@soulfiremc/beat-game/node";
 
-const run =
-  yield *
-  beatGame(bot, {
-    runId: "survival-01",
-    checkpointStore: new JsonFileBeatGameCheckpointStore("./runs"),
-  });
+const start = Effect.gen(function* () {
+  const checkpointStore = yield* JsonFileBeatGameCheckpointStore.make("./runs");
+  return yield* beatGame(bot, { runId: "survival-01", checkpointStore });
+});
 ```
 
 Pass the same `runId`, bot, instance, team ID, and store after a process
@@ -163,3 +161,13 @@ to core SoulFire RPCs.
 
 See [`docs/beat-game-architecture.md`](../../docs/beat-game-architecture.md)
 for the server and application ownership boundary.
+
+## Migrate from synchronous validation
+
+Use `yield* JsonFileBeatGameCheckpointStore.make(directory, options)` in place of the public constructor. Invalid lock durations fail with `CheckpointOptionsError`. Its `option` field identifies the setting. No file is opened on failure.
+
+`requirementsForPhase`, `unsatisfiedRequirements`, `decideBeatGameAction` and `plannerWithObservation` now return a `Result`. Handle a failed target calculation before using the plan. In an Effect generator, convert the result with `Effect.fromResult`.
+
+```ts
+const decision = Effect.fromResult(decideBeatGameAction(input));
+```
