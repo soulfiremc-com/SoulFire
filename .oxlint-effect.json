@@ -44,8 +44,6 @@
     // Start collection and string rules in services. Existing project rules remain in force elsewhere.
     "effecttsgo/prefer-effect-array": "off",
     "effecttsgo/prefer-effect-string": "off",
-    "effecttsgo/prefer-effect-number": "off",
-    "effecttsgo/prefer-effect-record": "off",
     "eslint/no-restricted-properties": [
       "error",
       {

@@ -278,7 +278,7 @@ const tsBuilder = Effect.fn("tsBuilder")(function* (task: Task, imports: TsImpor
     task.validator === ""
       ? []
       : [`  ${imports.value(imports.adapters, camelCase(task.validator))}(taskInput);`];
-  const checks = yield* Effect.forEach(task.params, (param) => tsChecks(task, param), {
+  const checks = yield* Effect.forEach(task.params, (param) => tsChecks(task, param, imports), {
     concurrency: 1,
   });
   return [

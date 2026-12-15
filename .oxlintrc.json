@@ -357,13 +357,6 @@
   },
   "overrides": [
     {
-      "files": ["sdk/typescript/src/*.generated.ts"],
-      "rules": {
-        // The SDK generator emits the same bound checks for TypeScript, Python and Kotlin, including exclusive bounds.
-        "effecttsgo/prefer-effect-number": "off"
-      }
-    },
-    {
       "files": ["**/*.{ts,tsx,mts,cts}"],
       "rules": {
         // The TypeScript compiler reports undefined names. no-undef does not know type-only

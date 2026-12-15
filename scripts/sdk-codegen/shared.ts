@@ -433,6 +433,12 @@ export class TsImports {
     return name;
   }
 
+  // Imports a value under another name, such as Number as EffectNumber next to the global Number.
+  public valueAs(module: string, name: string, alias: string): string {
+    addTo(this.#values, module, `${name} as ${alias}`);
+    return alias;
+  }
+
   public type(module: string, name: string): string {
     addTo(this.#types, module, name);
     return name;
@@ -595,7 +601,11 @@ export const tsCheck = Effect.fn("tsCheck")(function* (condition: string, messag
   ];
 });
 
-export const tsChecks = Effect.fn("tsChecks")(function* (task: ParamScope, param: Param) {
+export const tsChecks = Effect.fn("tsChecks")(function* (
+  task: ParamScope,
+  param: Param,
+  imports: TsImports,
+) {
   if (isOmittable(param)) {
     return [];
   }
@@ -606,11 +616,19 @@ export const tsChecks = Effect.fn("tsChecks")(function* (task: ParamScope, param
   }
   const bounds = boundsOf(task, param, "ts");
   const failures = isFloatParam(param) ? [`!Number.isFinite(${name})`] : [];
-  if (bounds.lower !== undefined) {
-    failures.push(`${name} ${bounds.lower.exclusive ? "<=" : "<"} ${tsBoundValue(bounds.lower)}`);
-  }
-  if (bounds.upper !== undefined) {
-    failures.push(`${name} ${bounds.upper.exclusive ? ">=" : ">"} ${tsBoundValue(bounds.upper)}`);
+  const { lower, upper } = bounds;
+  if (lower !== undefined && upper !== undefined && !lower.exclusive && !upper.exclusive) {
+    const between = `${imports.valueAs("effect", "Number", "EffectNumber")}.between`;
+    failures.push(
+      `!${between}(${name}, { minimum: ${tsBoundValue(lower)}, maximum: ${tsBoundValue(upper)} })`,
+    );
+  } else {
+    if (lower !== undefined) {
+      failures.push(`${name} ${lower.exclusive ? "<=" : "<"} ${tsBoundValue(lower)}`);
+    }
+    if (upper !== undefined) {
+      failures.push(`${name} ${upper.exclusive ? ">=" : ">"} ${tsBoundValue(upper)}`);
+    }
   }
   if (failures.length > 0) {
     const requirements = requirementText(param, bounds);
