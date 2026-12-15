@@ -16158,7 +16158,7 @@ describe("beat-game run lifecycle", () => {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
       const deathPosition = { x: 48, y: 64, z: -12, dimension: "minecraft:overworld" };
-      const observedAt = new Date(Date.now() - 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-60 * 1000);
       // Its tools wore out before it died: no pickaxe, weapon or food.
       const deathInventory = {
         "minecraft:cobblestone": 17,

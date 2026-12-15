@@ -372,14 +372,6 @@
       }
     },
     {
-      "files": ["sdk/*/test/**/*.ts"],
-      "rules": {
-        // Temporary: one test in sdk/beat-game/test/run.test.ts still builds its death timestamp
-        // with Date while another change fixes that flaky test. Remove this once it uses isoTimestamp.
-        "effecttsgo/global-date-in-effect": "off"
-      }
-    },
-    {
       "files": ["sdk/typescript/src/bot.generated.ts"],
       "rules": {
         // buf generate writes these nested rpc(...) wrappers, so a hand-made pipe rewrite would be
