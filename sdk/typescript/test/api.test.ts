@@ -3,7 +3,7 @@ import { anyPack } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { Cause, Deferred, Effect, Exit, Stream } from "effect";
+import { Cause, Deferred, Effect, Exit, FiberSet, Stream } from "effect";
 import { describe, expect, it, vi } from "bun:test";
 import { effectTest, rejectionOf } from "./effect-test.js";
 import { serveStream } from "./fake-rpc.js";
@@ -107,14 +107,18 @@ describe("SoulFire", () => {
 
   effectTest("preserves structured RPC diagnostics in the Effect error channel", () =>
     Effect.gen(function* () {
+      const runPromise = yield* FiberSet.makeRuntimePromise();
       const transport = createRouterTransport(({ service }) => {
         service(BotLiveService, {
           sendChat() {
-            // oxlint-disable-next-line effect-native/no-throw -- ConnectRPC router handlers report RPC errors by throwing ConnectError
-            throw new ConnectError(
-              "temporarily unavailable",
-              Code.Unavailable,
-              new Headers({ "x-request-id": "request-42" }),
+            return runPromise(
+              Effect.fail(
+                new ConnectError(
+                  "temporarily unavailable",
+                  Code.Unavailable,
+                  new Headers({ "x-request-id": "request-42" }),
+                ),
+              ),
             );
           },
         });

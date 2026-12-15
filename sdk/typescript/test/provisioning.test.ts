@@ -90,18 +90,21 @@ const server = (
           }
           return { id };
         },
-        getOrCreateBot: (request) => {
-          botRequests.push(request);
-          if (
-            request.auth === BotAuthentication.MICROSOFT &&
-            accounts === 0 &&
-            request.account === undefined
-          )
-            // oxlint-disable-next-line effect-native/no-throw -- ConnectRPC router handlers report RPC errors by throwing ConnectError
-            throw new ConnectError("authenticate", Code.NotFound);
-          accounts = 1;
-          return { botId: "bot-id" };
-        },
+        getOrCreateBot: (request) =>
+          runPromise(
+            Effect.gen(function* () {
+              botRequests.push(request);
+              if (
+                request.auth === BotAuthentication.MICROSOFT &&
+                accounts === 0 &&
+                request.account === undefined
+              ) {
+                return yield* Effect.fail(new ConnectError("authenticate", Code.NotFound));
+              }
+              accounts = 1;
+              return { botId: "bot-id" };
+            }),
+          ),
       });
       service(BotService, {
         getBotInfo: (request) => ({ status: statusFor(request.instanceId) }),
