@@ -357,21 +357,6 @@
   },
   "overrides": [
     {
-      "files": [
-        "**/*.test.ts",
-        "sdk/*/test/**",
-        "e2e/**",
-        "scripts/**",
-        "sdk/*/scripts/**",
-        "sdk/beat-game/smoke/**",
-        "**/*.config.{ts,mts}"
-      ],
-      "rules": {
-        // Tests, scripts and config files are synchronous entry points, not application code.
-        "effecttsgo/schema-sync": "off"
-      }
-    },
-    {
       "files": ["sdk/typescript/src/*.generated.ts"],
       "rules": {
         // The SDK generator emits the same bound checks for TypeScript, Python and Kotlin, including exclusive bounds.
@@ -381,6 +366,8 @@
     {
       "files": ["**/*.{ts,tsx,mts,cts}"],
       "rules": {
+        // The TypeScript compiler reports undefined names. no-undef does not know type-only
+        // globals and ambient declarations, so it would only add false positives here.
         "eslint/no-undef": "off"
       }
     },
@@ -407,6 +394,8 @@
         "sdk/typescript/src/{node,bun,local-server,local-server-io,cli,plugin-generator}.ts",
         "scripts/**/*.ts"
       ],
+      // Runtime entry points and process-level code: they must reach time, JSON, fetch,
+      // randomness, the console, timers and the environment through Effect services too.
       "rules": {
         "effecttsgo/global-date": "error",
         "effecttsgo/global-json": "error",
@@ -425,6 +414,8 @@
         "sdk/typescript/src/{node,bun}.ts",
         "scripts/validate-mineflayer-parity.ts"
       ],
+      // These files run only under Node or Bun, so they must use the Effect platform modules
+      // instead of importing node: builtins directly.
       "rules": { "effecttsgo/node-builtin-import": "error" }
     },
     {
@@ -434,6 +425,7 @@
         "sdk/typescript/src/node.ts"
       ],
       "rules": {
+        // Each platform entry point re-exports the shared SDK surface next to its own SoulFire.
         "oxc/no-barrel-file": "off"
       }
     },
@@ -524,6 +516,8 @@
     {
       "files": ["sdk/typescript/test/**"],
       "rules": {
+        // Fake RPC streams are async generators without await. The type-aware rule flags them;
+        // the ESLint rule skips generators and still catches plain async functions.
         "typescript/require-await": "off",
         "eslint/require-await": "error"
       }
@@ -531,11 +525,14 @@
     {
       "files": ["**/*.ts"],
       "rules": {
+        // TypeScript lets a value and a type share a name, as in `const BeatGamePhase` and
+        // `type BeatGamePhase`. The compiler reports real redeclarations.
         "eslint/no-redeclare": "off"
       }
     },
     {
       "files": ["sdk/typescript/src/**/*.ts"],
+      // The published SDK spells out the types of its exports, so the public API cannot change by inference.
       "rules": {
         "typescript/explicit-module-boundary-types": "error"
       }
