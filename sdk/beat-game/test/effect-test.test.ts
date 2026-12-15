@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 
-import { Cause, Config, Console, Context, Effect, Fiber, Layer, Ref, Schema } from "effect";
+import { Cause, Config, Console, Context, Effect, Fiber, Layer, Ref, Schema, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock, TestConsole } from "effect/testing";
 
-import { effectDescribe, effectTest, runEffectTest } from "./effect-test.js";
+import { effectDescribe, effectTest, rejectionOf, runEffectTest } from "./effect-test.js";
 
 class Greeting extends Context.Service<Greeting, string>()(
   "@soulfiremc/beat-game/test/effect-test.test/Greeting",
@@ -23,37 +24,43 @@ class Boom extends Schema.TaggedError<Boom, { readonly brand: unique symbol }>()
 // EFFECT_TEST_FIXTURE=true, where they fail, and checks how Bun reports them.
 const fixture = Config.Boolean("EFFECT_TEST_FIXTURE").pipe(Config.withDefault(false));
 
-test("runs finalizers after the test body", async () => {
-  const events: string[] = [];
-  await runEffectTest(() =>
-    Effect.acquireRelease(
-      Effect.sync(() => events.push("acquire")),
-      () => Effect.sync(() => events.push("release")),
-    ).pipe(Effect.andThen(Effect.sync(() => events.push("use")))),
-  );
-  expect(events).toStrictEqual(["acquire", "use", "release"]);
-});
+effectTest("runs finalizers after the test body", () =>
+  Effect.gen(function* () {
+    const events: string[] = [];
+    yield* Effect.promise(() =>
+      runEffectTest(() =>
+        Effect.acquireRelease(
+          Effect.sync(() => events.push("acquire")),
+          () => Effect.sync(() => events.push("release")),
+        ).pipe(Effect.andThen(Effect.sync(() => events.push("use")))),
+      ),
+    );
+    expect(events).toStrictEqual(["acquire", "use", "release"]);
+  }),
+);
 
-test("rejects with the original error and its message", async () => {
-  const failure = await runEffectTest(() =>
-    Effect.fail(Boom.make({ message: "the server is offline" })),
-  ).catch((error: unknown) => error);
-  expect(failure).toBeInstanceOf(Boom);
-  expect(failure).toHaveProperty("message", "the server is offline");
-});
+effectTest("rejects with the original error and its message", () =>
+  Effect.gen(function* () {
+    const failure = yield* rejectionOf(() =>
+      runEffectTest(() => Effect.fail(Boom.make({ message: "the server is offline" }))),
+    );
+    expect(failure).toBeInstanceOf(Boom);
+    expect(failure).toHaveProperty("message", "the server is offline");
+  }),
+);
 
-test("reports every reason when the cause holds several", async () => {
-  const cause = Cause.fail(Boom.make({ message: "first failure" })).pipe(
-    Cause.combine(Cause.die(new Error("second failure"))),
-  );
-  const failure = await runEffectTest(() => Effect.failCause(cause)).catch(
-    (error: unknown) => error,
-  );
-  expect(failure).not.toBeInstanceOf(Boom);
-  expect(failure).toBeInstanceOf(Error);
-  expect(failure).toHaveProperty("message", expect.stringContaining("first failure"));
-  expect(failure).toHaveProperty("message", expect.stringContaining("second failure"));
-});
+effectTest("reports every reason when the cause holds several", () =>
+  Effect.gen(function* () {
+    const cause = Cause.fail(Boom.make({ message: "first failure" })).pipe(
+      Cause.combine(Cause.die(new Error("second failure"))),
+    );
+    const failure = yield* rejectionOf(() => runEffectTest(() => Effect.failCause(cause)));
+    expect(failure).not.toBeInstanceOf(Boom);
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", expect.stringContaining("first failure"));
+    expect(failure).toHaveProperty("message", expect.stringContaining("second failure"));
+  }),
+);
 
 const interrupted: string[] = [];
 const ended: Promise<void>[] = [];
@@ -69,10 +76,15 @@ test("interrupts the body when the test ends before it", () => {
   );
 });
 
-test("waits for the interrupted body's finalizers", async () => {
-  expect(interrupted).toStrictEqual(["released"]);
-  expect(await Promise.all(ended)).toStrictEqual([undefined]);
-});
+effectTest("waits for the interrupted body's finalizers", () =>
+  Effect.gen(function* () {
+    expect(interrupted).toStrictEqual(["released"]);
+    const results = yield* Effect.forEach(ended, (body) => Effect.promise(() => body), {
+      concurrency: "unbounded",
+    });
+    expect(results).toStrictEqual([undefined]);
+  }),
+);
 
 effectTest(
   "provides the layer and the test clock",
@@ -203,28 +215,46 @@ effectDescribe("fixture block", database, (it) => {
 });
 
 // Runs the fixture tests of this file in a child `bun test` with extra environment variables.
-function runFixtures(env: Readonly<Record<string, string>>) {
-  const child = spawnSync(
-    process.execPath,
-    ["test", import.meta.filename, "--test-name-pattern", "fixture"],
-    { encoding: "utf8", env: { ...process.env, EFFECT_TEST_FIXTURE: "false", ...env } },
-  );
-  return { status: child.status, report: `${child.stdout}${child.stderr}` };
-}
+const runFixtures = (env: Readonly<Record<string, string>>) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const child = yield* spawner.spawn(
+      ChildProcess.make(
+        process.execPath,
+        ["test", import.meta.filename, "--test-name-pattern", "fixture"],
+        { env: { EFFECT_TEST_FIXTURE: "false", ...env }, extendEnv: true },
+      ),
+    );
+    const [report, status] = yield* Effect.all(
+      [child.all.pipe(Stream.decodeText, Stream.mkString), child.exitCode],
+      { concurrency: "unbounded" },
+    );
+    return { status, report };
+  });
 
-test("names each case and fails the tests of a layer that cannot build", () => {
-  const { status, report } = runFixtures({ EFFECT_TEST_FIXTURE: "true" });
-  expect(status).toBe(1);
-  expect(report).toContain("(fail) fixture case survival");
-  expect(report).toContain("(fail) fixture case creative");
-  expect(report).toContain("(fail) fixture block > fixture uses the layer");
-  expect(report).toContain("error: the database is offline");
-  expect(report).toContain("3 fail");
-});
+effectTest(
+  "names each case and fails the tests of a layer that cannot build",
+  () =>
+    Effect.gen(function* () {
+      const { status, report } = yield* runFixtures({ EFFECT_TEST_FIXTURE: "true" });
+      expect(status).toBe(ChildProcessSpawner.ExitCode(1));
+      expect(report).toContain("(fail) fixture case survival");
+      expect(report).toContain("(fail) fixture case creative");
+      expect(report).toContain("(fail) fixture block > fixture uses the layer");
+      expect(report).toContain("error: the database is offline");
+      expect(report).toContain("3 fail");
+    }),
+  { layer: NodeServices.layer },
+);
 
 // Bun throws when a module reads `test.only` while CI=true, which GitHub Actions sets.
-test("loads in CI", () => {
-  const { status, report } = runFixtures({ CI: "true" });
-  expect(report).toContain("3 pass");
-  expect(status).toBe(0);
-});
+effectTest(
+  "loads in CI",
+  () =>
+    Effect.gen(function* () {
+      const { status, report } = yield* runFixtures({ CI: "true" });
+      expect(report).toContain("3 pass");
+      expect(status).toBe(ChildProcessSpawner.ExitCode(0));
+    }),
+  { layer: NodeServices.layer },
+);

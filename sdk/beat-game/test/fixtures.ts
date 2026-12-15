@@ -1,4 +1,4 @@
-import { DateTime, Effect, Stream } from "effect";
+import { Clock, DateTime, Effect, Schema, Stream } from "effect";
 
 import {
   BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,
@@ -35,6 +35,20 @@ export const isoTimestamp = (offsetMillis = 0): Effect.Effect<string> =>
   DateTime.now.pipe(
     Effect.map((now) => now.pipe(DateTime.add({ milliseconds: offsetMillis }), DateTime.formatIso)),
   );
+
+/**
+ * Reads ISO timestamps from the Effect clock in fake driver callbacks, which must answer
+ * synchronously.
+ */
+export const isoTimestamps: Effect.Effect<() => string> = Clock.clockWith((clock) =>
+  Effect.succeed(() => DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe()))),
+);
+
+const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+
+/** Encodes `value` as JSON for a failure message. */
+export const jsonText = (value: unknown): Effect.Effect<string> =>
+  encodeJson(value).pipe(Effect.orDie);
 
 /** Returns `value`, or throws when something the test depends on is missing. */
 export function required<T>(value: T | null | undefined, what: string): T {

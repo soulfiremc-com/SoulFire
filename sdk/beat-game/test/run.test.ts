@@ -57,6 +57,8 @@ import {
   installStaircaseMovementSimulation,
   observation,
   isoTimestamp,
+  isoTimestamps,
+  jsonText,
   postDragonHooks,
   required,
 } from "./fixtures.js";
@@ -1136,15 +1138,13 @@ const blockPositionKey = (position: BeatGameBlockPosition) =>
   `${position.x}:${position.y}:${position.z}`;
 
 // A death record from this many seconds ago that lists the carried items.
-function deathEntry(secondsAgo: number, inventoryCounts: Readonly<Record<string, number>>) {
-  const observedAt = new Date(Date.now() - secondsAgo * 1000).toISOString();
-  return {
+const deathEntry = (secondsAgo: number, inventoryCounts: Readonly<Record<string, number>>) =>
+  Effect.map(isoTimestamp(-secondsAgo * 1000), (observedAt) => ({
     key: `death:${observedAt}`,
     value: { x: 48, y: 64, z: -12, dimension: "minecraft:overworld", inventoryCounts },
     observedAt,
     confidence: 1,
-  };
-}
+  }));
 
 // Counts the blocks a bot with a full inventory digs for its item discard
 // pocket before it heads for a nearby corpse.
@@ -12119,10 +12119,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to wall in: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -12244,10 +12248,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to wall in: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -12373,10 +12381,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to fight out of cover: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to fight out of cover: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -12633,10 +12645,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to fight out of cover: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to fight out of cover: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -12744,10 +12760,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to eat in cover: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to eat in cover: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -12858,10 +12878,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to wall in: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -12992,10 +13016,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to wall in: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -13139,10 +13167,12 @@ describe("beat-game run lifecycle", () => {
             Effect.timeoutOrElse({
               duration: "6 seconds",
               orElse: () =>
-                Effect.fail(
-                  ScenarioFailure.make({
-                    message: `The bot waited on its wall: ${JSON.stringify(driver.actions.map((action) => action.type))}`,
-                  }),
+                jsonText(driver.actions.map((action) => action.type)).pipe(
+                  Effect.flatMap((json) =>
+                    Effect.fail(
+                      ScenarioFailure.make({ message: `The bot waited on its wall: ${json}` }),
+                    ),
+                  ),
                 ),
             }),
           ),
@@ -13308,10 +13338,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to wall in: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -13490,10 +13524,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to wall in: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -13612,10 +13650,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to wall in: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -13738,10 +13780,14 @@ describe("beat-game run lifecycle", () => {
           Effect.timeoutOrElse({
             duration: "4 seconds",
             orElse: () =>
-              Effect.fail(
-                ScenarioFailure.make({
-                  message: `Timed out waiting for the bot to wall in: ${JSON.stringify(driver.tasks.map(({ type }) => type))}`,
-                }),
+              jsonText(driver.tasks.map(({ type }) => type)).pipe(
+                Effect.flatMap((json) =>
+                  Effect.fail(
+                    ScenarioFailure.make({
+                      message: `Timed out waiting for the bot to wall in: ${json}`,
+                    }),
+                  ),
+                ),
               ),
           }),
         ),
@@ -15697,6 +15743,7 @@ describe("beat-game run lifecycle", () => {
         undefined,
       );
       driver.currentEnvironment = { gameTime: 16_000n };
+      const now = yield* isoTimestamps;
       driver.entityQueryResolver = (query) =>
         query.selector.categories?.includes(6)
           ? [
@@ -15709,7 +15756,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: new Date().toISOString(),
+                observedAt: now(),
               },
             ]
           : [];
@@ -15984,10 +16031,11 @@ describe("beat-game run lifecycle", () => {
         runId,
         teamId: "kept-inventory-meal-team",
       });
+      const death = yield* deathEntry(60, deathInventory);
       yield* store.save(
         {
           ...initial,
-          memory: { ...initial.memory, deathPositions: [deathEntry(60, deathInventory)] },
+          memory: { ...initial.memory, deathPositions: [death] },
         },
         undefined,
       );
@@ -16042,6 +16090,8 @@ describe("beat-game run lifecycle", () => {
         runId,
         teamId: "kept-inventory-history-team",
       });
+      const olderDeath = yield* deathEntry(120, { "minecraft:arrow": 5 });
+      const death = yield* deathEntry(60, deathInventory);
       yield* store.save(
         {
           ...initial,
@@ -16049,10 +16099,7 @@ describe("beat-game run lifecycle", () => {
             ...initial.memory,
             // As in a live run: an older death record lists items the bot
             // has used up since, so it alone no longer matches the inventory.
-            deathPositions: [
-              deathEntry(120, { "minecraft:arrow": 5 }),
-              deathEntry(60, deathInventory),
-            ],
+            deathPositions: [olderDeath, death],
           },
         },
         undefined,
@@ -21285,6 +21332,7 @@ describe("beat-game run lifecycle", () => {
         food: 9,
         counts: { "minecraft:wooden_sword": 1 },
       });
+      const now = yield* isoTimestamps;
       driver.entityQueryResolver = (query) =>
         query.selector.categories?.includes(6)
           ? [
@@ -21297,7 +21345,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: new Date().toISOString(),
+                observedAt: now(),
               },
             ]
           : [];
@@ -21399,6 +21447,7 @@ describe("beat-game run lifecycle", () => {
           "minecraft:wooden_sword": 1,
         },
       });
+      const now = yield* isoTimestamps;
       driver.entityQueryResolver = (query) =>
         query.selector.categories?.includes(6)
           ? [
@@ -21411,7 +21460,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: new Date().toISOString(),
+                observedAt: now(),
               },
             ]
           : [];
@@ -21631,6 +21680,7 @@ describe("beat-game run lifecycle", () => {
         undefined,
       );
       driver.currentObservation = observation({ health: 5, food: 9 });
+      const now = yield* isoTimestamps;
       driver.entityQueryResolver = (query) =>
         query.selector.categories?.includes(6)
           ? [
@@ -21643,7 +21693,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: new Date().toISOString(),
+                observedAt: now(),
               },
             ]
           : [];
@@ -22955,6 +23005,7 @@ describe("beat-game run lifecycle", () => {
         food: 8,
         counts: { "minecraft:dirt": 11 },
       });
+      const now = yield* isoTimestamps;
       driver.entityQueryResolver = (query) =>
         query.selector.categories?.includes(6)
           ? [
@@ -22967,7 +23018,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: new Date().toISOString(),
+                observedAt: now(),
               },
             ]
           : [];
@@ -33237,10 +33288,12 @@ describe("beat-game run lifecycle", () => {
                 Effect.timeoutOrElse({
                   duration: "5 seconds",
                   orElse: () =>
-                    Effect.fail(
-                      ScenarioFailure.make({
-                        message: `Never turned on the zombie: ${JSON.stringify(attackTargets())}`,
-                      }),
+                    jsonText(attackTargets()).pipe(
+                      Effect.flatMap((json) =>
+                        Effect.fail(
+                          ScenarioFailure.make({ message: `Never turned on the zombie: ${json}` }),
+                        ),
+                      ),
                     ),
                 }),
               ),
@@ -49886,10 +49939,14 @@ describe("beat-game run lifecycle", () => {
                 Effect.timeoutOrElse({
                   duration: "2 seconds",
                   orElse: () =>
-                    Effect.fail(
-                      ScenarioFailure.make({
-                        message: `Surface path did not start; tasks: ${JSON.stringify(driver.tasks)}`,
-                      }),
+                    jsonText(driver.tasks).pipe(
+                      Effect.flatMap((json) =>
+                        Effect.fail(
+                          ScenarioFailure.make({
+                            message: `Surface path did not start; tasks: ${json}`,
+                          }),
+                        ),
+                      ),
                     ),
                 }),
               );

@@ -1,7 +1,8 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Path, Schema } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
+import { jsonText } from "./fixtures.js";
 
 import { BoundedLog } from "../smoke/bounded-log.js";
 
@@ -22,7 +23,11 @@ describe("BoundedLog", () => {
           id: index + 1,
           payload: "fixed-width",
         }));
-        const lines = values.map((value) => `${JSON.stringify(value)}\n`);
+        const lines = yield* Effect.forEach(
+          values,
+          (value) => jsonText(value).pipe(Effect.map((json) => `${json}\n`)),
+          { concurrency: "unbounded" },
+        );
         const log = new BoundedLog(filename, {
           maximumBytes: Buffer.byteLength(lines[0] ?? "") * 2,
           files: 3,
@@ -93,23 +98,16 @@ describe("BoundedLog failures", () => {
   );
 });
 
+const decodeEntry = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.Struct({ id: Schema.Finite })),
+);
+
 function readEntries(filename: string) {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const source = yield* fs.readFileString(filename);
-    return source
-      .trim()
-      .split("\n")
-      .map((line): { id: number } => {
-        const entry: unknown = JSON.parse(line);
-        if (typeof entry !== "object" || entry === null || !("id" in entry)) {
-          throw new Error(`Unexpected log line: ${line}`);
-        }
-        const { id } = entry;
-        if (typeof id !== "number") {
-          throw new TypeError(`Unexpected log id: ${line}`);
-        }
-        return { id };
-      });
-  });
+    return yield* Effect.forEach(source.trim().split("\n"), (line) => decodeEntry(line), {
+      concurrency: "unbounded",
+    });
+  }).pipe(Effect.orDie);
 }

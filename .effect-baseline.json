@@ -43,12 +43,5 @@
   "e2e/tests/shared-container-confirmation.ts#runtime-execution": 1,
   "e2e/tests/sign-editing.ts#async-function": 1,
   "e2e/tests/stacked-headgear.ts#async-function": 1,
-  "e2e/tests/unicode-book-editing.ts#async-function": 1,
-  "sdk/beat-game/test/bounded-log.test.ts#global-json": 2,
-  "sdk/beat-game/test/effect-test.test.ts#async-function": 4,
-  "sdk/beat-game/test/effect-test.test.ts#node-builtin-import": 1,
-  "sdk/beat-game/test/effect-test.ts#async-function": 3,
-  "sdk/beat-game/test/effect-test.ts#runtime-execution": 3,
-  "sdk/beat-game/test/run.test.ts#global-date": 7,
-  "sdk/beat-game/test/run.test.ts#global-json": 14
+  "e2e/tests/unicode-book-editing.ts#async-function": 1
 }
