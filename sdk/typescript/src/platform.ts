@@ -1,7 +1,7 @@
-import type * as HttpClient from "effect/http/HttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpMethod from "effect/http/HttpMethod";
-import { Effect, Record as EffectRecord, Schema, Stream } from "effect";
+import { Effect, Exit, Fiber, Record as EffectRecord, Schema, Scope, Stream } from "effect";
 
 /**
  * Adapts an Effect Platform HTTP client to the Fetch contract used by
@@ -38,12 +38,37 @@ export function makeEffectHttpClientFetch(client: HttpClient.HttpClient): typeof
     }
     // oxlint-disable-next-line effecttsgo/unstable-api-usage -- makeEffectHttpClientFetch is the published @soulfiremc/sdk/platform adapter from an Effect HttpClient to Fetch; it builds HttpClient requests
     request = HttpClientRequest.setHeaders(request, webRequest.headers.entries());
-    const response = yield* client.execute(request).pipe(Effect.raceFirst(aborted));
+    // The HTTP request lives until this scope closes: when the body ends or the reader cancels
+    // it, and as soon as the signal aborts. The body's own abort handling runs only while
+    // something reads it, so a consumer that stops reading would otherwise keep the request open.
+    const requestScope = yield* Scope.make();
+    const abortWatcher = yield* aborted.pipe(
+      Effect.ignore,
+      Effect.andThen(Scope.close(requestScope, Exit.void)),
+      Effect.forkDetach,
+    );
+    const endRequest = Fiber.interrupt(abortWatcher).pipe(
+      Effect.andThen(Scope.close(requestScope, Exit.void)),
+    );
+    // oxlint-disable-next-line effecttsgo/unstable-api-usage -- makeEffectHttpClientFetch is the published @soulfiremc/sdk/platform adapter from an Effect HttpClient to Fetch; the request scope lets it abort the request
+    const response = yield* HttpClient.withScope(client)
+      .execute(request)
+      .pipe(
+        Scope.provide(requestScope),
+        Effect.raceFirst(aborted),
+        Effect.onError(() => endRequest),
+      );
     // Fetch resolves with the headers. The body streams afterwards, until the reader cancels it
-    // or the request signal aborts.
+    // or the request signal aborts. A read after the abort fails with the abort reason.
     const body = Stream.toReadableStream(
       response.stream.pipe(
         Stream.interruptWhen(aborted.pipe(Effect.catchTag("FetchRejection", dieWithCause))),
+        Stream.catchCause((cause) =>
+          webRequest.signal.aborted
+            ? Stream.die(webRequest.signal.reason)
+            : Stream.failCause(cause),
+        ),
+        Stream.ensuring(endRequest),
       ),
     );
     return new Response(body, {

@@ -3,7 +3,7 @@ import { anyPack } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { Deferred, Effect, Stream } from "effect";
+import { Deferred, Effect, Exit, Stream } from "effect";
 import { describe, expect, it, vi } from "bun:test";
 import { effectTest, rejectionOf } from "./effect-test.js";
 import { serveStream } from "./fake-rpc.js";
@@ -402,6 +402,47 @@ describe("SoulFire", () => {
       expect(error).toBeInstanceOf(TypeError);
     }),
   );
+
+  effectTest("aborts the HTTP request when the Fetch signal aborts between body reads", () => {
+    const controller = new AbortController();
+    return Effect.gen(function* () {
+      const transportAborted = yield* Deferred.make<boolean>();
+      const httpClient = HttpClient.make((request, _url, signal) => {
+        signal.addEventListener(
+          "abort",
+          () => {
+            Deferred.doneUnsafe(transportAborted, Exit.succeed(true));
+          },
+          { once: true },
+        );
+        return Effect.succeed(
+          HttpClientResponse.fromWeb(
+            request,
+            new Response(
+              new ReadableStream<Uint8Array>({
+                start(body) {
+                  body.enqueue(new Uint8Array([1]));
+                  body.enqueue(new Uint8Array([2]));
+                },
+              }),
+            ),
+          ),
+        );
+      });
+      const fetch = makeEffectHttpClientFetch(httpClient);
+      const response = yield* Effect.promise(() =>
+        fetch("https://soulfire.example.com/", { signal: controller.signal }),
+      );
+      const reader = response.body?.getReader();
+      if (reader === undefined) throw new Error("The response has no body");
+      yield* Effect.promise(() => reader.read());
+      // Let the body fill its queue, so nothing reads it when the signal aborts, as when a
+      // stream consumer stops early.
+      yield* Effect.sleep("10 millis");
+      controller.abort(new Error("stopped"));
+      yield* Deferred.await(transportAborted).pipe(Effect.timeout("1 second"));
+    });
+  });
 
   effectTest("errors the Fetch response body when the request aborts while it streams", () => {
     const controller = new AbortController();
