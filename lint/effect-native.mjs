@@ -18,6 +18,40 @@ const rule = (description, message) => ({
 const plugin = {
   meta: { name: "effect-native" },
   rules: {
+    "require-disable-reason": {
+      ...rule(
+        "Explain exceptions to Effect lint rules",
+        "Add -- and a reason to this Effect lint exception.",
+      ),
+      /** @param {RuleContext & {sourceCode: {getAllComments: () => Array<{value: string}>}}} context */
+      create: (context) => ({
+        Program: () => {
+          for (const comment of context.sourceCode.getAllComments()) {
+            const text = comment.value.trim();
+            if (!/^(?:oxlint|eslint)-disable(?:-next-line|-line)?\s/u.test(text)) continue;
+            const [rules = "", ...reason] = text.split(/\s--\s*/u);
+            if (/\b(?:effect-native|effecttsgo)\//u.test(rules) && !reason.join(" ").trim()) {
+              context.report({ node: comment, messageId: "forbidden" });
+            }
+          }
+        },
+      }),
+    },
+    "no-fallible-promise": {
+      ...rule(
+        "Keep failed body reads in the Effect error channel",
+        "A body read can reject. Use Effect.tryPromise and map the error.",
+      ),
+      /** @param {RuleContext} context */
+      create: (context) => ({
+        // Only flag direct reads. A callback that handles rejection itself is not a direct read.
+        "CallExpression[callee.type='MemberExpression'][callee.object.name='Effect'][callee.property.name='promise'] > ArrowFunctionExpression > CallExpression[callee.type='MemberExpression'][callee.property.name=/^(json|text|arrayBuffer|blob|formData|bytes)$/][arguments.length=0]":
+          /** @param {unknown} node */
+          (node) => {
+            context.report({ node, messageId: "forbidden" });
+          },
+      }),
+    },
     "no-promise-chain": {
       ...rule(
         "Disallow Promise chains, including returned chains",

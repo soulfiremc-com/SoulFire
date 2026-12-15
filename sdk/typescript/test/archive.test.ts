@@ -2,7 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import AdmZip from "adm-zip";
 import * as tar from "tar";
 import { describe, expect } from "bun:test";
-import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import { Cause, Context, Effect, FileSystem, Layer, Path } from "effect";
 import { extractTarGz, extractZip } from "../src/archive.js";
 import {
   operationError,
@@ -49,9 +49,10 @@ const writeZip = (bytes: Uint8Array) =>
 
 /** Pipes `bytes` through a Web compression stream, such as gzip or its decompression. */
 const transform = (bytes: Uint8Array, stream: CompressionStream | DecompressionStream) =>
-  Effect.promise(() =>
-    new Response(new Blob([new Uint8Array(bytes)]).stream().pipeThrough(stream)).bytes(),
-  );
+  Effect.tryPromise({
+    try: () => new Response(new Blob([new Uint8Array(bytes)]).stream().pipeThrough(stream)).bytes(),
+    catch: (cause) => new Cause.UnknownError(cause, "Failed to read bytes in test"),
+  });
 
 const onError = (cause: unknown) => operationError("install.java", cause);
 

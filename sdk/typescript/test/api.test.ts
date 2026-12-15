@@ -3,7 +3,7 @@ import { anyPack } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { Deferred, Effect, Exit, Stream } from "effect";
+import { Cause, Deferred, Effect, Exit, Stream } from "effect";
 import { describe, expect, it, vi } from "bun:test";
 import { effectTest, rejectionOf } from "./effect-test.js";
 import { serveStream } from "./fake-rpc.js";
@@ -374,7 +374,10 @@ describe("SoulFire", () => {
       expect(requests).toStrictEqual(["POST /soulfire.v1.SdkService/Handshake"]);
       expect(response.status).toBe(201);
       expect(response.headers.get("X-Test")).toBe("effect-platform");
-      const body1 = yield* Effect.promise(() => response.text());
+      const body1 = yield* Effect.tryPromise({
+        try: () => response.text(),
+        catch: (cause) => new Cause.UnknownError(cause, "Failed to read text in test"),
+      });
       expect(body1).toBe("ok");
     }),
   );

@@ -39,6 +39,8 @@
     "**/*.cjs"
   ],
   "rules": {
+    "effect-native/require-disable-reason": "error",
+    "effect-native/no-fallible-promise": "error",
     // Effect replaces throw, try/catch/finally and Promise chains. Allowed boundaries carry a
     // line exception with a reason.
     "effect-native/no-throw": "error",

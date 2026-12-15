@@ -30,11 +30,17 @@ const lint = (source: string) =>
   });
 
 effectTest(
-  "the Effect pass reports throw, try and Promise chains",
+  "the Effect pass checks control flow, body reads and exception reasons",
   () =>
     Effect.gen(function* () {
       const codes = yield* lint(
         [
+          "export const body = Effect.promise(() => response.json());",
+          "export const safe = Effect.tryPromise(() => response.text());",
+          "// oxlint-disable-next-line effect-native/no-throw",
+          "export function missingReason() { throw new Error(); }",
+          "// oxlint-disable-next-line effect-native/no-throw -- Framework callback",
+          "export function documented() { throw new Error(); }",
           "export function fail(): never {",
           '  throw new Error("boom");',
           "}",
@@ -50,11 +56,13 @@ effectTest(
         ].join("\n"),
       );
       expect(codes).toEqual([
+        "effect-native(no-fallible-promise)",
         "effect-native(no-promise-chain)",
         "effect-native(no-promise-chain)",
         "effect-native(no-promise-chain)",
         "effect-native(no-throw)",
         "effect-native(no-try)",
+        "effect-native(require-disable-reason)",
       ]);
     }),
   { layer: NodeServices.layer, timeout: 30_000 },
