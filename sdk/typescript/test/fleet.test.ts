@@ -73,15 +73,14 @@ describe("SoulFireFleet", () => {
 
   effectTest("starts typed tasks with bounded concurrency and aggregates results", () =>
     Effect.gen(function* () {
+      const runPromise = Effect.runPromiseWith(yield* Effect.context());
       let active = 0;
       let maximumActive = 0;
       const transport = fleetTransport({
         async onStartTask() {
           active++;
           maximumActive = Math.max(maximumActive, active);
-          await new Promise((resolve) => {
-            setTimeout(resolve, 5);
-          });
+          await runPromise(Effect.sleep("5 millis"));
           active--;
         },
       });

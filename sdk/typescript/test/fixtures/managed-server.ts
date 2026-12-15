@@ -13,4 +13,5 @@ if (mode === "stubborn") {
   // Like a JVM whose shutdown hooks hang: SIGTERM does not stop it.
   process.on("SIGTERM", () => {});
 }
+// oxlint-disable-next-line effecttsgo/global-timers -- this plain Node child stands in for the JVM; only a live timer keeps it running until a signal stops it, and closing stdin must not stop it or the guard tests would pass without the guard
 setInterval(() => {}, 1000);

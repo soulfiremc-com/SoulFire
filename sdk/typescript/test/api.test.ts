@@ -509,6 +509,7 @@ describe("SoulFire", () => {
 
   effectTest("keeps bot event watches open past the client's default timeout", () =>
     Effect.gen(function* () {
+      const runPromise = Effect.runPromiseWith(yield* Effect.context());
       const deadlines: (number | undefined)[] = [];
       const transport = createRouterTransport(
         ({ service }) => {
@@ -520,14 +521,12 @@ describe("SoulFire", () => {
           service(BotLiveService, {
             async *watchBotEvents(_request, context) {
               deadlines.push(context.timeoutMs());
-              await new Promise((resolve) => {
-                setTimeout(resolve, 100);
-              });
+              await runPromise(Effect.sleep("100 millis"));
               yield create(BotEventSchema, {
                 envelope: { botId: "bot-id", sequence: 1n, streamEpoch: "epoch" },
                 event: { case: "heartbeat", value: {} },
               });
-              await new Promise(() => {});
+              await runPromise(Effect.never, { signal: context.signal });
             },
           });
         },
