@@ -1,9 +1,10 @@
 import type { SoulFireBot } from "@soulfiremc/sdk";
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect } from "effect";
+import { Effect, Fiber, Schedule } from "effect";
 import {
   randomUuid,
   BOT_NAME,
+  CheckFailed,
   check,
   type E2ETest,
   eventually,
@@ -47,8 +48,6 @@ export default {
           error: "",
           lastTimestamp: -1n,
           failure: undefined as unknown,
-          sending: false,
-          pending: Promise.resolve(),
         }));
         const watchers = sessions.map(async (session) => {
           try {
@@ -77,30 +76,37 @@ export default {
             if (!session.abort.signal.aborted) session.failure = error;
           }
         });
-        const heartbeat = setInterval(() => {
-          for (const session of sessions) {
-            if (!session.frames || session.sending) continue;
-            session.sending = true;
-            session.pending = service
-              .input(
-                {
-                  sessionId: session.id,
-                  sequence: ++session.sequence,
-                  width: 320,
-                  height: 180,
-                  audioEnabled: session.requested,
-                },
-                { signal: session.abort.signal },
-              )
-              .then(() => undefined)
-              .catch((error: unknown) => {
-                if (!session.abort.signal.aborted) session.failure = error;
-              })
-              .finally(() => {
-                session.sending = false;
-              });
-          }
-        }, 250);
+        // Each session sends its next input 250 ms after the previous one settles.
+        const heartbeat = yield* Effect.forEach(
+          sessions,
+          (session) =>
+            Effect.suspend(() =>
+              session.frames
+                ? Effect.tryPromise({
+                    try: (signal) =>
+                      service.input(
+                        {
+                          sessionId: session.id,
+                          sequence: ++session.sequence,
+                          width: 320,
+                          height: 180,
+                          audioEnabled: session.requested,
+                        },
+                        { signal },
+                      ),
+                    catch: (error) =>
+                      CheckFailed.make({ message: `POV input failed: ${String(error)}` }),
+                  }).pipe(
+                    Effect.catch((error) =>
+                      Effect.sync(() => {
+                        session.failure = error;
+                      }),
+                    ),
+                  )
+                : Effect.void,
+            ).pipe(Effect.repeat(Schedule.spaced("250 millis"))),
+          { concurrency: "unbounded", discard: true },
+        ).pipe(Effect.forkScoped);
         const ready = (condition: () => boolean, message: string) =>
           eventually(
             Effect.suspend(() =>
@@ -159,16 +165,18 @@ export default {
           }
         }).pipe(
           Effect.ensuring(
-            Effect.suspend(() => {
-              clearInterval(heartbeat);
-              for (const session of sessions) session.abort.abort();
-              // Watchers and input requests record their own failures on the session and never reject.
-              return Effect.forEach(
-                [...watchers, ...sessions.map((session) => session.pending)],
-                (promise) => Effect.promise(() => promise),
-                { concurrency: "unbounded", discard: true },
-              );
-            }),
+            Fiber.interrupt(heartbeat).pipe(
+              Effect.andThen(
+                Effect.suspend(() => {
+                  for (const session of sessions) session.abort.abort();
+                  // Watchers record their own failures on the session and never reject.
+                  return Effect.forEach(watchers, (promise) => Effect.promise(() => promise), {
+                    concurrency: "unbounded",
+                    discard: true,
+                  });
+                }),
+              ),
+            ),
           ),
         );
       }),

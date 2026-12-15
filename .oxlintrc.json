@@ -437,17 +437,6 @@
     },
     {
       "files": [
-        "e2e/native-input.ts",
-        "e2e/tests/pov-audio-lifecycle.ts",
-        "e2e/tests/pov-audio.ts",
-        "e2e/tests/protocol-reconnect.ts"
-      ],
-      "rules": {
-        "effecttsgo/global-timers-in-effect": "off"
-      }
-    },
-    {
-      "files": [
         "sdk/typescript/src/browser.ts",
         "sdk/typescript/src/bun.ts",
         "sdk/typescript/src/node.ts"
