@@ -94,6 +94,19 @@ export const required = <T>(item: T | null | undefined, what: string): T => {
   return item;
 };
 
+/** Fails with a `CheckFailed` that carries `message`. */
+export const failCheck = (message: string): Effect.Effect<never, CheckFailed> =>
+  Effect.fail(CheckFailed.make({ message }));
+
+/** Runs a Connect unary call. Interrupting the effect aborts the call. */
+export const call = <A>(
+  evaluate: (signal: AbortSignal) => Promise<A>,
+): Effect.Effect<A, CheckFailed> =>
+  Effect.tryPromise({
+    try: evaluate,
+    catch: (cause) => CheckFailed.make({ message: String(cause) }),
+  });
+
 /** Retries `effect` until it succeeds or `timeout` has passed; then fails with its last error. */
 export const eventually = <A, E, R>(
   effect: Effect.Effect<A, E, R>,

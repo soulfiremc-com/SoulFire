@@ -1,7 +1,8 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { PovInputEvent_Kind as Kind, PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -11,6 +12,7 @@ import {
   eventually,
   placeBot,
   rcon,
+  call,
 } from "../harness.ts";
 
 const TAG = "sf_e2e_pov_scale";
@@ -54,54 +56,63 @@ export default {
         connectionEpoch: reference.connectionEpoch,
         hand: Hand.MAIN,
       });
-      yield* Effect.tryPromise({
-        try: async () => {
-          const abort = new AbortController();
-          const sessionId = randomUuid();
-          const scope = { instanceId: bot.instanceId, botId: bot.id };
-          const pov = client.service(PovService);
-          const service = client.service(BotService);
-          let sequence = 0n;
-          const nextSequence = () => ++sequence;
-          let selectedFirst = false;
-          try {
-            for await (const frame of pov.watch(
-              { ...scope, sessionId, width: 1280, height: 720, maxFps: 15 },
-              { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(25_000)]) },
-            )) {
-              if (!frame.screenOpen) continue;
+      yield* Effect.gen(function* () {
+        const sessionId = randomUuid();
+        const scope = { instanceId: bot.instanceId, botId: bot.id };
+        const pov = client.service(PovService);
+        const service = client.service(BotService);
+        let sequence = 0n;
+        const nextSequence = () => ++sequence;
+        let selectedFirst = false;
+        let adapted = false;
+        yield* rpcStream("pov.watch", (signal) =>
+          pov.watch(
+            { ...scope, sessionId, width: 1280, height: 720, maxFps: 15 },
+            { signal, timeoutMs: 25_000 },
+          ),
+        ).pipe(
+          Stream.runForEachWhile((frame) =>
+            Effect.gen(function* () {
+              if (!frame.screenOpen) return true;
               const input = (events: ReturnType<typeof click>) =>
-                pov.input({
-                  sessionId,
-                  sequence: nextSequence(),
-                  captured: true,
-                  width: 1280,
-                  height: 720,
-                  events,
-                  feedback: { receivedSequence: frame.sequence, deliveryDelayMs: 200 },
-                });
+                call((signal) =>
+                  pov.input(
+                    {
+                      sessionId,
+                      sequence: nextSequence(),
+                      captured: true,
+                      width: 1280,
+                      height: 720,
+                      events,
+                      feedback: { receivedSequence: frame.sequence, deliveryDelayMs: 200 },
+                    },
+                    { signal },
+                  ),
+                );
               if (!selectedFirst) {
-                await input(click(FIRST_Y));
-                const state = await service.getInventoryState(scope);
-                if (
-                  !state.slots.some((slot) => slot.slot === 2 && slot.itemId === "minecraft:bread")
-                )
-                  throw new Error("The native offer did not accept the baseline pointer position");
+                yield* input(click(FIRST_Y));
+                const state = yield* call((signal) => service.getInventoryState(scope, { signal }));
+                yield* check(
+                  state.slots.some((slot) => slot.slot === 2 && slot.itemId === "minecraft:bread"),
+                  "The native offer did not accept the baseline pointer position",
+                );
                 selectedFirst = true;
               } else if (frame.width === 640 && frame.height === 360) {
-                await service.getInventoryState(scope);
-                await input(click(SECOND_Y));
-                return;
-              } else await input([]);
-            }
-            throw new Error("The stream did not adapt to half resolution");
-          } finally {
-            abort.abort();
-          }
-        },
-        catch: (cause) =>
-          CheckFailed.make({ message: `Adaptive menu input failed: ${String(cause)}` }),
-      });
+                yield* call((signal) => service.getInventoryState(scope, { signal }));
+                yield* input(click(SECOND_Y));
+                adapted = true;
+                return false;
+              } else yield* input([]);
+              return true;
+            }),
+          ),
+        );
+        yield* check(adapted, "The stream did not adapt to half resolution");
+      }).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Adaptive menu input failed: ${error.message}` }),
+        ),
+      );
       yield* eventually(
         bot.inventoryState().pipe(
           Effect.flatMap((state) =>

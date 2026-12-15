@@ -1,6 +1,7 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   encodeJson,
@@ -12,10 +13,17 @@ import {
   placeBot,
   rcon,
   serverPosition,
-  type E2EServices,
+  failCheck,
+  call,
 } from "../harness.ts";
 
 const TAG = "sf_e2e_camera_handoff";
+const rotation = rcon(`data get entity ${BOT_NAME} Rotation`).pipe(
+  Effect.flatMap((text) => {
+    const match = /\[(-?[\d.]+)f, (-?[\d.]+)f\]/u.exec(text);
+    return match ? Effect.succeed(Number(match[1])) : failCheck(`Unexpected rotation: ${text}`);
+  }),
+);
 const yawDelta = (a: number, b: number) => ((a - b + 540) % 360) - 180;
 
 export default {
@@ -23,8 +31,6 @@ export default {
   run: ({ bot, client }) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const effectContext = yield* Effect.context<E2EServices>();
-        const runPromise = Effect.runPromiseWith(effectContext);
         yield* rcon("forceload add 3440 0 3487 15");
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
@@ -92,79 +98,80 @@ export default {
             task = attack;
           }
           if (mode !== "preempted-attack") yield* Effect.sleep("700 millis");
-          const rotation = async () => {
-            const text = await runPromise(rcon(`data get entity ${BOT_NAME} Rotation`));
-            const match = /\[(-?[\d.]+)f, (-?[\d.]+)f\]/u.exec(text);
-            if (!match) throw new Error(`Unexpected rotation: ${text}`);
-            return Number(match[1]);
-          };
 
-          yield* Effect.tryPromise({
-            try: async () => {
-              const pov = client.service(PovService);
-              const sessionId = randomUuid();
-              const abort = new AbortController();
-              let sequence = 0n;
-              const nextSequence = () => ++sequence;
-              try {
-                for await (const frame of pov.watch(
-                  {
-                    instanceId: bot.instanceId,
-                    botId: bot.id,
-                    sessionId,
-                    width: 320,
-                    height: 180,
-                    maxFps: 15,
-                  },
-                  { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]) },
-                )) {
-                  if (frame.screenOpen) continue;
+          yield* Effect.gen(function* () {
+            const pov = client.service(PovService);
+            const sessionId = randomUuid();
+            let sequence = 0n;
+            const nextSequence = () => ++sequence;
+            let done = false;
+            yield* rpcStream("pov.watch", (signal) =>
+              pov.watch(
+                {
+                  instanceId: bot.instanceId,
+                  botId: bot.id,
+                  sessionId,
+                  width: 320,
+                  height: 180,
+                  maxFps: 15,
+                },
+                { signal, timeoutMs: 10_000 },
+              ),
+            ).pipe(
+              Stream.runForEachWhile((frame) =>
+                Effect.gen(function* () {
+                  if (frame.screenOpen) return true;
                   const input = (
                     events: NonNullable<Parameters<typeof pov.input>[0]["events"]> = [],
                     captured = true,
                   ) =>
-                    pov.input({
-                      sessionId,
-                      inputToken: frame.inputToken,
-                      sequence: nextSequence(),
-                      captured,
-                      width: 320,
-                      height: 180,
-                      events,
-                    });
-                  await input();
-                  await runPromise(Effect.sleep(150));
-                  const before = await rotation();
-                  await input([{ kind: Kind.MOVE, relative: true, x: 240, y: 0 }]);
-                  await runPromise(Effect.sleep(400));
-                  const moved = await rotation();
-                  await input();
-                  await runPromise(Effect.sleep(350));
-                  const retained = await rotation();
+                    call((signal) =>
+                      pov.input(
+                        {
+                          sessionId,
+                          inputToken: frame.inputToken,
+                          sequence: nextSequence(),
+                          captured,
+                          width: 320,
+                          height: 180,
+                          events,
+                        },
+                        { signal },
+                      ),
+                    );
+                  yield* input();
+                  yield* Effect.sleep(150);
+                  const before = yield* rotation;
+                  yield* input([{ kind: Kind.MOVE, relative: true, x: 240, y: 0 }]);
+                  yield* Effect.sleep(400);
+                  const moved = yield* rotation;
+                  yield* input();
+                  yield* Effect.sleep(350);
+                  const retained = yield* rotation;
                   if (
                     Math.abs(yawDelta(moved, before)) < 10 ||
                     Math.abs(yawDelta(retained, moved)) > 1
-                  )
-                    throw new Error(
-                      `${mode} overrode manual POV rotation: ${await runPromise(encodeJson({ before, moved, retained }))}`,
-                    );
-                  await input([], false);
-                  await input();
-                  await input([{ kind: Kind.MOVE, relative: true, x: -120, y: 0 }]);
-                  await runPromise(Effect.sleep(400));
-                  const recaptured = await rotation();
-                  if (yawDelta(recaptured, retained) > -5)
-                    throw new Error(`${mode} restored old aiming after recapture`);
-                  await input([], false);
-                  return;
-                }
-                throw new Error("POV ended before camera input");
-              } finally {
-                abort.abort();
-              }
-            },
-            catch: (cause) => CheckFailed.make({ message: String(cause) }),
-          });
+                  ) {
+                    const values = yield* encodeJson({ before, moved, retained });
+                    return yield* failCheck(`${mode} overrode manual POV rotation: ${values}`);
+                  }
+                  yield* input([], false);
+                  yield* input();
+                  yield* input([{ kind: Kind.MOVE, relative: true, x: -120, y: 0 }]);
+                  yield* Effect.sleep(400);
+                  const recaptured = yield* rotation;
+                  yield* check(
+                    yawDelta(recaptured, retained) <= -5,
+                    `${mode} restored old aiming after recapture`,
+                  );
+                  yield* input([], false);
+                  done = true;
+                  return false;
+                }),
+              ),
+            );
+            yield* check(done, "POV ended before camera input");
+          }).pipe(Effect.mapError((error) => CheckFailed.make({ message: error.message })));
           if (mode === "preempted-attack" && task)
             yield* check(
               (yield* task.wait({ call: { timeoutMs: 5000 } })).status === BotTaskStatus.CANCELLED,

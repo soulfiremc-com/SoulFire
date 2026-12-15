@@ -1,7 +1,8 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { Code } from "@connectrpc/connect";
 import type { SoulFireBot, SoulFireClient } from "@soulfiremc/sdk";
 import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect, Schedule } from "effect";
+import { Effect, Schedule, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -11,45 +12,53 @@ import {
   eventually,
   placeBot,
   rcon,
+  call,
 } from "../harness.ts";
 
 const OTHER = "E2EHotbar2";
 
 // Save or load group 9 with vanilla's C+9 or X+9 shortcut in the game view.
 const hotbarShortcut = (client: SoulFireClient, bot: SoulFireBot, activator: number) =>
-  Effect.tryPromise({
-    try: async () => {
-      const service = client.service(PovService);
-      const sessionId = randomUuid();
-      const abort = new AbortController();
-      let sequence = 0n;
-      let stage: "shortcut" | "open" | "closed" = "shortcut";
-      let token = "";
-      const input = (events: { kind: Kind; code: number; action: number }[], captured = true) =>
-        service.input({
-          sessionId,
-          inputToken: token,
-          sequence: ++sequence,
-          captured,
-          width: 1280,
-          height: 720,
-          events,
-        });
-      try {
-        for await (const frame of service.watch(
+  Effect.gen(function* () {
+    const service = client.service(PovService);
+    const sessionId = randomUuid();
+    let sequence = 0n;
+    let stage: "shortcut" | "open" | "closed" = "shortcut";
+    let completed = false;
+    let token = "";
+    const input = (events: { kind: Kind; code: number; action: number }[], captured = true) =>
+      call((signal) =>
+        service.input(
           {
-            instanceId: bot.instanceId,
-            botId: bot.id,
             sessionId,
+            inputToken: token,
+            sequence: ++sequence,
+            captured,
             width: 1280,
             height: 720,
-            maxFps: 15,
+            events,
           },
-          { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]) },
-        )) {
+          { signal },
+        ),
+      );
+    yield* rpcStream("pov.watch", (signal) =>
+      service.watch(
+        {
+          instanceId: bot.instanceId,
+          botId: bot.id,
+          sessionId,
+          width: 1280,
+          height: 720,
+          maxFps: 15,
+        },
+        { signal, timeoutMs: 10_000 },
+      ),
+    ).pipe(
+      Stream.runForEachWhile((frame) =>
+        Effect.gen(function* () {
           token = frame.inputToken;
           if (stage === "shortcut" && !frame.screenOpen) {
-            await input([
+            yield* input([
               { kind: Kind.KEY, code: activator, action: 1 },
               { kind: Kind.KEY, code: 57, action: 1 },
               { kind: Kind.KEY, code: 57, action: 0 },
@@ -60,27 +69,34 @@ const hotbarShortcut = (client: SoulFireClient, bot: SoulFireBot, activator: num
             ]);
             stage = "open";
           } else if (stage === "open" && frame.screenOpen) {
-            await input([
+            yield* input([
               { kind: Kind.KEY, code: 256, action: 1 },
               { kind: Kind.KEY, code: 256, action: 0 },
             ]);
             stage = "closed";
           } else if (stage === "closed" && !frame.screenOpen) {
-            return;
+            completed = true;
+            return false;
           } else {
-            await input([]);
+            yield* input([]);
           }
-        }
-        throw new Error("The native hotbar shortcut did not complete");
-      } finally {
-        if (token)
-          await input([{ kind: Kind.KEY, code: activator, action: 0 }], false).catch(() => {});
-        abort.abort();
-      }
-    },
-    catch: (cause) =>
-      CheckFailed.make({ message: `Native hotbar shortcut failed: ${String(cause)}` }),
-  });
+          return true;
+        }),
+      ),
+      Effect.ensuring(
+        Effect.suspend(() =>
+          token
+            ? input([{ kind: Kind.KEY, code: activator, action: 0 }], false).pipe(Effect.ignore)
+            : Effect.void,
+        ),
+      ),
+    );
+    yield* check(completed, "The native hotbar shortcut did not complete");
+  }).pipe(
+    Effect.mapError((error) =>
+      CheckFailed.make({ message: `Native hotbar shortcut failed: ${error.message}` }),
+    ),
+  );
 
 const openSaved = (target: SoulFireBot) =>
   Effect.gen(function* () {

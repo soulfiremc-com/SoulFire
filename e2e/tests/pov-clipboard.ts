@@ -1,3 +1,4 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import {
@@ -5,7 +6,7 @@ import {
   type PovInputEventSchema,
   PovService,
 } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   encodeJson,
@@ -17,6 +18,7 @@ import {
   placeBot,
   rcon,
   required,
+  call,
 } from "../harness.ts";
 
 type PovInputEventInit = MessageInitShape<typeof PovInputEventSchema>;
@@ -52,44 +54,57 @@ export default {
       yield* bot.clickInventory(sword.slot);
       yield* bot.clickInventory(0);
       // The native editor loop returns the first mismatch, and the Effect below formats it.
-      const mismatch = yield* Effect.tryPromise({
-        try: async (): Promise<
-          { readonly name: string; readonly expected: string; readonly actual: unknown } | undefined
-        > => {
-          const abort = new AbortController();
-          const sessionId = randomUuid();
-          const inventory = client.service(BotService);
-          const pov = client.service(PovService);
-          let sequence = 0n;
-          const nextSequence = () => ++sequence;
-          try {
-            for await (const frame of pov.watch(
-              {
-                instanceId: bot.instanceId,
-                botId: bot.id,
-                sessionId,
-                width: 640,
-                height: 480,
-                maxFps: 15,
-              },
-              { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) },
-            )) {
-              if (!frame.screenOpen) continue;
+      const mismatch = yield* Effect.gen(function* () {
+        const sessionId = randomUuid();
+        const inventory = client.service(BotService);
+        const pov = client.service(PovService);
+        let sequence = 0n;
+        const nextSequence = () => ++sequence;
+        let edited = false;
+        let found:
+          | { readonly name: string; readonly expected: string; readonly actual: unknown }
+          | undefined;
+        const read = call((signal) =>
+          inventory.getInventoryState({ instanceId: bot.instanceId, botId: bot.id }, { signal }),
+        ).pipe(
+          Effect.map(
+            (state) =>
+              state.layout?.textInputs.find((input) => input.id === "item_name")?.currentValue,
+          ),
+        );
+        yield* rpcStream("pov.watch", (signal) =>
+          pov.watch(
+            {
+              instanceId: bot.instanceId,
+              botId: bot.id,
+              sessionId,
+              width: 640,
+              height: 480,
+              maxFps: 15,
+            },
+            { signal, timeoutMs: 15_000 },
+          ),
+        ).pipe(
+          Stream.runForEachWhile((frame) =>
+            Effect.gen(function* () {
+              if (!frame.screenOpen) return true;
               const send = (events: PovInputEventInit[], clipboard?: string, captured = true) =>
-                pov.input({
-                  sessionId,
-                  inputToken: frame.inputToken,
-                  sequence: nextSequence(),
-                  width: 640,
-                  height: 480,
-                  captured,
-                  events,
-                  clipboard,
-                });
-              const read = async () =>
-                (
-                  await inventory.getInventoryState({ instanceId: bot.instanceId, botId: bot.id })
-                ).layout?.textInputs.find((input) => input.id === "item_name")?.currentValue;
+                call((signal) =>
+                  pov.input(
+                    {
+                      sessionId,
+                      inputToken: frame.inputToken,
+                      sequence: nextSequence(),
+                      width: 640,
+                      height: 480,
+                      captured,
+                      events,
+                      clipboard,
+                    },
+                    { signal },
+                  ),
+                );
+              edited = true;
               for (const test of [
                 {
                   name: "select all before implicit paste",
@@ -135,24 +150,26 @@ export default {
                   expected: "Ordered paste",
                 },
               ]) {
-                await send([...key(65, 2), ...text("Original")]);
-                if ((await read()) !== "Original")
-                  throw new Error("The native editor did not reset");
-                await send(test.events, test.clipboard, test.captured ?? true);
-                const actual = await read();
-                if (actual !== test.expected)
-                  return { name: test.name, expected: test.expected, actual };
+                yield* send([...key(65, 2), ...text("Original")]);
+                yield* check((yield* read) === "Original", "The native editor did not reset");
+                yield* send(test.events, test.clipboard, test.captured ?? true);
+                const actual = yield* read;
+                if (actual !== test.expected) {
+                  found = { name: test.name, expected: test.expected, actual };
+                  return false;
+                }
               }
-              return undefined;
-            }
-            throw new Error("The native anvil screen never appeared");
-          } finally {
-            abort.abort();
-          }
-        },
-        catch: (cause) =>
-          CheckFailed.make({ message: `POV clipboard editing failed: ${String(cause)}` }),
-      });
+              return false;
+            }),
+          ),
+        );
+        yield* check(edited, "The native anvil screen never appeared");
+        return found;
+      }).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `POV clipboard editing failed: ${error.message}` }),
+        ),
+      );
       if (mismatch !== undefined) {
         return yield* CheckFailed.make({
           message: `POV clipboard editing failed: ${mismatch.name}: expected ${yield* encodeJson(mismatch.expected)}, got ${yield* encodeJson(mismatch.actual)}`,

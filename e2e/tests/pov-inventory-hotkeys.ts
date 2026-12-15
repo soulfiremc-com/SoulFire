@@ -1,6 +1,7 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { BotService, GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Clock, Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -10,6 +11,7 @@ import {
   eventually,
   placeBot,
   rcon,
+  call,
 } from "../harness.ts";
 
 const key = (code: number) => [
@@ -48,109 +50,123 @@ export default {
         return yield* CheckFailed.make({ message: "The creative Inventory tab is missing" });
       yield* bot.clickContainerButton(tab.buttonId);
 
-      const clock = yield* Clock.Clock;
-      const effectContext = yield* Effect.context();
-      const runPromise = Effect.runPromiseWith(effectContext);
-      yield* Effect.tryPromise({
-        try: async () => {
-          const pov = client.service(PovService);
-          const inventory = client.service(BotService);
-          const scope = { instanceId: bot.instanceId, botId: bot.id };
-          const sessionId = randomUuid();
-          const abort = new AbortController();
-          let sequence = 0n;
-          const nextSequence = () => ++sequence;
-          let phase = 0;
-          let beforeHover = 0n;
-          const expect = async (slot: number, item: string, count: number, label: string) => {
-            const deadline = clock.currentTimeMillisUnsafe() + 3000;
-            do {
-              const state = await inventory.getInventoryState(scope);
-              if (
-                state.slots.some(
-                  (value) => value.slot === slot && value.itemId === item && value.count === count,
-                )
-              )
-                return;
-              await runPromise(Effect.sleep(50));
-            } while (clock.currentTimeMillisUnsafe() < deadline);
-            throw new Error(label);
-          };
-          try {
-            for await (const frame of pov.watch(
-              { ...scope, sessionId, width: 1280, height: 720, maxFps: 15 },
-              { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) },
-            )) {
+      yield* Effect.gen(function* () {
+        const pov = client.service(PovService);
+        const inventory = client.service(BotService);
+        const scope = { instanceId: bot.instanceId, botId: bot.id };
+        const sessionId = randomUuid();
+        let sequence = 0n;
+        const nextSequence = () => ++sequence;
+        let phase = 0;
+        let beforeHover = 0n;
+        let closed = false;
+        const expect = (slot: number, item: string, count: number, label: string) =>
+          eventually(
+            call((signal) => inventory.getInventoryState(scope, { signal })).pipe(
+              Effect.flatMap((state) =>
+                check(
+                  state.slots.some(
+                    (value) =>
+                      value.slot === slot && value.itemId === item && value.count === count,
+                  ),
+                  label,
+                ),
+              ),
+            ),
+            "3 seconds",
+            "50 millis",
+          );
+        yield* rpcStream("pov.watch", (signal) =>
+          pov.watch(
+            { ...scope, sessionId, width: 1280, height: 720, maxFps: 15 },
+            { signal, timeoutMs: 15_000 },
+          ),
+        ).pipe(
+          Stream.runForEachWhile((frame) =>
+            Effect.gen(function* () {
               if (!frame.screenOpen) {
-                if (phase === 4) return;
-                continue;
+                if (phase === 4) {
+                  closed = true;
+                  return false;
+                }
+                return true;
               }
               const input = (
                 events: NonNullable<Parameters<typeof pov.input>[0]["events"]>,
                 requestKeyFrame = false,
                 escape = false,
               ) =>
-                pov.input({
-                  sessionId,
-                  inputToken: frame.inputToken,
-                  sequence: nextSequence(),
-                  captured: true,
-                  width: 1280,
-                  height: 720,
-                  events,
-                  requestKeyFrame,
-                  escape,
-                });
+                call((signal) =>
+                  pov.input(
+                    {
+                      sessionId,
+                      inputToken: frame.inputToken,
+                      sequence: nextSequence(),
+                      captured: true,
+                      width: 1280,
+                      height: 720,
+                      events,
+                      requestKeyFrame,
+                      escape,
+                    },
+                    { signal },
+                  ),
+                );
               if (phase === 0) {
-                await expect(36, "minecraft:oak_planks", 12, "The test planks did not arrive");
+                yield* expect(36, "minecraft:oak_planks", 12, "The test planks did not arrive");
               } else {
-                if (!frame.keyFrame || frame.sequence <= beforeHover) continue;
+                if (!frame.keyFrame || frame.sequence <= beforeHover) return true;
                 // Render the first slot, then move and press a hotkey in one input batch.
                 // No video frame can refresh the native hovered slot between those events.
                 if (phase === 1) {
-                  await input([move(151), ...key(70)]);
-                  await expect(
+                  yield* input([move(151), ...key(70)]);
+                  yield* expect(
                     45,
                     "minecraft:nether_star",
                     3,
                     "F targeted the previously rendered slot",
                   );
                 } else if (phase === 2) {
-                  await input([move(169), ...key(50)]);
-                  await expect(
+                  yield* input([move(169), ...key(50)]);
+                  yield* expect(
                     37,
                     "minecraft:bow",
                     1,
                     "The number key targeted the previously rendered slot",
                   );
                 } else {
-                  await input([move(151), ...key(81)]);
-                  await expect(
+                  yield* input([move(151), ...key(81)]);
+                  yield* expect(
                     36,
                     "minecraft:oak_planks",
                     12,
                     "Q dropped from the previously rendered slot",
                   );
-                  const state = await inventory.getInventoryState(scope);
-                  if (state.slots.some((slot) => slot.itemId === "minecraft:bow"))
-                    throw new Error("Q did not drop the newly hovered bow");
-                  await input([], false, true);
+                  const state = yield* call((signal) =>
+                    inventory.getInventoryState(scope, { signal }),
+                  );
+                  yield* check(
+                    !state.slots.some((slot) => slot.itemId === "minecraft:bow"),
+                    "Q did not drop the newly hovered bow",
+                  );
+                  yield* input([], false, true);
                   phase = 4;
-                  continue;
+                  return true;
                 }
               }
               beforeHover = frame.sequence;
-              await input([move(133)], true);
+              yield* input([move(133)], true);
               phase++;
-            }
-            throw new Error("The inventory hotkey screen did not close");
-          } finally {
-            abort.abort();
-          }
-        },
-        catch: (cause) =>
-          CheckFailed.make({ message: `Native inventory hotkeys failed: ${String(cause)}` }),
-      });
+              return true;
+            }),
+          ),
+        );
+        yield* check(closed, "The inventory hotkey screen did not close");
+      }).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Native inventory hotkeys failed: ${error.message}` }),
+        ),
+      );
       yield* eventually(
         Effect.gen(function* () {
           const inventory = yield* rcon(`data get entity ${BOT_NAME} Inventory`);

@@ -1,6 +1,7 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -9,6 +10,7 @@ import {
   type E2ETest,
   eventually,
   rcon,
+  call,
 } from "../harness.ts";
 
 const OBJECTIVE = "sf_e2e_dismiss";
@@ -55,41 +57,49 @@ export default {
       yield* rcon(
         `dialog show ${BOT_NAME} {type:"minecraft:notice",title:"Escape QA",action:{label:"Close",action:{type:"minecraft:run_command",command:"trigger ${OBJECTIVE} set 1"}}}`,
       );
-      yield* Effect.tryPromise({
-        try: async () => {
-          const controller = new AbortController();
-          const sessionId = randomUuid();
-          const pov = client.service(PovService);
-          let sentEscape = false;
-          try {
-            const frames = pov.watch(
-              { ...scope, sessionId, width: 320, height: 240, maxFps: 15, codecs: ["avc1"] },
-              { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) },
-            );
-            for await (const frame of frames) {
+      yield* Effect.gen(function* () {
+        const sessionId = randomUuid();
+        const pov = client.service(PovService);
+        let sentEscape = false;
+        let dismissed = false;
+        yield* rpcStream("pov.watch", (signal) =>
+          pov.watch(
+            { ...scope, sessionId, width: 320, height: 240, maxFps: 15, codecs: ["avc1"] },
+            { signal, timeoutMs: 15_000 },
+          ),
+        ).pipe(
+          Stream.runForEachWhile((frame) =>
+            Effect.gen(function* () {
               if (!sentEscape && frame.screenOpen) {
-                await pov.input({
-                  sessionId,
-                  sequence: 1n,
-                  captured: true,
-                  width: 320,
-                  height: 240,
-                  inputToken: frame.inputToken,
-                  escape: true,
-                });
+                yield* call((signal) =>
+                  pov.input(
+                    {
+                      sessionId,
+                      sequence: 1n,
+                      captured: true,
+                      width: 320,
+                      height: 240,
+                      inputToken: frame.inputToken,
+                      escape: true,
+                    },
+                    { signal },
+                  ),
+                );
                 sentEscape = true;
               } else if (sentEscape && !frame.screenOpen) {
-                return;
+                dismissed = true;
+                return false;
               }
-            }
-            throw new Error("The POV did not return to gameplay after Escape");
-          } finally {
-            controller.abort();
-          }
-        },
-        catch: (cause) =>
-          CheckFailed.make({ message: `Native dialog dismissal failed: ${String(cause)}` }),
-      });
+              return true;
+            }),
+          ),
+        );
+        yield* check(dismissed, "The POV did not return to gameplay after Escape");
+      }).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Native dialog dismissal failed: ${error.message}` }),
+        ),
+      );
       yield* eventually(
         rcon(`scoreboard players get ${BOT_NAME} ${OBJECTIVE}`).pipe(
           Effect.flatMap((score) =>

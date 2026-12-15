@@ -1,6 +1,7 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { PovInputEvent_Kind as Kind, PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   encodeJson,
@@ -11,7 +12,7 @@ import {
   eventually,
   placeBot,
   rcon,
-  type E2EServices,
+  call,
 } from "../harness.ts";
 
 const OBJECTIVE = "sf_scroll";
@@ -47,8 +48,6 @@ export default {
   name: "dialog-scroll-capture",
   run: ({ bot, client }) =>
     Effect.gen(function* () {
-      const effectContext = yield* Effect.context<E2EServices>();
-      const runPromise = Effect.runPromiseWith(effectContext);
       yield* rcon("forceload add 2496 0 2511 15");
       yield* rcon("fill 2496 63 0 2511 63 15 stone");
       yield* placeBot(bot, { x: 2504.5, y: 64, z: 8.5 });
@@ -77,63 +76,69 @@ export default {
         }).pipe(Effect.flatMap((state) => check(!!state.dialog, "The scroll dialog did not open"))),
         "5 seconds",
       );
-      yield* Effect.tryPromise({
-        try: async () => {
-          const pov = client.service(PovService);
-          const abort = new AbortController();
-          const sessionId = randomUuid();
-          let sequence = 0n;
-          let scrolledAt: bigint | undefined;
-          const input = (events: NonNullable<Parameters<typeof pov.input>[0]["events"]>) =>
-            pov.input({
-              sessionId,
-              sequence: ++sequence,
-              captured: true,
-              width: 320,
-              height: 240,
-              events,
-            });
-          try {
-            for await (const frame of pov.watch(
-              { ...scope, sessionId, width: 320, height: 240, maxFps: 15 },
-              { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]) },
-            )) {
+      yield* Effect.gen(function* () {
+        const pov = client.service(PovService);
+        const sessionId = randomUuid();
+        let sequence = 0n;
+        let scrolledAt: bigint | undefined;
+        const input = (events: NonNullable<Parameters<typeof pov.input>[0]["events"]>) =>
+          call((signal) =>
+            pov.input(
+              {
+                sessionId,
+                sequence: ++sequence,
+                captured: true,
+                width: 320,
+                height: 240,
+                events,
+              },
+              { signal },
+            ),
+          );
+        let done = false;
+        yield* rpcStream("pov.watch", (signal) =>
+          pov.watch(
+            { ...scope, sessionId, width: 320, height: 240, maxFps: 15 },
+            { signal, timeoutMs: 20_000 },
+          ),
+        ).pipe(
+          Stream.runForEachWhile((frame) =>
+            Effect.gen(function* () {
               if (!frame.screenOpen) {
-                await input([]);
-                continue;
+                yield* input([]);
+                return true;
               }
               if (scrolledAt === undefined) {
-                await input(scroll(-100));
+                yield* input(scroll(-100));
                 scrolledAt = frame.sequence;
-                continue;
+                return true;
               }
               if (frame.sequence < scrolledAt + 2n) {
-                await input([]);
-                continue;
+                yield* input([]);
+                return true;
               }
-              await input(click);
-              await runPromise(expectScore(9));
-              await runPromise(resetScore);
-              await runPromise(expectScore(0));
-              await runPromise(
-                bot.renderPov({ width: 320, height: 1000, maxDistance: 32, includeHud: true }),
-              );
-              await input(click);
-              await runPromise(expectScore(9));
-              await runPromise(resetScore);
-              await runPromise(expectScore(0));
-              await input([...scroll(100), ...click]);
-              await runPromise(expectScore(8));
-              return;
-            }
-            throw new Error("The scroll dialog viewer ended early");
-          } finally {
-            abort.abort();
-          }
-        },
-        catch: (cause) =>
-          CheckFailed.make({ message: `Dialog scroll capture failed: ${String(cause)}` }),
-      });
+              yield* input(click);
+              yield* expectScore(9);
+              yield* resetScore;
+              yield* expectScore(0);
+              yield* bot.renderPov({ width: 320, height: 1000, maxDistance: 32, includeHud: true });
+              yield* input(click);
+              yield* expectScore(9);
+              yield* resetScore;
+              yield* expectScore(0);
+              yield* input([...scroll(100), ...click]);
+              yield* expectScore(8);
+              done = true;
+              return false;
+            }),
+          ),
+        );
+        yield* check(done, "The scroll dialog viewer ended early");
+      }).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Dialog scroll capture failed: ${error.message}` }),
+        ),
+      );
     }).pipe(
       Effect.ensuring(
         rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(

@@ -1,6 +1,7 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { BotTaskService, BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -10,7 +11,7 @@ import {
   eventually,
   placeBot,
   rcon,
-  type E2EServices,
+  call,
 } from "../harness.ts";
 
 export default {
@@ -23,8 +24,6 @@ export default {
         value: { kind: { case: "boolValue", value: enabled } },
       });
     return Effect.gen(function* () {
-      const effectContext = yield* Effect.context<E2EServices>();
-      const runPromise = Effect.runPromiseWith(effectContext);
       const difficultyText = yield* rcon("difficulty");
       const previousDifficulty = /difficulty is (Peaceful|Easy|Normal|Hard)/u
         .exec(difficultyText)?.[1]
@@ -89,74 +88,76 @@ export default {
           if (mode !== "plugin") {
             const task = yield* bot.tasks.autoEat([], { checkIntervalTicks: 1, maximumMeals: 1 });
             if (mode === "sdk-handoff") {
-              yield* Effect.tryPromise({
-                try: async () => {
-                  const abort = new AbortController();
-                  const pov = client.service(PovService);
-                  const sessionId = randomUuid();
-                  let sequence = 0n;
-                  let tookControl = false;
-                  try {
-                    // oxlint-disable-next-line eslint/no-unreachable-loop -- The first frame supplies the input token; async iterator cleanup closes the stream.
-                    for await (const frame of pov.watch(
-                      {
-                        instanceId: bot.instanceId,
-                        botId: bot.id,
-                        sessionId,
-                        width: 640,
-                        height: 480,
-                        maxFps: 15,
-                      },
-                      { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]) },
-                    )) {
-                      await runPromise(giveFood);
-                      await runPromise(
-                        eventually(
-                          bot.inventoryState().pipe(
-                            Effect.flatMap((state) =>
-                              check(
-                                state.slots.some((slot) => slot.slot === 36 && slot.count === 2),
-                                "The meal never completed before control takeover",
-                              ),
-                            ),
+              const pov = client.service(PovService);
+              const sessionId = randomUuid();
+              let sequence = 0n;
+              let tookControl = false;
+              const input = (inputToken: string, captured: boolean) =>
+                call((signal) =>
+                  pov.input(
+                    {
+                      sessionId,
+                      inputToken,
+                      sequence: ++sequence,
+                      width: 640,
+                      height: 480,
+                      captured,
+                    },
+                    { signal },
+                  ),
+                );
+              // The first frame supplies the input token. Stopping after it closes the stream.
+              yield* rpcStream("pov.watch", (signal) =>
+                pov.watch(
+                  {
+                    instanceId: bot.instanceId,
+                    botId: bot.id,
+                    sessionId,
+                    width: 640,
+                    height: 480,
+                    maxFps: 15,
+                  },
+                  { signal, timeoutMs: 10_000 },
+                ),
+              ).pipe(
+                Stream.runForEachWhile((frame) =>
+                  Effect.gen(function* () {
+                    yield* giveFood;
+                    yield* eventually(
+                      bot.inventoryState().pipe(
+                        Effect.flatMap((state) =>
+                          check(
+                            state.slots.some((slot) => slot.slot === 36 && slot.count === 2),
+                            "The meal never completed before control takeover",
                           ),
-                          "5 seconds",
-                          "20 millis",
                         ),
-                      );
-                      if (
-                        (await client.service(BotTaskService).getBotTask({ taskId: task.id }))
-                          .status !== BotTaskStatus.RUNNING
-                      )
-                        throw new Error("Control takeover missed the active meal");
-                      await pov.input({
-                        sessionId,
-                        inputToken: frame.inputToken,
-                        sequence: ++sequence,
-                        width: 640,
-                        height: 480,
-                        captured: true,
-                      });
-                      tookControl = true;
-                      await runPromise(Effect.sleep(300));
-                      await pov.input({
-                        sessionId,
-                        inputToken: frame.inputToken,
-                        sequence: ++sequence,
-                        width: 640,
-                        height: 480,
-                        captured: false,
-                      });
-                      break;
-                    }
-                  } finally {
-                    abort.abort();
-                  }
-                  if (!tookControl) throw new Error("No frame was available for control takeover");
-                },
-                catch: (cause) =>
-                  CheckFailed.make({ message: `POV control takeover failed: ${String(cause)}` }),
-              });
+                      ),
+                      "5 seconds",
+                      "20 millis",
+                    );
+                    const active = yield* call((signal) =>
+                      client.service(BotTaskService).getBotTask({ taskId: task.id }, { signal }),
+                    );
+                    yield* check(
+                      active.status === BotTaskStatus.RUNNING,
+                      "Control takeover missed the active meal",
+                    );
+                    yield* input(frame.inputToken, true);
+                    tookControl = true;
+                    yield* Effect.sleep(300);
+                    yield* input(frame.inputToken, false);
+                    return false;
+                  }),
+                ),
+                Effect.andThen(
+                  Effect.suspend(() =>
+                    check(tookControl, "No frame was available for control takeover"),
+                  ),
+                ),
+                Effect.mapError((error) =>
+                  CheckFailed.make({ message: `POV control takeover failed: ${error.message}` }),
+                ),
+              );
             }
             const result = yield* task.result({ call: { timeoutMs: 10_000 } });
             if (result.mealsEaten !== 1)

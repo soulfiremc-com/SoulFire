@@ -1,18 +1,18 @@
 import { fromJson } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
+import { rpcStream } from "@soulfiremc/sdk";
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
   check,
-  CheckFailed,
   type E2ETest,
   eventually,
   placeBot,
   rcon,
   serverPosition,
-  type E2EServices,
+  call,
 } from "../harness.ts";
 
 export default {
@@ -26,8 +26,6 @@ export default {
         value: fromJson(ValueSchema, value),
       });
     return Effect.gen(function* () {
-      const effectContext = yield* Effect.context<E2EServices>();
-      const runPromise = Effect.runPromiseWith(effectContext);
       yield* rcon(`gamemode creative ${BOT_NAME}`);
       yield* rcon("forceload add 2016 0");
       yield* rcon("fill 2016 63 0 2020 63 4 stone");
@@ -75,63 +73,72 @@ export default {
         "3 seconds",
         "25 millis",
       );
-      yield* Effect.tryPromise({
-        try: async () => {
-          const service = client.service(PovService);
-          const sessionId = randomUuid();
-          const abort = new AbortController();
-          let sequence = 0n;
-          let token = "";
-          let captured = false;
-          const input = (value: boolean) =>
-            service.input({
+      const service = client.service(PovService);
+      const sessionId = randomUuid();
+      let sequence = 0n;
+      let token = "";
+      let captured = false;
+      const input = (value: boolean) =>
+        call((signal) =>
+          service.input(
+            {
               sessionId,
               inputToken: token,
               sequence: ++sequence,
               captured: value,
               width: 640,
               height: 480,
-            });
-          try {
-            // oxlint-disable-next-line eslint/no-unreachable-loop -- The first frame supplies the input token; async iterator cleanup closes the stream.
-            for await (const frame of service.watch(
-              {
-                sessionId,
-                instanceId: bot.instanceId,
-                botId: bot.id,
-                width: 640,
-                height: 480,
-                maxFps: 15,
-              },
-              { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]) },
-            )) {
-              token = frame.inputToken;
-              await input(true);
-              captured = true;
-              await runPromise(enabled(true));
-              for (let sample = 0; sample < 60; sample++) {
-                if (sample % 10 === 0) await input(true);
-                const info = await runPromise(bot.info());
-                if (!info.liveState || Math.abs(info.liveState.y - 64) >= 0.01)
-                  throw new Error(
-                    `Automatic jumping moved a captured bot to Y=${info.liveState?.y}`,
-                  );
-                await runPromise(Effect.sleep(25));
-              }
-              const nativePosition = await runPromise(serverPosition);
-              if (Math.abs(nativePosition.y - 64) >= 0.01)
-                throw new Error(`Vanilla observed a captured bot jumping to Y=${nativePosition.y}`);
-              break;
+            },
+            { signal },
+          ),
+        );
+      // The first frame supplies the input token. Stopping after it closes the stream.
+      yield* rpcStream("pov.watch", (signal) =>
+        service.watch(
+          {
+            sessionId,
+            instanceId: bot.instanceId,
+            botId: bot.id,
+            width: 640,
+            height: 480,
+            maxFps: 15,
+          },
+          { signal, timeoutMs: 10_000 },
+        ),
+      ).pipe(
+        Stream.runForEachWhile((frame) =>
+          Effect.gen(function* () {
+            token = frame.inputToken;
+            yield* input(true);
+            captured = true;
+            yield* enabled(true);
+            for (let sample = 0; sample < 60; sample++) {
+              if (sample % 10 === 0) yield* input(true);
+              const info = yield* bot.info();
+              yield* check(
+                info.liveState !== undefined && Math.abs(info.liveState.y - 64) < 0.01,
+                `Automatic jumping moved a captured bot to Y=${info.liveState?.y}`,
+              );
+              yield* Effect.sleep(25);
             }
-            if (!captured) throw new Error("The POV stream ended without taking control");
-          } finally {
-            await runPromise(enabled(false));
-            if (token) await input(false).catch(() => {});
-            abort.abort();
-          }
-        },
-        catch: (cause) => CheckFailed.make({ message: String(cause) }),
-      });
+            const nativePosition = yield* serverPosition;
+            yield* check(
+              Math.abs(nativePosition.y - 64) < 0.01,
+              `Vanilla observed a captured bot jumping to Y=${nativePosition.y}`,
+            );
+            return false;
+          }),
+        ),
+        Effect.andThen(
+          Effect.suspend(() => check(captured, "The POV stream ended without taking control")),
+        ),
+        Effect.ensuring(
+          Effect.gen(function* () {
+            yield* enabled(false).pipe(Effect.ignore);
+            if (token) yield* input(false).pipe(Effect.ignore);
+          }),
+        ),
+      );
     }).pipe(
       Effect.ensuring(
         Effect.gen(function* () {

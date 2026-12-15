@@ -1,6 +1,6 @@
-import type { SoulFireBot } from "@soulfiremc/sdk";
+import { rpcStream, type SoulFireBot } from "@soulfiremc/sdk";
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect, Fiber, Schedule } from "effect";
+import { Effect, Fiber, Schedule, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -39,7 +39,6 @@ export default {
           name: required(names[index], "the bot name"),
           target,
           id: randomUuid(),
-          abort: new AbortController(),
           sequence: 0n,
           frames: 0,
           packets: 0,
@@ -49,33 +48,46 @@ export default {
           lastTimestamp: -1n,
           failure: undefined as unknown,
         }));
-        const watchers = sessions.map(async (session) => {
-          try {
-            for await (const frame of service.watch(
-              {
-                instanceId: bot.instanceId,
-                botId: session.target.id,
-                sessionId: session.id,
-                width: 320,
-                height: 180,
-                maxFps: 30,
-              },
-              { signal: session.abort.signal },
-            )) {
-              session.frames++;
-              session.enabled = frame.audioEnabled === true;
-              session.error = frame.audioError;
-              for (const packet of frame.audio) {
-                if (packet.timestampUs <= session.lastTimestamp)
-                  throw new Error("Audio timestamps regressed after a lifecycle transition");
-                session.lastTimestamp = packet.timestampUs;
-                session.packets++;
-              }
-            }
-          } catch (error) {
-            if (!session.abort.signal.aborted) session.failure = error;
-          }
-        });
+        const watchers = yield* Effect.forEach(
+          sessions,
+          (session) =>
+            rpcStream("pov.watch", (signal) =>
+              service.watch(
+                {
+                  instanceId: bot.instanceId,
+                  botId: session.target.id,
+                  sessionId: session.id,
+                  width: 320,
+                  height: 180,
+                  maxFps: 30,
+                },
+                { signal },
+              ),
+            ).pipe(
+              Stream.runForEach((frame) =>
+                Effect.gen(function* () {
+                  session.frames++;
+                  session.enabled = frame.audioEnabled === true;
+                  session.error = frame.audioError;
+                  for (const packet of frame.audio) {
+                    yield* check(
+                      packet.timestampUs > session.lastTimestamp,
+                      "Audio timestamps regressed after a lifecycle transition",
+                    );
+                    session.lastTimestamp = packet.timestampUs;
+                    session.packets++;
+                  }
+                }),
+              ),
+              Effect.catch((error) =>
+                Effect.sync(() => {
+                  session.failure = error;
+                }),
+              ),
+              Effect.forkScoped,
+            ),
+          { concurrency: "unbounded" },
+        );
         // Each session sends its next input 250 ms after the previous one settles.
         const heartbeat = yield* Effect.forEach(
           sessions,
@@ -165,18 +177,7 @@ export default {
           }
         }).pipe(
           Effect.ensuring(
-            Fiber.interrupt(heartbeat).pipe(
-              Effect.andThen(
-                Effect.suspend(() => {
-                  for (const session of sessions) session.abort.abort();
-                  // Watchers record their own failures on the session and never reject.
-                  return Effect.forEach(watchers, (promise) => Effect.promise(() => promise), {
-                    concurrency: "unbounded",
-                    discard: true,
-                  });
-                }),
-              ),
-            ),
+            Fiber.interrupt(heartbeat).pipe(Effect.andThen(Fiber.interruptAll(watchers))),
           ),
         );
       }),

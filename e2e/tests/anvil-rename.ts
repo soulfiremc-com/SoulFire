@@ -1,6 +1,7 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { PovService, PovInputEvent_Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   BOT_NAME,
@@ -10,6 +11,7 @@ import {
   eventually,
   placeBot,
   rcon,
+  call,
 } from "../harness.ts";
 
 const DRAFT = "Anvil QA sword";
@@ -79,80 +81,113 @@ export default {
           ),
         "5 seconds",
       );
-      yield* Effect.tryPromise({
-        try: async () => {
-          const abort = new AbortController();
-          const sessionId = randomUuid();
-          const pov = client.service(PovService);
-          const service = client.service(BotService);
-          const scope = { instanceId: bot.instanceId, botId: bot.id };
-          let resizing = false;
-          try {
-            for await (const frame of pov.watch(
-              { ...scope, sessionId, width: 640, height: 480, maxFps: 15 },
-              { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) },
-            )) {
-              if (!frame.screenOpen) continue;
+      yield* Effect.gen(function* () {
+        const sessionId = randomUuid();
+        const pov = client.service(PovService);
+        const service = client.service(BotService);
+        const scope = { instanceId: bot.instanceId, botId: bot.id };
+        let resizing = false;
+        let resized = false;
+        yield* rpcStream("pov.watch", (signal) =>
+          pov.watch(
+            { ...scope, sessionId, width: 640, height: 480, maxFps: 15 },
+            { signal, timeoutMs: 15_000 },
+          ),
+        ).pipe(
+          Stream.runForEachWhile((frame) =>
+            Effect.gen(function* () {
+              if (!frame.screenOpen) return true;
               if (resizing) {
-                if (frame.width !== 320 || frame.height !== 240) continue;
-                await pov.input({
-                  sessionId,
-                  sequence: 4n,
-                  captured: true,
-                  width: 320,
-                  height: 240,
-                  events: [{ kind: PovInputEvent_Kind.CHARACTER, code: "Y".codePointAt(0) ?? 0 }],
-                });
-                return;
+                if (frame.width !== 320 || frame.height !== 240) return true;
+                yield* call((signal) =>
+                  pov.input(
+                    {
+                      sessionId,
+                      sequence: 4n,
+                      captured: true,
+                      width: 320,
+                      height: 240,
+                      events: [
+                        { kind: PovInputEvent_Kind.CHARACTER, code: "Y".codePointAt(0) ?? 0 },
+                      ],
+                    },
+                    { signal },
+                  ),
+                );
+                resized = true;
+                return false;
               }
-              await pov.input({
-                sessionId,
-                sequence: 1n,
-                captured: true,
-                width: 640,
-                height: 480,
-                events: [
-                  { kind: PovInputEvent_Kind.KEY, code: 268, action: 1 },
-                  { kind: PovInputEvent_Kind.KEY, code: 268, action: 0 },
-                ],
-              });
-              const inventory = await service.getInventoryState(scope);
-              if (!inventory.slots.some((slot) => !!slot.iconBase64?.length))
-                throw new Error("Inventory capture produced no item icons");
-              await pov.input({
-                sessionId,
-                sequence: 2n,
-                captured: true,
-                width: 640,
-                height: 480,
-                events: [{ kind: PovInputEvent_Kind.CHARACTER, code: "X".codePointAt(0) ?? 0 }],
-              });
-              const edited = await service.getInventoryState(scope);
-              if (!edited.layout?.textInputs.some((input) => input.currentValue === ICON_NAME))
-                throw new Error("Rendering inventory icons moved the native anvil caret");
-              await pov.input({
-                sessionId,
-                sequence: 3n,
-                captured: true,
-                width: 320,
-                height: 240,
-                events: [
-                  { kind: PovInputEvent_Kind.KEY, code: 268, action: 1 },
-                  { kind: PovInputEvent_Kind.KEY, code: 268, action: 0 },
-                  { kind: PovInputEvent_Kind.KEY, code: 262, modifiers: 1, action: 1 },
-                  { kind: PovInputEvent_Kind.KEY, code: 262, modifiers: 1, action: 0 },
-                ],
-              });
+              yield* call((signal) =>
+                pov.input(
+                  {
+                    sessionId,
+                    sequence: 1n,
+                    captured: true,
+                    width: 640,
+                    height: 480,
+                    events: [
+                      { kind: PovInputEvent_Kind.KEY, code: 268, action: 1 },
+                      { kind: PovInputEvent_Kind.KEY, code: 268, action: 0 },
+                    ],
+                  },
+                  { signal },
+                ),
+              );
+              const inventory = yield* call((signal) =>
+                service.getInventoryState(scope, { signal }),
+              );
+              yield* check(
+                inventory.slots.some((slot) => !!slot.iconBase64?.length),
+                "Inventory capture produced no item icons",
+              );
+              yield* call((signal) =>
+                pov.input(
+                  {
+                    sessionId,
+                    sequence: 2n,
+                    captured: true,
+                    width: 640,
+                    height: 480,
+                    events: [{ kind: PovInputEvent_Kind.CHARACTER, code: "X".codePointAt(0) ?? 0 }],
+                  },
+                  { signal },
+                ),
+              );
+              const edited = yield* call((signal) => service.getInventoryState(scope, { signal }));
+              yield* check(
+                edited.layout?.textInputs.some((field) => field.currentValue === ICON_NAME) ===
+                  true,
+                "Rendering inventory icons moved the native anvil caret",
+              );
+              yield* call((signal) =>
+                pov.input(
+                  {
+                    sessionId,
+                    sequence: 3n,
+                    captured: true,
+                    width: 320,
+                    height: 240,
+                    events: [
+                      { kind: PovInputEvent_Kind.KEY, code: 268, action: 1 },
+                      { kind: PovInputEvent_Kind.KEY, code: 268, action: 0 },
+                      { kind: PovInputEvent_Kind.KEY, code: 262, modifiers: 1, action: 1 },
+                      { kind: PovInputEvent_Kind.KEY, code: 262, modifiers: 1, action: 0 },
+                    ],
+                  },
+                  { signal },
+                ),
+              );
               resizing = true;
-            }
-            throw new Error("The native anvil screen never appeared");
-          } finally {
-            abort.abort();
-          }
-        },
-        catch: (cause) =>
-          CheckFailed.make({ message: `Native anvil input failed: ${String(cause)}` }),
-      });
+              return true;
+            }),
+          ),
+        );
+        yield* check(resized, "The native anvil screen never appeared");
+      }).pipe(
+        Effect.mapError((error) =>
+          CheckFailed.make({ message: `Native anvil input failed: ${error.message}` }),
+        ),
+      );
       yield* eventually(
         bot
           .inventoryState()

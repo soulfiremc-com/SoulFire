@@ -1,3 +1,4 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import { BlockFace, Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import {
@@ -5,7 +6,7 @@ import {
   type PovInputEventSchema,
   PovService,
 } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   encodeJson,
@@ -17,6 +18,7 @@ import {
   placeBot,
   rcon,
   required,
+  call,
 } from "../harness.ts";
 
 const key = (code: number, modifiers = 0) => [
@@ -58,43 +60,49 @@ export default {
           const height = side === "front" ? 180 : 300;
           // Native minimum layouts are 427x240 and 320x480, respectively.
           const guiHeight = side === "front" ? 240 : 480;
-          yield* Effect.tryPromise({
-            try: async () => {
-              const abort = new AbortController();
-              const sessionId = randomUuid();
-              const pov = client.service(PovService);
-              let sequence = 0n;
-              const nextSequence = () => ++sequence;
-              let phase = 0;
-              let clicked = 0n;
-              try {
-                for await (const frame of pov.watch(
-                  {
-                    instanceId: bot.instanceId,
-                    botId: bot.id,
-                    sessionId,
-                    width: 640,
-                    height: 480,
-                    maxFps: 15,
-                  },
-                  { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(25_000)]) },
-                )) {
+          yield* Effect.gen(function* () {
+            const sessionId = randomUuid();
+            const pov = client.service(PovService);
+            let sequence = 0n;
+            const nextSequence = () => ++sequence;
+            let phase = 0;
+            let clicked = 0n;
+            yield* rpcStream("pov.watch", (signal) =>
+              pov.watch(
+                {
+                  instanceId: bot.instanceId,
+                  botId: bot.id,
+                  sessionId,
+                  width: 640,
+                  height: 480,
+                  maxFps: 15,
+                },
+                { signal, timeoutMs: 25_000 },
+              ),
+            ).pipe(
+              Stream.runForEachWhile((frame) =>
+                Effect.gen(function* () {
                   const input = (
                     events: MessageInitShape<typeof PovInputEventSchema>[],
                     w = 640,
                     h = 480,
                   ) =>
-                    pov.input({
-                      sessionId,
-                      inputToken: frame.inputToken,
-                      sequence: nextSequence(),
-                      captured: true,
-                      width: w,
-                      height: h,
-                      events,
-                    });
+                    call((signal) =>
+                      pov.input(
+                        {
+                          sessionId,
+                          inputToken: frame.inputToken,
+                          sequence: nextSequence(),
+                          captured: true,
+                          width: w,
+                          height: h,
+                          events,
+                        },
+                        { signal },
+                      ),
+                    );
                   if (phase === 0 && frame.screenOpen) {
-                    await input([
+                    yield* input([
                       ...text(side),
                       ...key(257),
                       ...text("1234"),
@@ -103,10 +111,10 @@ export default {
                       ...key(262, 1),
                       ...key(262, 1),
                     ]);
-                    await input([], width, height);
+                    yield* input([], width, height);
                     phase = 1;
                   } else if (phase === 1 && frame.width === width && frame.height === height) {
-                    await input(
+                    yield* input(
                       [
                         ...text("X"),
                         ...key(257),
@@ -120,14 +128,14 @@ export default {
                       width,
                       height,
                     );
-                    await input([]);
+                    yield* input([]);
                     phase = 2;
                   } else if (phase === 2 && frame.width === 640 && frame.height === 480) {
-                    await input(text("final"));
-                    await input([], width, height);
+                    yield* input(text("final"));
+                    yield* input([], width, height);
                     phase = 3;
                   } else if (phase === 3 && frame.width === width && frame.height === height) {
-                    await input(
+                    yield* input(
                       [
                         { kind: Kind.MOVE, x: 0.5, y: (guiHeight / 4 + 154) / guiHeight },
                         { kind: Kind.BUTTON, code: 0, action: 1 },
@@ -139,22 +147,28 @@ export default {
                     clicked = frame.sequence;
                     phase = 4;
                   } else if (phase === 4) {
-                    if (!frame.screenOpen) return;
-                    if (frame.sequence > clicked + 15n)
-                      throw new Error("The native Done button did not close the sign editor");
-                    await input([], width, height);
+                    if (!frame.screenOpen) {
+                      phase = 5;
+                      return false;
+                    }
+                    yield* check(
+                      frame.sequence <= clicked + 15n,
+                      "The native Done button did not close the sign editor",
+                    );
+                    yield* input([], width, height);
                   }
-                }
-                throw new Error("The native sign editor did not close after clicking Done");
-              } finally {
-                abort.abort();
-              }
-            },
-            catch: (cause) =>
+                  return true;
+                }),
+              ),
+            );
+            yield* check(phase === 5, "The native sign editor did not close after clicking Done");
+          }).pipe(
+            Effect.mapError((error) =>
               CheckFailed.make({
-                message: `${hanging ? "Hanging" : "Standing"} sign ${side}: ${String(cause)}`,
+                message: `${hanging ? "Hanging" : "Standing"} sign ${side}: ${error.message}`,
               }),
-          });
+            ),
+          );
           yield* eventually(
             rcon(`data get block 2481 ${y} 0 ${side}_text.messages`).pipe(
               Effect.flatMap((response) =>

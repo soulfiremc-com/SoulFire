@@ -1,3 +1,4 @@
+import { rpcStream } from "@soulfiremc/sdk";
 import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import type { MessageInitShape } from "@bufbuild/protobuf";
 import {
@@ -5,7 +6,7 @@ import {
   type PovInputEventSchema,
   PovService,
 } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
-import { Effect } from "effect";
+import { Effect, Stream } from "effect";
 import {
   randomUuid,
   encodeJson,
@@ -16,6 +17,7 @@ import {
   eventually,
   rcon,
   required,
+  call,
 } from "../harness.ts";
 
 type PovInputEventInit = MessageInitShape<typeof PovInputEventSchema>;
@@ -82,40 +84,46 @@ export default {
           "100 millis",
         );
         yield* bot.useItem({ hand: Hand.MAIN });
-        yield* Effect.tryPromise({
-          try: async () => {
-            const abort = new AbortController();
-            const sessionId = randomUuid();
-            const pov = client.service(PovService);
-            let sequence = 0n;
-            const nextSequence = () => ++sequence;
-            let signFrame: bigint | undefined;
-            let signed = false;
-            let closed = false;
-            try {
-              for await (const frame of pov.watch(
-                {
-                  instanceId: bot.instanceId,
-                  botId: bot.id,
-                  sessionId,
-                  width: 640,
-                  height: 480,
-                  maxFps: 15,
-                },
-                { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(15_000)]) },
-              )) {
+        yield* Effect.gen(function* () {
+          const sessionId = randomUuid();
+          const pov = client.service(PovService);
+          let sequence = 0n;
+          const nextSequence = () => ++sequence;
+          let signFrame: bigint | undefined;
+          let signed = false;
+          let closed = false;
+          yield* rpcStream("pov.watch", (signal) =>
+            pov.watch(
+              {
+                instanceId: bot.instanceId,
+                botId: bot.id,
+                sessionId,
+                width: 640,
+                height: 480,
+                maxFps: 15,
+              },
+              { signal, timeoutMs: 15_000 },
+            ),
+          ).pipe(
+            Stream.runForEachWhile((frame) =>
+              Effect.gen(function* () {
                 const send = (events: PovInputEventInit[]) =>
-                  pov.input({
-                    sessionId,
-                    inputToken: frame.inputToken,
-                    sequence: nextSequence(),
-                    captured: true,
-                    width: 640,
-                    height: 480,
-                    events,
-                  });
+                  call((signal) =>
+                    pov.input(
+                      {
+                        sessionId,
+                        inputToken: frame.inputToken,
+                        sequence: nextSequence(),
+                        captured: true,
+                        width: 640,
+                        height: 480,
+                        events,
+                      },
+                      { signal },
+                    ),
+                  );
                 if (signFrame === undefined && frame.screenOpen) {
-                  await send([
+                  yield* send([
                     ...text(test.initial),
                     ...test.edits,
                     ...text(test.suffix),
@@ -125,23 +133,24 @@ export default {
                   ]);
                   signFrame = frame.sequence;
                 } else if (!signed && signFrame !== undefined && frame.sequence >= signFrame + 2n) {
-                  await send([...text(test.name), ...key(257)]);
+                  yield* send([...text(test.name), ...key(257)]);
                   signed = true;
                 } else if (signed && !frame.screenOpen) {
                   closed = true;
-                  break;
+                  return false;
                 }
-              }
-            } finally {
-              abort.abort();
-            }
-            if (!closed) throw new Error("Book did not finish signing");
-          },
-          catch: (cause) =>
+                return true;
+              }),
+            ),
+          );
+          yield* check(closed, "Book did not finish signing");
+        }).pipe(
+          Effect.mapError((error) =>
             CheckFailed.make({
-              message: `${test.name}: native book input failed: ${String(cause)}`,
+              message: `${test.name}: native book input failed: ${error.message}`,
             }),
-        });
+          ),
+        );
         const read = rcon(`data get entity ${BOT_NAME} SelectedItem`);
         yield* eventually(
           read.pipe(
