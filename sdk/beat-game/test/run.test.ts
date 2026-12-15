@@ -16768,12 +16768,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      let observationCount = 0;
-      driver.observationResolver = () =>
-        Effect.sync(() => {
-          observationCount += 1;
-          return driver.currentObservation;
-        });
+      const runId = "consecutive-death-inventory-run";
       const firstDeathPosition = {
         x: 32,
         y: 64,
@@ -16788,6 +16783,12 @@ describe("beat-game run lifecycle", () => {
       };
       const firstDeathObservedAt = new Date().toISOString();
       const secondDeathObservedAt = new Date(Date.now() + 1000).toISOString();
+      const recordedDeaths = (count: number) =>
+        Effect.gen(function* () {
+          while ((yield* store.load(runId))?.memory.deathPositions.length !== count) {
+            yield* Effect.sleep(1);
+          }
+        }).pipe(Effect.timeout("5 seconds"));
       driver.currentObservation = observation({
         counts: {
           "minecraft:oak_log": 12,
@@ -16799,13 +16800,40 @@ describe("beat-game run lifecycle", () => {
         Effect.gen(function* () {
           const driverEvents = yield* PubSub.unbounded<BeatGameDriverEvent>();
           driver.events = Stream.fromPubSub(driverEvents);
+          let respawned = false;
+          let diedAfterRespawn = false;
+          driver.taskObserver = (task) => {
+            if (task.type === "auto-respawn") {
+              respawned = true;
+              driver.currentObservation = observation({ counts: {} });
+            }
+          };
+          // The respawn has been confirmed, but the run has not observed the
+          // bot through its own observation loop yet. The bot dies again here.
+          driver.chunkWaitResolver = () =>
+            !respawned || diedAfterRespawn
+              ? Effect.void
+              : Effect.gen(function* () {
+                  diedAfterRespawn = true;
+                  driver.currentObservation = observation({
+                    observedAt: secondDeathObservedAt,
+                    position: secondDeathPosition,
+                    counts: {},
+                    dead: true,
+                    health: 0,
+                  });
+                  yield* PubSub.publish(driverEvents, {
+                    type: "bot-died",
+                    observedAt: secondDeathObservedAt,
+                  });
+                  yield* recordedDeaths(2).pipe(Effect.orDie);
+                });
           const run = yield* beatGameWithDriver(driver, {
-            runId: "consecutive-death-inventory-run",
+            runId,
             team: { teamId: "consecutive-death-inventory-team" },
             checkpointStore: store,
             strategy: { observationPollMs: 1 },
           });
-          yield* Effect.sleep(20);
 
           driver.currentObservation = observation({
             observedAt: firstDeathObservedAt,
@@ -16818,41 +16846,24 @@ describe("beat-game run lifecycle", () => {
             type: "bot-died",
             observedAt: firstDeathObservedAt,
           });
-          while (
-            (yield* store.load("consecutive-death-inventory-run"))?.memory.deathPositions.length !==
-            1
-          ) {
-            yield* Effect.sleep(1);
-          }
-
-          driver.currentObservation = observation({ counts: {} });
-          const observationsBeforeRespawn = observationCount;
-          yield* sleepWhile(() => observationCount === observationsBeforeRespawn);
-          driver.currentObservation = observation({
-            observedAt: secondDeathObservedAt,
-            position: secondDeathPosition,
-            counts: {},
-            dead: true,
-            health: 0,
-          });
-          yield* PubSub.publish(driverEvents, {
-            type: "bot-died",
-            observedAt: secondDeathObservedAt,
-          });
-          yield* Effect.gen(function* () {
-            while (
-              (yield* store.load("consecutive-death-inventory-run"))?.memory.deathPositions
-                .length !== 2
-            ) {
-              yield* Effect.sleep(1);
-            }
-          }).pipe(Effect.timeout("5 seconds"));
+          yield* recordedDeaths(2);
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }),
       );
 
-      const saved = yield* store.load("consecutive-death-inventory-run");
+      const saved = yield* store.load(runId);
+      expect(saved?.memory.deathPositions).toContainEqual(
+        objectContaining({
+          value: objectContaining({
+            ...firstDeathPosition,
+            inventoryCounts: {
+              "minecraft:oak_log": 12,
+              "minecraft:wooden_sword": 1,
+            },
+          }),
+        }),
+      );
       expect(saved?.memory.deathPositions).toContainEqual(
         objectContaining({
           value: objectContaining({

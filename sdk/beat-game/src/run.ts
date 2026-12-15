@@ -4051,7 +4051,7 @@ function executeDecision(
               });
               yield* Effect.sleep(cooldownMs);
             }
-            yield* respawnAndRecover(state.driver, {
+            yield* respawnAndRecover(withLivingObservationTracking(state), {
               path: state.strategy.path,
             });
             let respawned = yield* observeDriverFresh(state);
@@ -4336,7 +4336,7 @@ function executeDecision(
                 pendingDeath.inventoryCounts,
               );
               recoveryOrigin = respawned.player.position;
-              yield* respawnAndRecover(state.driver, {
+              yield* respawnAndRecover(withLivingObservationTracking(state), {
                 deathPosition: pendingDeath.position,
                 retryThroughFluids: true,
                 path: {
@@ -22341,23 +22341,14 @@ function updateObservedState(
   state: RunState,
   observation: BeatGameObservation,
 ): Effect.Effect<void, BeatGameError> {
+  if (!observation.player.dead) {
+    return rememberLivingObservation(state, observation);
+  }
   return Effect.gen(function* () {
     const previousObservation = yield* Ref.modify(
       state.observation,
       (previous) => [previous, observation] as const,
     );
-    if (!observation.player.dead) {
-      const lastLivingObservation = yield* Ref.get(state.lastLivingObservation);
-      const inventoryWasClearedBeforeDeathState =
-        !previousObservation.player.dead &&
-        hasMeaningfulRecoveryInventory(lastLivingObservation) &&
-        !hasMeaningfulRecoveryInventory(observation) &&
-        inventoryItemCount(observation) === 0;
-      if (!inventoryWasClearedBeforeDeathState) {
-        yield* Ref.set(state.lastLivingObservation, observation);
-      }
-      return;
-    }
     if (previousObservation.player.dead) {
       return;
     }
@@ -22370,6 +22361,42 @@ function updateObservedState(
       inventoryCounts: lastLivingObservation.inventory.counts,
     });
   });
+}
+
+function rememberLivingObservation(
+  state: RunState,
+  observation: BeatGameObservation,
+): Effect.Effect<void> {
+  return Effect.gen(function* () {
+    const previousObservation = yield* Ref.modify(
+      state.observation,
+      (previous) => [previous, observation] as const,
+    );
+    const lastLivingObservation = yield* Ref.get(state.lastLivingObservation);
+    const inventoryWasClearedBeforeDeathState =
+      !previousObservation.player.dead &&
+      hasMeaningfulRecoveryInventory(lastLivingObservation) &&
+      !hasMeaningfulRecoveryInventory(observation) &&
+      inventoryItemCount(observation) === 0;
+    if (!inventoryWasClearedBeforeDeathState) {
+      yield* Ref.set(state.lastLivingObservation, observation);
+    }
+  });
+}
+
+/// Returns the run driver with every living observation applied to the run
+/// state. Respawn confirmation observes the driver directly. Without this, a
+/// death right after the respawn would still see the previous life's
+/// inventory as the last living one and copy the old corpse inventory.
+function withLivingObservationTracking(state: RunState): BeatGameDriver {
+  return {
+    ...state.driver,
+    observe: state.driver.observe.pipe(
+      Effect.tap((observation) =>
+        observation.player.dead ? Effect.void : rememberLivingObservation(state, observation),
+      ),
+    ),
+  };
 }
 
 function observeDriverFresh(state: RunState): Effect.Effect<BeatGameObservation, BeatGameError> {

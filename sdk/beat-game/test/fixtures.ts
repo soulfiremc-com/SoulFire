@@ -299,7 +299,10 @@ export class FakeBeatGameDriver implements BeatGameDriver {
   public readonly canCraft: BeatGameDriver["canCraft"] = (recipeId, count) =>
     Effect.sync(() => this.craftabilityResolver(recipeId, count));
 
-  public readonly waitForChunks: BeatGameDriver["waitForChunks"] = () => Effect.void;
+  public chunkWaitResolver: BeatGameDriver["waitForChunks"] = () => Effect.void;
+
+  public readonly waitForChunks: BeatGameDriver["waitForChunks"] = (radius, timeoutMs) =>
+    this.chunkWaitResolver(radius, timeoutMs);
 
   public readonly pathfind: BeatGameDriver["pathfind"] = (position, radius, policy) =>
     this.pathResolver(position, radius, policy);
