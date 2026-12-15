@@ -1,4 +1,4 @@
-import { Effect, Stream } from "effect";
+import { DateTime, Effect, Stream } from "effect";
 
 import {
   BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,
@@ -29,6 +29,12 @@ import {
   type BeatGameTaskExecutionOptions,
   type BeatGameStrategyHooks,
 } from "../src/index.js";
+
+/** The current time, moved by `offsetMillis`, as an ISO timestamp from the Effect clock. */
+export const isoTimestamp = (offsetMillis = 0): Effect.Effect<string> =>
+  DateTime.now.pipe(
+    Effect.map((now) => now.pipe(DateTime.add({ milliseconds: offsetMillis }), DateTime.formatIso)),
+  );
 
 /** Returns `value`, or throws when something the test depends on is missing. */
 export function required<T>(value: T | null | undefined, what: string): T {

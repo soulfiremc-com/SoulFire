@@ -436,7 +436,8 @@ describe("SoulFire", () => {
 
   effectTest("maintains synchronized session state from snapshots and deltas", () =>
     Effect.gen(function* () {
-      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const services = yield* Effect.context();
+      const runPromise = Effect.runPromiseWith(services);
       const deltaGate = yield* Deferred.make<undefined>();
       const transport = createRouterTransport(({ service }) => {
         service(SdkService, {
@@ -508,7 +509,8 @@ describe("SoulFire", () => {
 
   effectTest("keeps bot event watches open past the client's default timeout", () =>
     Effect.gen(function* () {
-      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const services = yield* Effect.context();
+      const runPromise = Effect.runPromiseWith(services);
       const deadlines: (number | undefined)[] = [];
       const transport = createRouterTransport(
         ({ service }) => {
@@ -548,7 +550,8 @@ describe("SoulFire", () => {
 
   effectTest("indexes semantic entity and block snapshots from live events", () =>
     Effect.gen(function* () {
-      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const services = yield* Effect.context();
+      const runPromise = Effect.runPromiseWith(services);
       const worldEventGate = yield* Deferred.make<undefined>();
       const transport = createRouterTransport(({ service }) => {
         service(SdkService, {

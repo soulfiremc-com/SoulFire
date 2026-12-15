@@ -86,23 +86,25 @@ describe("extractTarGz", () => {
         symlink("../../bin/java", path.join(source, "jre", "Contents", "MacOS", "java")),
       );
 
-      yield* extractTarGz(yield* createTarGz(source, ["jre"]), output, onError);
+      const archive = yield* createTarGz(source, ["jre"]);
+      yield* extractTarGz(archive, output, onError);
 
       const java = path.join(output, "jre", "bin", "java");
-      expect(yield* io(() => readFile(java, "utf8"))).toBe("#!/bin/sh\n");
+      const javaScript = yield* io(() => readFile(java, "utf8"));
+      expect(javaScript).toBe("#!/bin/sh\n");
       const { mode } = yield* io(() => stat(java));
       expect(mode & 0o111).not.toBe(0);
-      expect(
-        yield* io(() =>
-          readFile(path.join(output, "jre", "a".repeat(60), "b".repeat(60), "deep.txt"), "utf8"),
-        ),
-      ).toBe("deep");
-      expect(yield* io(() => readFile(path.join(output, "jre", "modules-link")))).toStrictEqual(
-        Buffer.alloc(300_000, 7),
+      const deep = yield* io(() =>
+        readFile(path.join(output, "jre", "a".repeat(60), "b".repeat(60), "deep.txt"), "utf8"),
       );
+      expect(deep).toBe("deep");
+      const modules = yield* io(() => readFile(path.join(output, "jre", "modules-link")));
+      expect(modules).toStrictEqual(Buffer.alloc(300_000, 7));
       const macLink = path.join(output, "jre", "Contents", "MacOS", "java");
-      expect(yield* io(() => readlink(macLink))).toBe("../../bin/java");
-      expect(yield* io(() => readFile(macLink, "utf8"))).toBe("#!/bin/sh\n");
+      const macTarget = yield* io(() => readlink(macLink));
+      expect(macTarget).toBe("../../bin/java");
+      const macScript = yield* io(() => readFile(macLink, "utf8"));
+      expect(macScript).toBe("#!/bin/sh\n");
     }),
   );
 
@@ -114,9 +116,8 @@ describe("extractTarGz", () => {
 
       const archive = yield* createTarGz(source, ["../evil.txt"], true);
 
-      expect(yield* failureMessage(extractTarGz(archive, output, onError))).toContain(
-        "escapes the extraction directory",
-      );
+      const traversalMessage = yield* failureMessage(extractTarGz(archive, output, onError));
+      expect(traversalMessage).toContain("escapes the extraction directory");
     }),
   );
 
@@ -128,9 +129,8 @@ describe("extractTarGz", () => {
 
       const archive = yield* createTarGz(source, ["escape"]);
 
-      expect(yield* failureMessage(extractTarGz(archive, output, onError))).toContain(
-        "escapes the extraction directory",
-      );
+      const linkMessage = yield* failureMessage(extractTarGz(archive, output, onError));
+      expect(linkMessage).toContain("escapes the extraction directory");
     }),
   );
 
@@ -144,9 +144,8 @@ describe("extractTarGz", () => {
       const contents = yield* io(() => readFile(archive));
       yield* io(() => writeFile(truncated, gzipSync(gunzipSync(contents).subarray(0, 2048))));
 
-      expect(yield* failureMessage(extractTarGz(truncated, output, onError))).toContain(
-        "ended unexpectedly",
-      );
+      const truncatedMessage = yield* failureMessage(extractTarGz(truncated, output, onError));
+      expect(truncatedMessage).toContain("ended unexpectedly");
     }),
   );
 
@@ -175,17 +174,19 @@ describe("extractZip", () => {
         stored.header.method = 0;
       }
 
-      yield* extractZip(yield* writeZip(zip), output, onError);
+      const zipArchive = yield* writeZip(zip);
+      yield* extractZip(zipArchive, output, onError);
 
-      expect(yield* io(() => readFile(path.join(output, "jre", "bin", "java.exe"), "utf8"))).toBe(
-        "binary",
+      const javaExe = yield* io(() =>
+        readFile(path.join(output, "jre", "bin", "java.exe"), "utf8"),
       );
-      expect(yield* io(() => readFile(path.join(output, "jre", "lib", "modules")))).toStrictEqual(
-        Buffer.alloc(300_000, 3),
+      expect(javaExe).toBe("binary");
+      const zipModules = yield* io(() => readFile(path.join(output, "jre", "lib", "modules")));
+      expect(zipModules).toStrictEqual(Buffer.alloc(300_000, 3));
+      const storedText = yield* io(() =>
+        readFile(path.join(output, "jre", "lib", "stored.bin"), "utf8"),
       );
-      expect(yield* io(() => readFile(path.join(output, "jre", "lib", "stored.bin"), "utf8"))).toBe(
-        "stored",
-      );
+      expect(storedText).toBe("stored");
     }),
   );
 
@@ -201,9 +202,8 @@ describe("extractZip", () => {
       const file = path.join(workspace, "archive.zip");
       yield* io(() => writeFile(file, archive));
 
-      expect(yield* failureMessage(extractZip(file, output, onError))).toContain(
-        "escapes the extraction directory",
-      );
+      const zipTraversalMessage = yield* failureMessage(extractZip(file, output, onError));
+      expect(zipTraversalMessage).toContain("escapes the extraction directory");
     }),
   );
 
@@ -222,9 +222,8 @@ describe("extractZip", () => {
       const file = path.join(workspace, "archive.zip");
       yield* io(() => writeFile(file, archive));
 
-      expect(yield* failureMessage(extractZip(file, output, onError))).toContain(
-        "failed verification",
-      );
+      const zipLinkMessage = yield* failureMessage(extractZip(file, output, onError));
+      expect(zipLinkMessage).toContain("failed verification");
     }),
   );
 });

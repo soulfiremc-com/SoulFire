@@ -86,16 +86,15 @@ describe("in-memory beat-game coordination", () => {
           ttlMs: 1000,
         });
         expect(first).toBeDefined();
-        expect(
-          yield* coordinator.claim({
-            teamId: "team",
-            runId: "run-b",
-            botId: "bot-b",
-            key: "fortress:1",
-            purpose: "search",
-            ttlMs: 1000,
-          }),
-        ).toBeUndefined();
+        const competingClaim = yield* coordinator.claim({
+          teamId: "team",
+          runId: "run-b",
+          botId: "bot-b",
+          key: "fortress:1",
+          purpose: "search",
+          ttlMs: 1000,
+        });
+        expect(competingClaim).toBeUndefined();
 
         yield* TestClock.setTime(Date.parse("2026-01-01T00:00:02.000Z"));
         const second = yield* coordinator.claim({

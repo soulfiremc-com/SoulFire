@@ -57,9 +57,12 @@ describe("BoundedLog", () => {
 
         yield* log.append("abcdefghijkl").pipe(Effect.andThen(log.flush));
 
-        expect(yield* fs.readFileString(`${filename}.1`)).toBe("efgh");
-        expect(yield* fs.readFileString(filename)).toBe("ijkl");
-        expect(yield* fs.exists(`${filename}.2`)).toBe(false);
+        const rotated = yield* fs.readFileString(`${filename}.1`);
+        expect(rotated).toBe("efgh");
+        const current = yield* fs.readFileString(filename);
+        expect(current).toBe("ijkl");
+        const secondRotationExists = yield* fs.exists(`${filename}.2`);
+        expect(secondRotationExists).toBe(false);
       }),
     { layer: NodeServices.layer },
   );
@@ -83,7 +86,8 @@ describe("BoundedLog failures", () => {
 
         yield* fs.remove(blocked);
         yield* log.append("kept\n").pipe(Effect.andThen(log.flush));
-        expect(yield* fs.readFileString(filename)).toBe("kept\n");
+        const kept = yield* fs.readFileString(filename);
+        expect(kept).toBe("kept\n");
       }),
     { layer: NodeServices.layer },
   );

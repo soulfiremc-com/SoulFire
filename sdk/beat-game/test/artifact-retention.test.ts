@@ -23,8 +23,9 @@ describe("pruneArtifactRuns", () => {
           (directory) => fs.makeDirectory(directory),
           { concurrency: "unbounded" },
         );
-        yield* fs.utimes(oldDirectory, new Date(1000), new Date(1000));
-        yield* fs.utimes(recentDirectory, new Date(2000), new Date(2000));
+        // Numeric times are seconds since the epoch.
+        yield* fs.utimes(oldDirectory, 1, 1);
+        yield* fs.utimes(recentDirectory, 2, 2);
 
         const removed = yield* pruneArtifactRuns({
           rootDirectory,
@@ -33,9 +34,12 @@ describe("pruneArtifactRuns", () => {
         });
 
         expect(removed).toStrictEqual([oldDirectory]);
-        expect(yield* fs.exists(currentDirectory)).toBe(true);
-        expect(yield* fs.exists(recentDirectory)).toBe(true);
-        expect(yield* fs.exists(oldDirectory)).toBe(false);
+        const currentKept = yield* fs.exists(currentDirectory);
+        expect(currentKept).toBe(true);
+        const recentKept = yield* fs.exists(recentDirectory);
+        expect(recentKept).toBe(true);
+        const oldKept = yield* fs.exists(oldDirectory);
+        expect(oldKept).toBe(false);
       }),
     { layer: NodeServices.layer },
   );

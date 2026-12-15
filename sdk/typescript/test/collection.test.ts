@@ -20,7 +20,8 @@ effectTest.each([true, false])(
   "foreground collection cleans up unfinished work (complete=%s)",
   (complete) =>
     Effect.gen(function* () {
-      const runPromiseExit = Effect.runPromiseExitWith(yield* Effect.context());
+      const services = yield* Effect.context();
+      const runPromiseExit = Effect.runPromiseExitWith(services);
       let cancellations = 0;
       const transport = createRouterTransport(({ service }) => {
         service(BotTaskService, {

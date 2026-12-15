@@ -6,7 +6,8 @@ import { rpc, rpcStream } from "../src/transport.js";
 describe("RPC interruption", () => {
   effectTest("aborts a pending unary call", () =>
     Effect.gen(function* () {
-      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const services = yield* Effect.context();
+      const runPromise = Effect.runPromiseWith(services);
       const started = yield* Deferred.make<undefined>();
       let aborted = false;
       const fiber = yield* rpc("pending", (signal) =>
@@ -30,7 +31,8 @@ describe("RPC interruption", () => {
 
   effectTest("aborts a pending stream read before closing its async iterator", () =>
     Effect.gen(function* () {
-      const runPromise = Effect.runPromiseWith(yield* Effect.context());
+      const services = yield* Effect.context();
+      const runPromise = Effect.runPromiseWith(services);
       const reading = yield* Deferred.make<undefined>();
       const cleanup: string[] = [];
       const source = rpcStream("pending", (signal) =>

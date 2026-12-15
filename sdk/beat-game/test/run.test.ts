@@ -56,6 +56,7 @@ import {
   FakeBeatGameDriver,
   installStaircaseMovementSimulation,
   observation,
+  isoTimestamp,
   postDragonHooks,
   required,
 } from "./fixtures.js";
@@ -1167,7 +1168,7 @@ function runDiscardPocket(
     const driver = new FakeBeatGameDriver();
     const store = new InMemoryBeatGameCheckpointStore();
     const deathPosition = { x: 4, y: 64, z: 0, dimension: "minecraft:overworld" };
-    const observedAt = new Date().toISOString();
+    const observedAt = yield* isoTimestamp();
     const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
       runId: "discard-pocket-run",
       teamId: "discard-pocket-team",
@@ -10435,7 +10436,7 @@ describe("beat-game run lifecycle", () => {
             yield* run.awaitCompletion.pipe(Effect.result);
             return messages;
           }),
-        ).pipe(Effect.provide(TestClock.layer()));
+        );
 
         expect(diagnostics).toContain(
           "Leaving the night shelter because the night outlasted its maximum length",
@@ -10449,7 +10450,7 @@ describe("beat-game run lifecycle", () => {
           ]),
         );
       }),
-    { timeout: 10_000 },
+    { testServices: true, timeout: 10_000 },
   );
 
   effectTest(
@@ -12884,9 +12885,10 @@ describe("beat-game run lifecycle", () => {
       });
       // Only a creeper is in view; the archer shoots from beyond the query range.
       driver.entityResults = [{ ...skeletonAt(33, 8, 0), entityType: "minecraft:creeper" }];
+      const damagedAt = yield* isoTimestamp();
       driver.events = Stream.make({
         type: "bot-damaged",
-        observedAt: new Date().toISOString(),
+        observedAt: damagedAt,
         amount: 3,
         health: 13,
         damageType: "minecraft:arrow",
@@ -13025,9 +13027,10 @@ describe("beat-game run lifecycle", () => {
           { ...skeletonAt(2.2, 9, 0.5), entityType: "minecraft:silverfish" },
         ];
         const building = { started: false };
+        const damagedAt = yield* isoTimestamp();
         driver.events = Stream.make({
           type: "bot-damaged",
-          observedAt: new Date().toISOString(),
+          observedAt: damagedAt,
           amount: 3,
           health: 13,
           damageType: "minecraft:arrow",
@@ -13152,9 +13155,10 @@ describe("beat-game run lifecycle", () => {
       // Only a creeper is in view; the archer shoots from beyond the query range.
       driver.entityResults = [{ ...skeletonAt(33, 8, 0), entityType: "minecraft:creeper" }];
       const walled = { done: false };
+      const damagedAt = yield* isoTimestamp();
       driver.events = Stream.make({
         type: "bot-damaged",
-        observedAt: new Date().toISOString(),
+        observedAt: damagedAt,
         amount: 3,
         health: 13,
         damageType: "minecraft:arrow",
@@ -13320,9 +13324,10 @@ describe("beat-game run lifecycle", () => {
       // Only a creeper is in view; the archer shoots from beyond the query range.
       driver.entityResults = [{ ...skeletonAt(33, 8, 0), entityType: "minecraft:creeper" }];
       const walled = { done: false };
+      const damagedAt = yield* isoTimestamp();
       driver.events = Stream.make({
         type: "bot-damaged",
-        observedAt: new Date().toISOString(),
+        observedAt: damagedAt,
         amount: 3,
         health: 13,
         damageType: "minecraft:arrow",
@@ -13500,9 +13505,10 @@ describe("beat-game run lifecycle", () => {
       });
       // Only a creeper is in view; the archer shoots from beyond the query range.
       driver.entityResults = [{ ...skeletonAt(33, 8, 0), entityType: "minecraft:creeper" }];
+      const damagedAt = yield* isoTimestamp();
       driver.events = Stream.make({
         type: "bot-damaged",
-        observedAt: new Date().toISOString(),
+        observedAt: damagedAt,
         amount: 3,
         health: 13,
         damageType: "minecraft:trident",
@@ -14955,12 +14961,12 @@ describe("beat-game run lifecycle", () => {
             yield* run.stop;
             yield* run.awaitCompletion.pipe(Effect.result);
           }),
-        ).pipe(Effect.provide(TestClock.layer()));
+        );
 
         expect(waiting.started).toBe(true);
         expect(diagnostics).toContain("Interrupted night shelter work for a nearby hostile");
       }),
-    { timeout: 10_000 },
+    { testServices: true, timeout: 10_000 },
   );
 
   effectTest(
@@ -15462,7 +15468,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const observedAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-15 * 60 * 1000);
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "night-recovery-run",
         teamId: "night-recovery-team",
@@ -15558,7 +15564,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const observedAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-15 * 60 * 1000);
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "sealed-recovery-run",
         teamId: "sealed-recovery-team",
@@ -15651,7 +15657,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const observedAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-15 * 60 * 1000);
       const deathPosition = {
         x: 24,
         y: 64,
@@ -15732,7 +15738,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "fresh-night-recovery-run",
         teamId: "fresh-night-recovery-team",
@@ -15795,7 +15801,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "guarded-night-recovery-run",
         teamId: "guarded-night-recovery-team",
@@ -15881,7 +15887,7 @@ describe("beat-game run lifecycle", () => {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
       const deathPosition = { x: 48, y: 64, z: -12, dimension: "minecraft:overworld" };
-      const observedAt = new Date(Date.now() - 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-60 * 1000);
       const deathInventory = {
         "minecraft:cobblestone": 17,
         "minecraft:iron_pickaxe": 1,
@@ -16086,7 +16092,7 @@ describe("beat-game run lifecycle", () => {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
       const runId = "keeps-inventory-restore-run";
-      const observedAt = new Date(Date.now() - 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-60 * 1000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId,
         teamId: "keeps-inventory-restore-team",
@@ -16243,7 +16249,7 @@ describe("beat-game run lifecycle", () => {
         z: -12,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-3 * 60 * 1000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "durable-death-run",
         teamId: "durable-death-team",
@@ -16358,7 +16364,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 60_000).toISOString();
+      const observedAt = yield* isoTimestamp(-60_000);
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "death-screen-durable-run",
         teamId: "death-screen-durable-team",
@@ -16438,9 +16444,9 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const firstObservedAt = new Date(Date.now() - 120_000).toISOString();
-      const secondObservedAt = new Date(Date.now() - 60_000).toISOString();
-      const thirdObservedAt = new Date().toISOString();
+      const firstObservedAt = yield* isoTimestamp(-120_000);
+      const secondObservedAt = yield* isoTimestamp(-60_000);
+      const thirdObservedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "chained-death-cooldown-run",
         teamId: "chained-death-cooldown-team",
@@ -16554,8 +16560,8 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const firstObservedAt = new Date(Date.now() - 60_000).toISOString();
-      const secondObservedAt = new Date().toISOString();
+      const firstObservedAt = yield* isoTimestamp(-60_000);
+      const secondObservedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "trivial-chained-death-run",
         teamId: "trivial-chained-death-team",
@@ -16642,7 +16648,7 @@ describe("beat-game run lifecycle", () => {
         z: -16,
         dimension: "minecraft:overworld",
       };
-      const deathObservedAt = new Date().toISOString();
+      const deathObservedAt = yield* isoTimestamp();
       driver.currentObservation = observation({
         observedAt: deathObservedAt,
         counts: {
@@ -16720,7 +16726,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const deathObservedAt = new Date().toISOString();
+      const deathObservedAt = yield* isoTimestamp();
       driver.taskResolver = (task) =>
         Effect.sync(() => {
           driver.tasks.push(task);
@@ -16790,8 +16796,8 @@ describe("beat-game run lifecycle", () => {
         z: 16,
         dimension: "minecraft:overworld",
       };
-      const firstDeathObservedAt = new Date().toISOString();
-      const secondDeathObservedAt = new Date(Date.now() + 1000).toISOString();
+      const firstDeathObservedAt = yield* isoTimestamp();
+      const secondDeathObservedAt = yield* isoTimestamp(1000);
       const recordedDeaths = (count: number) =>
         Effect.gen(function* () {
           while ((yield* store.load(runId))?.memory.deathPositions.length !== count) {
@@ -16894,7 +16900,7 @@ describe("beat-game run lifecycle", () => {
         z: -24,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-15 * 60 * 1000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "safe-durable-death-run",
         teamId: "safe-durable-death-team",
@@ -17007,7 +17013,7 @@ describe("beat-game run lifecycle", () => {
         z: -24,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      const observedAt = yield* isoTimestamp(-15 * 60 * 1000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "environmental-damage-recovery-run",
         teamId: "environmental-damage-recovery-team",
@@ -17960,9 +17966,10 @@ describe("beat-game run lifecycle", () => {
             blockLight: 0,
           })),
         ).flat();
+        const damagedAt = yield* isoTimestamp();
         driver.events = Stream.make({
           type: "bot-damaged",
-          observedAt: new Date().toISOString(),
+          observedAt: damagedAt,
           amount: 4,
           health: 16,
           damageType: "minecraft:trident",
@@ -18938,7 +18945,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const runId = "single-corpse-meal-run";
       const teamId = "single-corpse-meal-team";
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
@@ -19009,7 +19016,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const runId = "corpse-food-reserve-run";
       const teamId = "corpse-food-reserve-team";
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
@@ -19114,7 +19121,7 @@ describe("beat-game run lifecycle", () => {
   effectTest("recovers a lifecycle death even after an immediate respawn", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
-      const deathObservedAt = new Date().toISOString();
+      const deathObservedAt = yield* isoTimestamp();
       const deathPosition = {
         x: 24,
         y: 64,
@@ -19186,7 +19193,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "naked-recovery-run",
         teamId: "naked-recovery-team",
@@ -19287,7 +19294,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "wounded-recovery-run",
         teamId: "wounded-recovery-team",
@@ -19397,7 +19404,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "fed-recovery-run",
         teamId: "fed-recovery-team",
@@ -19505,7 +19512,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "critical-corpse-hunger-run",
         teamId: "critical-corpse-hunger-team",
@@ -19597,7 +19604,7 @@ describe("beat-game run lifecycle", () => {
   effectTest("does not risk returning to a corpse for disposable blocks", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
-      const deathObservedAt = new Date().toISOString();
+      const deathObservedAt = yield* isoTimestamp();
       const deathPosition = {
         x: 24,
         y: 64,
@@ -19643,7 +19650,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const portalPosition = {
         x: 4,
         y: 64,
@@ -19819,7 +19826,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const deathPosition = {
         x: 12,
         y: 64,
@@ -19914,7 +19921,7 @@ describe("beat-game run lifecycle", () => {
         runId: "empty-nether-checkpoint-run",
         teamId: "empty-nether-checkpoint-team",
       });
-      const deathObservedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+      const deathObservedAt = yield* isoTimestamp(-30 * 60 * 1000);
       yield* store.save(
         {
           ...initial,
@@ -19985,7 +19992,7 @@ describe("beat-game run lifecycle", () => {
         runId: "retained-empty-recovery-run",
         teamId: "retained-empty-recovery-team",
       });
-      const recoveredAt = new Date().toISOString();
+      const recoveredAt = yield* isoTimestamp();
       yield* store.save(
         {
           ...initial,
@@ -20066,7 +20073,7 @@ describe("beat-game run lifecycle", () => {
         runId: "late-progress-recovery-run",
         teamId: "late-progress-recovery-team",
       });
-      const recoveredAt = new Date().toISOString();
+      const recoveredAt = yield* isoTimestamp();
       yield* store.save(
         {
           ...initial,
@@ -20178,7 +20185,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "trivial-corpse-run",
         teamId: "trivial-corpse-team",
@@ -20255,7 +20262,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "renewable-corpse-run",
         teamId: "renewable-corpse-team",
@@ -20335,7 +20342,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "burned-corpse-run",
         teamId: "burned-corpse-team",
@@ -20409,7 +20416,7 @@ describe("beat-game run lifecycle", () => {
         z: 92,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "unreachable-corpse-run",
         teamId: "unreachable-corpse-team",
@@ -20505,7 +20512,7 @@ describe("beat-game run lifecycle", () => {
         z: 40,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const runId = "interrupted-corpse-run";
       const teamId = "interrupted-corpse-team";
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
@@ -20604,7 +20611,7 @@ describe("beat-game run lifecycle", () => {
         z: -40,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "unrelated-drop-recovery-run",
         teamId: "unrelated-drop-recovery-team",
@@ -20707,7 +20714,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "substantial-renewable-corpse-run",
         teamId: "substantial-renewable-corpse-team",
@@ -20801,7 +20808,7 @@ describe("beat-game run lifecycle", () => {
           z: 0,
           dimension: "minecraft:overworld",
         };
-        const observedAt = new Date().toISOString();
+        const observedAt = yield* isoTimestamp();
         const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
           runId: "far-renewable-corpse-run",
           teamId: "far-renewable-corpse-team",
@@ -20877,7 +20884,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "valuable-corpse-run",
         teamId: "valuable-corpse-team",
@@ -20974,7 +20981,7 @@ describe("beat-game run lifecycle", () => {
         z: -200,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "enclosed-corpse-run",
         teamId: "enclosed-corpse-team",
@@ -21102,7 +21109,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "aquatic-corpse-food-run",
         teamId: "aquatic-corpse-food-team",
@@ -21239,7 +21246,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "local-corpse-food-run",
         teamId: "local-corpse-food-team",
@@ -21350,7 +21357,7 @@ describe("beat-game run lifecycle", () => {
         z: 0.5,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "underwater-corpse-air-run",
         teamId: "underwater-corpse-air-team",
@@ -21589,7 +21596,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "vertical-corpse-run",
         teamId: "vertical-corpse-team",
@@ -21696,7 +21703,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "fed-corpse-run",
         teamId: "fed-corpse-team",
@@ -21799,7 +21806,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const observedAt = yield* isoTimestamp(-10 * 60_000);
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "staged-corpse-food-run",
         teamId: "staged-corpse-food-team",
@@ -21914,7 +21921,8 @@ describe("beat-game run lifecycle", () => {
     () =>
       Effect.gen(function* () {
         // As in a live run: lava lay behind the first wall the bot picked.
-        expect(yield* discardPocketDigs(1)).toBeGreaterThan(0);
+        const nearbyDigs = yield* discardPocketDigs(1);
+        expect(nearbyDigs).toBeGreaterThan(0);
       }),
     { timeout: 20_000 },
   );
@@ -21923,8 +21931,10 @@ describe("beat-game run lifecycle", () => {
     "does not dig its item discard pocket into a wall with lava behind it",
     () =>
       Effect.gen(function* () {
-        expect(yield* discardPocketDigs(0)).toBeGreaterThan(0);
-        expect(yield* discardPocketDigs(Number.POSITIVE_INFINITY)).toBe(0);
+        const adjacentDigs = yield* discardPocketDigs(0);
+        expect(adjacentDigs).toBeGreaterThan(0);
+        const distantDigs = yield* discardPocketDigs(Number.POSITIVE_INFINITY);
+        expect(distantDigs).toBe(0);
       }),
     { timeout: 20_000 },
   );
@@ -22259,7 +22269,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "full-inventory-corpse-run",
         teamId: "full-inventory-corpse-team",
@@ -22429,7 +22439,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "bridge-discard-run",
         teamId: "bridge-discard-team",
@@ -22739,7 +22749,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "active-corpse-run",
         teamId: "active-corpse-team",
@@ -22813,7 +22823,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const observedAt = yield* isoTimestamp(-10 * 60_000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "old-active-corpse-run",
         teamId: "old-active-corpse-team",
@@ -22903,7 +22913,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const observedAt = yield* isoTimestamp(-10 * 60_000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "loaded-deep-corpse-run",
         teamId: "loaded-deep-corpse-team",
@@ -23033,7 +23043,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const observedAt = yield* isoTimestamp(-10 * 60_000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "corpse-staging-run",
         teamId: "corpse-staging-team",
@@ -23113,7 +23123,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const observedAt = yield* isoTimestamp(-10 * 60_000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "shallow-corpse-scout-run",
         teamId: "shallow-corpse-scout-team",
@@ -23214,7 +23224,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "partial-active-corpse-run",
         teamId: "partial-active-corpse-team",
@@ -23316,7 +23326,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const observedAt = yield* isoTimestamp(-10 * 60_000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "deferred-bootstrap-craft-run",
         teamId: "deferred-bootstrap-craft-team",
@@ -23375,7 +23385,7 @@ describe("beat-game run lifecycle", () => {
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
       const store = new InMemoryBeatGameCheckpointStore();
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "critical-recovery-hunger-run",
         teamId: "critical-recovery-hunger-team",
@@ -23472,7 +23482,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "bootstrap-blocks-run",
         teamId: "bootstrap-blocks-team",
@@ -23548,7 +23558,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "hungry-corpse-bootstrap-run",
         teamId: "hungry-corpse-bootstrap-team",
@@ -23634,7 +23644,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "critical-hunger-recovery-run",
         teamId: "critical-hunger-recovery-team",
@@ -23705,7 +23715,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "directed-corpse-food-run",
         teamId: "directed-corpse-food-team",
@@ -23809,7 +23819,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "dry-corpse-food-run",
         teamId: "dry-corpse-food-team",
@@ -23911,7 +23921,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "low-health-aquatic-corpse-food-run",
         teamId: "low-health-aquatic-corpse-food-team",
@@ -24009,7 +24019,7 @@ describe("beat-game run lifecycle", () => {
           z: 0,
           dimension: "minecraft:overworld",
         };
-        const observedAt = new Date().toISOString();
+        const observedAt = yield* isoTimestamp();
         const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
           runId: "corpse-food-drop-air-run",
           teamId: "corpse-food-drop-air-team",
@@ -24182,7 +24192,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "dry-moderate-corpse-food-run",
         teamId: "dry-moderate-corpse-food-team",
@@ -24279,7 +24289,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "urgent-corpse-food-route-run",
         teamId: "urgent-corpse-food-route-team",
@@ -24358,7 +24368,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "protected-corpse-reserve-run",
         teamId: "protected-corpse-reserve-team",
@@ -24469,7 +24479,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "buffered-corpse-food-run",
         teamId: "buffered-corpse-food-team",
@@ -24566,7 +24576,7 @@ describe("beat-game run lifecycle", () => {
           z: 0,
           dimension: "minecraft:overworld",
         };
-        const observedAt = new Date().toISOString();
+        const observedAt = yield* isoTimestamp();
         const runId = "bounded-corpse-food-reserve-run";
         const teamId = "bounded-corpse-food-reserve-team";
         const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
@@ -24653,7 +24663,7 @@ describe("beat-game run lifecycle", () => {
           z: 0,
           dimension: "minecraft:overworld",
         };
-        const observedAt = new Date().toISOString();
+        const observedAt = yield* isoTimestamp();
         const runId = "bounded-nearby-corpse-run";
         const teamId = "bounded-nearby-corpse-team";
         const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
@@ -24742,7 +24752,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "resumable-corpse-food-run",
         teamId: "resumable-corpse-food-team",
@@ -24860,7 +24870,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "stale-valuable-corpse-run",
         teamId: "stale-valuable-corpse-team",
@@ -24938,7 +24948,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "bounded-corpse-equipment-run",
         teamId: "bounded-corpse-equipment-team",
@@ -25036,7 +25046,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       } as const;
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "directed-corpse-preparation-run",
         teamId: "directed-corpse-preparation-team",
@@ -25107,7 +25117,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       } as const;
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const runId = "detoured-corpse-preparation-run";
       const teamId = "detoured-corpse-preparation-team";
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
@@ -25187,7 +25197,7 @@ describe("beat-game run lifecycle", () => {
           z: 0,
           dimension: "minecraft:overworld",
         };
-        const observedAt = new Date().toISOString();
+        const observedAt = yield* isoTimestamp();
         const runId = "progressing-corpse-equipment-run";
         const teamId = "progressing-corpse-equipment-team";
         const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
@@ -25270,7 +25280,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date(Date.now() - 10 * 60_000).toISOString();
+      const observedAt = yield* isoTimestamp(-10 * 60_000);
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "continued-corpse-food-run",
         teamId: "continued-corpse-food-team",
@@ -25371,7 +25381,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
         runId: "excavation-corpse-run",
         teamId: "excavation-corpse-team",
@@ -25502,7 +25512,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const runId = "durable-excavation-corpse-run";
       const teamId = "durable-excavation-corpse-team";
       const initial = checkpoint(BeatGamePhase.ENTER_NETHER, {
@@ -25628,7 +25638,7 @@ describe("beat-game run lifecycle", () => {
         z: 0,
         dimension: "minecraft:overworld",
       };
-      const observedAt = new Date().toISOString();
+      const observedAt = yield* isoTimestamp();
       const initial = checkpoint(BeatGamePhase.PREPARE_OVERWORLD, {
         runId: "close-excavation-corpse-run",
         teamId: "close-excavation-corpse-team",
@@ -25697,7 +25707,7 @@ describe("beat-game run lifecycle", () => {
   effectTest("completes recovery handling after a useful-inventory death event", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
-      const deathObservedAt = new Date().toISOString();
+      const deathObservedAt = yield* isoTimestamp();
       const deathPosition = {
         x: 24,
         y: 64,
@@ -25847,8 +25857,8 @@ describe("beat-game run lifecycle", () => {
   effectTest("retains a valuable corpse when observation detects another death", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
-      const originalDeathAt = new Date().toISOString();
-      const secondDeathAt = new Date(Date.now() + 1).toISOString();
+      const originalDeathAt = yield* isoTimestamp();
+      const secondDeathAt = yield* isoTimestamp(1);
       const originalDeathPosition = {
         x: 24,
         y: 64,
@@ -25927,7 +25937,7 @@ describe("beat-game run lifecycle", () => {
   effectTest("resumes item recovery after fighting a melee hostile", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
-      const deathObservedAt = new Date().toISOString();
+      const deathObservedAt = yield* isoTimestamp();
       const deathPosition = {
         x: 24,
         y: 64,
@@ -26003,7 +26013,7 @@ describe("beat-game run lifecycle", () => {
   effectTest("resumes promptly after evading a corpse recovery attacker", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
-      const deathObservedAt = new Date().toISOString();
+      const deathObservedAt = yield* isoTimestamp();
       const deathPosition = {
         x: 24,
         y: 64,
@@ -26452,7 +26462,7 @@ describe("beat-game run lifecycle", () => {
   effectTest("keeps monitoring for new attackers after resuming item recovery", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();
-      const deathObservedAt = new Date().toISOString();
+      const deathObservedAt = yield* isoTimestamp();
       const deathPosition = {
         x: 20,
         y: 64,
@@ -33856,8 +33866,10 @@ describe("beat-game run lifecycle", () => {
     "leaves a piglin alone while it wears gold",
     () =>
       Effect.gen(function* () {
-        expect(yield* piglinFight({})).toBe(true);
-        expect(yield* piglinFight({ feet: "minecraft:golden_boots" })).toBe(false);
+        const barefootFight = yield* piglinFight({});
+        expect(barefootFight).toBe(true);
+        const goldenBootsFight = yield* piglinFight({ feet: "minecraft:golden_boots" });
+        expect(goldenBootsFight).toBe(false);
       }),
     { timeout: 10_000 },
   );
@@ -42883,124 +42895,144 @@ describe("beat-game run lifecycle", () => {
     }),
   );
 
-  effectTest("builds a cast portal beside a discovered lava pool", () =>
-    Effect.gen(function* () {
-      const driver = new FakeBeatGameDriver();
-      const store = new InMemoryBeatGameCheckpointStore();
-      const start = {
-        x: 4.5,
-        y: 70,
-        z: 0.5,
-        dimension: "minecraft:overworld",
-      } as const;
-      const source = blockObservation(
-        {
-          x: 0,
-          y: 38,
-          z: 0,
+  effectTest(
+    "builds a cast portal beside a discovered lava pool",
+    () =>
+      Effect.gen(function* () {
+        const driver = new FakeBeatGameDriver();
+        const store = new InMemoryBeatGameCheckpointStore();
+        const start = {
+          x: 4.5,
+          y: 70,
+          z: 0.5,
           dimension: "minecraft:overworld",
-        },
-        {
-          blockId: "minecraft:lava",
-          properties: { level: "0" },
-          replaceable: true,
-        },
-      );
-      const safeStand = {
-        x: 2.5,
-        y: 40,
-        z: 0.5,
-        dimension: "minecraft:overworld",
-      } as const;
-      driver.currentObservation = observation({
-        position: start,
-        counts: {
-          "minecraft:bucket": 1,
-          "minecraft:cobblestone": 20,
-          "minecraft:cooked_beef": 8,
-          "minecraft:flint_and_steel": 1,
-          "minecraft:iron_ingot": 7,
-          "minecraft:iron_pickaxe": 1,
-          "minecraft:lava_bucket": 1,
-          "minecraft:oak_log": 4,
-          "minecraft:shield": 1,
-          "minecraft:stone_sword": 1,
-          "minecraft:water_bucket": 1,
-        },
-      });
-      const floorQueries: Readonly<{
-        x: number;
-        y: number;
-        z: number;
-      }>[] = [];
-      const portalFloorQueried = yield* Deferred.make<undefined>();
-      driver.blockQueryResolver = ({ center, radius, selector }) => {
-        if (
-          selector.blockIds?.includes("minecraft:lava") === true &&
-          selector.properties?.["level"] === "0"
-        ) {
-          return Array.from({ length: 9 }, () => source);
-        }
-        if (radius === 4.9 && Struct.keys(selector).length === 0) {
-          return [
-            blockObservation(
-              {
-                x: 2,
-                y: 40,
-                z: 0,
-                dimension: safeStand.dimension,
-              },
-              { blockId: "minecraft:air", replaceable: true },
-            ),
-            blockObservation(
-              {
-                x: 2,
-                y: 41,
-                z: 0,
-                dimension: safeStand.dimension,
-              },
-              { blockId: "minecraft:air", replaceable: true },
-            ),
-            blockObservation({
-              x: 2,
-              y: 39,
-              z: 0,
-              dimension: safeStand.dimension,
-            }),
-          ];
-        }
-        if (radius === 0.25 && selector.replaceable === false) {
-          floorQueries.push({ x: center.x, y: center.y, z: center.z });
-          if (center.x === 1.5) {
-            Deferred.doneUnsafe(portalFloorQueried, Effect.undefined);
+        } as const;
+        const source = blockObservation(
+          {
+            x: 0,
+            y: 38,
+            z: 0,
+            dimension: "minecraft:overworld",
+          },
+          {
+            blockId: "minecraft:lava",
+            properties: { level: "0" },
+            replaceable: true,
+          },
+        );
+        const safeStand = {
+          x: 2.5,
+          y: 40,
+          z: 0.5,
+          dimension: "minecraft:overworld",
+        } as const;
+        driver.currentObservation = observation({
+          position: start,
+          counts: {
+            "minecraft:bucket": 1,
+            "minecraft:cobblestone": 20,
+            "minecraft:cooked_beef": 8,
+            "minecraft:flint_and_steel": 1,
+            "minecraft:iron_ingot": 7,
+            "minecraft:iron_pickaxe": 1,
+            "minecraft:lava_bucket": 1,
+            "minecraft:oak_log": 4,
+            "minecraft:shield": 1,
+            "minecraft:stone_sword": 1,
+            "minecraft:water_bucket": 1,
+          },
+        });
+        const floorQueries: Readonly<{
+          x: number;
+          y: number;
+          z: number;
+        }>[] = [];
+        const portalFloorQueried = yield* Deferred.make<undefined>();
+        driver.blockQueryResolver = ({ center, radius, selector }) => {
+          if (
+            selector.blockIds?.includes("minecraft:lava") === true &&
+            selector.properties?.["level"] === "0"
+          ) {
+            return Array.from({ length: 9 }, () => source);
           }
-          return [
-            blockObservation({
+          if (radius === 4.9 && Struct.keys(selector).length === 0) {
+            return [
+              blockObservation(
+                {
+                  x: 2,
+                  y: 40,
+                  z: 0,
+                  dimension: safeStand.dimension,
+                },
+                { blockId: "minecraft:air", replaceable: true },
+              ),
+              blockObservation(
+                {
+                  x: 2,
+                  y: 41,
+                  z: 0,
+                  dimension: safeStand.dimension,
+                },
+                { blockId: "minecraft:air", replaceable: true },
+              ),
+              blockObservation({
+                x: 2,
+                y: 39,
+                z: 0,
+                dimension: safeStand.dimension,
+              }),
+            ];
+          }
+          if (radius === 0.25 && selector.replaceable === false) {
+            floorQueries.push({ x: center.x, y: center.y, z: center.z });
+            if (center.x === 1.5) {
+              Deferred.doneUnsafe(portalFloorQueried, Effect.undefined);
+            }
+            return [
+              blockObservation({
+                x: Math.floor(center.x),
+                y: Math.floor(center.y),
+                z: Math.floor(center.z),
+                dimension: center.dimension,
+              }),
+            ];
+          }
+          if (radius === 0.25 && Struct.keys(selector).length === 0) {
+            const position = {
               x: Math.floor(center.x),
               y: Math.floor(center.y),
               z: Math.floor(center.z),
               dimension: center.dimension,
-            }),
-          ];
-        }
-        if (radius === 0.25 && Struct.keys(selector).length === 0) {
-          const position = {
-            x: Math.floor(center.x),
-            y: Math.floor(center.y),
-            z: Math.floor(center.z),
-            dimension: center.dimension,
-          };
-          if (
-            position.x === Math.floor(safeStand.x) &&
-            position.z === Math.floor(safeStand.z) &&
-            position.y >= safeStand.y - 1 &&
-            position.y <= safeStand.y + 1
-          ) {
+            };
+            if (
+              position.x === Math.floor(safeStand.x) &&
+              position.z === Math.floor(safeStand.z) &&
+              position.y >= safeStand.y - 1 &&
+              position.y <= safeStand.y + 1
+            ) {
+              return [
+                blockObservation(
+                  position,
+                  position.y === safeStand.y - 1
+                    ? {}
+                    : {
+                        blockId: "minecraft:air",
+                        replaceable: true,
+                      },
+                ),
+              ];
+            }
             return [
               blockObservation(
-                position,
-                position.y === safeStand.y - 1
-                  ? {}
+                {
+                  ...position,
+                },
+                position.x === 2 && position.y === 42 && position.z === 2
+                  ? {
+                      blockId: "minecraft:bedrock",
+                      diggable: false,
+                      replaceable: false,
+                    }
                   : {
                       blockId: "minecraft:air",
                       replaceable: true,
@@ -43008,45 +43040,26 @@ describe("beat-game run lifecycle", () => {
               ),
             ];
           }
-          return [
-            blockObservation(
-              {
-                ...position,
-              },
-              position.x === 2 && position.y === 42 && position.z === 2
-                ? {
-                    blockId: "minecraft:bedrock",
-                    diggable: false,
-                    replaceable: false,
-                  }
-                : {
-                    blockId: "minecraft:air",
-                    replaceable: true,
-                  },
-            ),
-          ];
-        }
-        return [];
-      };
-      driver.pathResolver = (position, radius, policy) =>
-        Effect.sync(() => {
-          driver.paths.push({ position, radius, policy });
-          if (radius === 0.75 || radius === 2) {
-            driver.currentObservation = observation({
-              position,
-              counts: driver.currentObservation.inventory.counts,
-            });
-          }
-        });
-      yield* store.save(
-        checkpoint(BeatGamePhase.ENTER_NETHER, {
-          runId: "portal-beside-lava-run",
-          teamId: "portal-beside-lava-team",
-        }),
-        undefined,
-      );
+          return [];
+        };
+        driver.pathResolver = (position, radius, policy) =>
+          Effect.sync(() => {
+            driver.paths.push({ position, radius, policy });
+            if (radius === 0.75 || radius === 2) {
+              driver.currentObservation = observation({
+                position,
+                counts: driver.currentObservation.inventory.counts,
+              });
+            }
+          });
+        yield* store.save(
+          checkpoint(BeatGamePhase.ENTER_NETHER, {
+            runId: "portal-beside-lava-run",
+            teamId: "portal-beside-lava-team",
+          }),
+          undefined,
+        );
 
-      yield* Effect.gen(function* () {
         const fiber = yield* Effect.gen(function* () {
           const run = yield* beatGameWithDriver(driver, {
             runId: "portal-beside-lava-run",
@@ -43071,32 +43084,32 @@ describe("beat-game run lifecycle", () => {
         }).pipe(Effect.scoped, Effect.forkChild);
         yield* TestClock.adjust("10 seconds");
         yield* Fiber.join(fiber);
-      }).pipe(Effect.provide(TestClock.layer()));
 
-      expect(driver.paths).toContainEqual({
-        position: safeStand,
-        radius: 0.75,
-        policy: objectContaining({
-          avoidFluids: true,
-          maxFallDistance: 1,
-        }),
-      });
-      expect(floorQueries.length).toBeGreaterThan(1);
-      expect(new Set(floorQueries.map(({ y }) => y))).toStrictEqual(new Set([40.5]));
-      expect(floorQueries.slice(0, 2)).toStrictEqual([
-        { x: 2.5, y: 40.5, z: 2.5 },
-        { x: 1.5, y: 40.5, z: 2.5 },
-      ]);
-      const saved = yield* store.load("portal-beside-lava-run");
-      // The fake world never finishes the frame, so the site may already be
-      // abandoned once its retries run out.
-      expect(saved?.memory.portalWorkspaces).toContainEqual(
-        objectContaining({
-          method: "CAST",
-          candidateLavaSources: arrayContaining([source.position]),
-        }),
-      );
-    }),
+        expect(driver.paths).toContainEqual({
+          position: safeStand,
+          radius: 0.75,
+          policy: objectContaining({
+            avoidFluids: true,
+            maxFallDistance: 1,
+          }),
+        });
+        expect(floorQueries.length).toBeGreaterThan(1);
+        expect(new Set(floorQueries.map(({ y }) => y))).toStrictEqual(new Set([40.5]));
+        expect(floorQueries.slice(0, 2)).toStrictEqual([
+          { x: 2.5, y: 40.5, z: 2.5 },
+          { x: 1.5, y: 40.5, z: 2.5 },
+        ]);
+        const saved = yield* store.load("portal-beside-lava-run");
+        // The fake world never finishes the frame, so the site may already be
+        // abandoned once its retries run out.
+        expect(saved?.memory.portalWorkspaces).toContainEqual(
+          objectContaining({
+            method: "CAST",
+            candidateLavaSources: arrayContaining([source.position]),
+          }),
+        );
+      }),
+    { testServices: true },
   );
 
   effectTest("requests only the remaining lava when resuming a partial cast portal", () =>
@@ -44789,7 +44802,7 @@ describe("beat-game run lifecycle", () => {
         });
         // As in the live run: one frame block of ten stood at a cast site deep
         // in a flooded cave.
-        const startedAt = new Date().toISOString();
+        const startedAt = yield* isoTimestamp();
         const origin = { x: 260, y: -53, z: -233, dimension: "minecraft:overworld" };
         const workspace = {
           workspaceId: "portal-skill:portal",
@@ -44899,7 +44912,7 @@ describe("beat-game run lifecycle", () => {
         });
         // As in the live run: the bot respawned about 280 blocks from a cast
         // site with one frame block of ten in place.
-        const startedAt = new Date().toISOString();
+        const startedAt = yield* isoTimestamp();
         const origin = { x: 260, y: -53, z: -233, dimension: "minecraft:overworld" };
         const workspace = {
           workspaceId: "portal-skill:portal",
@@ -45003,7 +45016,7 @@ describe("beat-game run lifecycle", () => {
         });
         // As in the live run: the far frame was recorded as complete, but some
         // of its blocks were gone.
-        const startedAt = new Date().toISOString();
+        const startedAt = yield* isoTimestamp();
         const origin = { x: 260, y: -53, z: -233, dimension: "minecraft:overworld" };
         const workspace = {
           workspaceId: "portal-skill:portal",
@@ -49190,7 +49203,7 @@ describe("beat-game run lifecycle", () => {
           z: 0,
           dimension: "minecraft:overworld",
         } as const;
-        const observedAt = new Date().toISOString();
+        const observedAt = yield* isoTimestamp();
         yield* store.save(
           {
             ...initial,
@@ -52582,7 +52595,8 @@ describe("beat-game run lifecycle", () => {
           }),
         );
 
-        expect(yield* savedFrames()).toBe(0);
+        const frames = yield* savedFrames();
+        expect(frames).toBe(0);
       }),
     { timeout: 10_000 },
   );
@@ -54451,6 +54465,7 @@ describe("beat-game run lifecycle", () => {
         health: 10,
         observedAt: "2026-01-01T00:00:00.000Z",
       } as const;
+      const unreachableAt = yield* isoTimestamp(-30_000);
       yield* store.save(
         {
           ...initial,
@@ -54460,7 +54475,7 @@ describe("beat-game run lifecycle", () => {
               {
                 key: `target:${cow.connectionEpoch}:${cow.networkId}`,
                 value: cow.position,
-                observedAt: new Date(Date.now() - 30_000).toISOString(),
+                observedAt: unreachableAt,
                 expiresAt: "2030-01-01T00:00:00.000Z",
                 confidence: 1,
               },

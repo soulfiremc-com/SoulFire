@@ -60,7 +60,8 @@ describe("beat-game checkpoint stores", () => {
         const next = { ...initial, revision: 2 };
         yield* store.save(next, 1);
         yield* store.remove(initial.runId, 2);
-        expect(yield* store.load(initial.runId)).toBeUndefined();
+        const deleted = yield* store.load(initial.runId);
+        expect(deleted).toBeUndefined();
       }),
     { layer: NodeServices.layer },
   );
@@ -78,9 +79,8 @@ describe("beat-game checkpoint stores", () => {
         const checkpointFile = (yield* fs.readDirectory(directory)).find((file) =>
           file.endsWith(".json"),
         );
-        expect(yield* fs.readDirectory(directory)).toStrictEqual<(string | undefined)[]>([
-          checkpointFile,
-        ]);
+        const files = yield* fs.readDirectory(directory);
+        expect(files).toStrictEqual<(string | undefined)[]>([checkpointFile]);
 
         yield* fs.writeFileString(path.join(directory, `${checkpointFile ?? ""}.lock`), "1\n");
         const blocked = yield* store.save({ ...initial, revision: 2 }, 1).pipe(Effect.flip);
@@ -89,14 +89,12 @@ describe("beat-game checkpoint stores", () => {
         expect(String(blocked.cause)).toContain("Timed out waiting for checkpoint lock");
 
         const staleStore = new JsonFileBeatGameCheckpointStore(directory, { staleLockMs: 1 });
-        expect(
-          yield* Effect.sleep("10 millis").pipe(
-            Effect.andThen(staleStore.save({ ...initial, revision: 2 }, 1)),
-          ),
-        ).toMatchObject({ revision: 2 });
-        expect(yield* fs.readDirectory(directory)).toStrictEqual<(string | undefined)[]>([
-          checkpointFile,
-        ]);
+        const recovered = yield* Effect.sleep("10 millis").pipe(
+          Effect.andThen(staleStore.save({ ...initial, revision: 2 }, 1)),
+        );
+        expect(recovered).toMatchObject({ revision: 2 });
+        const filesAfterRecovery = yield* fs.readDirectory(directory);
+        expect(filesAfterRecovery).toStrictEqual<(string | undefined)[]>([checkpointFile]);
       }),
     { layer: NodeServices.layer },
   );

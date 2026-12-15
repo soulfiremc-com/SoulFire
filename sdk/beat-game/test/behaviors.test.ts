@@ -421,11 +421,11 @@ describe("beat-game behavior programs", () => {
           }),
         );
 
-      expect(
-        yield* respawnAndRecover(driver, {
-          deathPosition,
-        }),
-      ).toBeUndefined();
+      const recovery = yield* respawnAndRecover(driver, {
+        deathPosition,
+      });
+
+      expect(recovery).toBeUndefined();
 
       expect(driver.entityQueries).toHaveLength(0);
     }),
@@ -4604,7 +4604,8 @@ describe("beat-game behavior programs", () => {
           });
         });
 
-      expect(yield* Effect.flip(enterPortal(driver, { portal }))).toMatchObject({
+      const portalFailure = yield* Effect.flip(enterPortal(driver, { portal }));
+      expect(portalFailure).toMatchObject({
         message: stringContaining("Moved away from the Nether portal while approaching it"),
       });
 

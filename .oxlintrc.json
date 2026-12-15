@@ -387,11 +387,9 @@
     {
       "files": ["sdk/*/test/**/*.ts"],
       "rules": {
-        // Each effectTest body is a test entry point. It provides its own test layers, builds
-        // fixture timestamps with Date and asserts on yielded values inline.
-        "effecttsgo/strict-effect-provide": "off",
-        "effecttsgo/global-date-in-effect": "off",
-        "effecttsgo/yield-in-call-argument": "off"
+        // Temporary: one test in sdk/beat-game/test/run.test.ts still builds its death timestamp
+        // with Date while another change fixes that flaky test. Remove this once it uses isoTimestamp.
+        "effecttsgo/global-date-in-effect": "off"
       }
     },
     {

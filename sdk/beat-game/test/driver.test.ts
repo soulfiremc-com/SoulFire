@@ -250,27 +250,28 @@ describe("production SoulFire beat-game driver", () => {
     }),
   );
 
-  effectTest("stamps observations, events, and block queries with the Effect clock", () =>
-    Effect.gen(function* () {
-      const { bot } = effectBot(
-        Effect.succeed({}),
-        Effect.succeed({}),
-        Stream.make({
-          event: {
-            case: "damage",
-            value: { previousHealth: 20, health: 19, amount: 1 },
-          },
-        }),
-      );
-      Object.assign(bot.world, {
-        queryBlocks: () => Effect.succeed({ blocks: [stoneBlockResult(0)], nextPageToken: "" }),
-      });
-      const driver = makeSoulFireBeatGameDriver(bot);
-      const observedAt = "2030-01-02T03:04:05.678Z";
+  effectTest(
+    "stamps observations, events, and block queries with the Effect clock",
+    () =>
+      Effect.gen(function* () {
+        const { bot } = effectBot(
+          Effect.succeed({}),
+          Effect.succeed({}),
+          Stream.make({
+            event: {
+              case: "damage",
+              value: { previousHealth: 20, health: 19, amount: 1 },
+            },
+          }),
+        );
+        Object.assign(bot.world, {
+          queryBlocks: () => Effect.succeed({ blocks: [stoneBlockResult(0)], nextPageToken: "" }),
+        });
+        const driver = makeSoulFireBeatGameDriver(bot);
+        const observedAt = "2030-01-02T03:04:05.678Z";
 
-      const [observation, events, blocks] = yield* Effect.gen(function* () {
         yield* TestClock.setTime(Date.parse(observedAt));
-        return yield* Effect.all(
+        const [observation, events, blocks] = yield* Effect.all(
           [
             driver.observe,
             driver.events.pipe(Stream.take(1), Stream.runCollect),
@@ -282,12 +283,12 @@ describe("production SoulFire beat-game driver", () => {
           ],
           { concurrency: 1 },
         );
-      }).pipe(Effect.provide(TestClock.layer()));
 
-      expect(observation.observedAt).toBe(observedAt);
-      expect([...events].map((event) => event.observedAt)).toStrictEqual([observedAt]);
-      expect(blocks.map((block) => block.observedAt)).toStrictEqual([observedAt]);
-    }),
+        expect(observation.observedAt).toBe(observedAt);
+        expect([...events].map((event) => event.observedAt)).toStrictEqual([observedAt]);
+        expect(blocks.map((block) => block.observedAt)).toStrictEqual([observedAt]);
+      }),
+    { testServices: true },
   );
 
   effectTest("counts worn items while a crafting menu hides their slots", () =>

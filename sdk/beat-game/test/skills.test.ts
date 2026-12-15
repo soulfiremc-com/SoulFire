@@ -67,7 +67,8 @@ describe("durable beat-game skills", () => {
       const suspended = suspendDurableSkill(reserved, "nearby hostile", "2026-08-28T12:00:01.000Z");
       const store = new InMemoryBeatGameCheckpointStore();
       const saved = yield* store.save(suspended, undefined);
-      const restored = required(yield* store.load(saved.runId), "the restored checkpoint");
+      const loaded = yield* store.load(saved.runId);
+      const restored = required(loaded, "the restored checkpoint");
 
       expect(restored.activeSkill).toMatchObject({
         skillId: "portal-skill",

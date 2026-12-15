@@ -187,7 +187,8 @@ describe.skipIf(process.platform === "win32")("host process exit", () => {
         Effect.gen(function* () {
           const options = yield* temporaryInstall();
           const pid = yield* killHost(options, runner, mode, signal);
-          expect(yield* Effect.promise(() => stopped(pid, 8000))).toBe(true);
+          const wasStopped = yield* Effect.promise(() => stopped(pid, 8000));
+          expect(wasStopped).toBe(true);
         }),
       { timeout: 15_000 },
     );

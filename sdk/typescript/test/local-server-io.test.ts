@@ -57,11 +57,11 @@ describe("ensureDownload", () => {
         onError,
       );
 
-      expect(yield* Effect.promise(() => readFile(destination, "utf8"))).toBe("SoulFire");
+      const downloaded = yield* Effect.promise(() => readFile(destination, "utf8"));
+      expect(downloaded).toBe("SoulFire");
       expect(fetch).toHaveBeenCalledTimes(1);
-      expect(yield* Effect.promise(() => readdir(path.dirname(destination)))).toStrictEqual([
-        "server.jar",
-      ]);
+      const files = yield* Effect.promise(() => readdir(path.dirname(destination)));
+      expect(files).toStrictEqual(["server.jar"]);
     }),
   );
 
@@ -85,8 +85,10 @@ describe("ensureDownload", () => {
       expect(error.message).toBe("Downloaded file checksum verification failed");
       expect(error.cause).toBeInstanceOf(Error);
       expect(error.cause).toHaveProperty("message", "Downloaded file checksum verification failed");
-      expect(yield* Effect.promise(() => readFile(destination, "utf8"))).toBe("old");
-      expect(yield* Effect.promise(() => readdir(directory))).toStrictEqual(["server.jar"]);
+      const kept = yield* Effect.promise(() => readFile(destination, "utf8"));
+      expect(kept).toBe("old");
+      const files = yield* Effect.promise(() => readdir(directory));
+      expect(files).toStrictEqual(["server.jar"]);
     }),
   );
 
