@@ -1,13 +1,67 @@
-import net from "node:net";
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- the CONNECT proxy fixture pipes node:net sockets through a stream Transform that delays the first upstream chunk
-import { Transform } from "node:stream";
+import { NodeSocket, NodeSocketServer } from "@effect/platform-node";
 import { create, fromJson } from "@bufbuild/protobuf";
 import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { rpcStream } from "@soulfiremc/sdk";
 import { ProxyProtoSchema, ProxyProto_Type } from "@soulfiremc/sdk/generated/soulfire/common_pb";
 import { ProxyCheckService } from "@soulfiremc/sdk/generated/soulfire/proxy-check_pb";
 import { Config, Effect, Record as EffectRecord, Stream } from "effect";
+import { Socket } from "effect/socket";
 import { randomUuid, CheckFailed, check, type E2ETest } from "../harness.ts";
+
+interface ProxyState {
+  requests: number;
+  rejectConnection: boolean;
+}
+
+// Answers one HTTP CONNECT request. The first upstream chunk reaches the client 250 ms late, so
+// the proxy check must wait for a delayed status reply instead of treating it as a failure.
+const relayConnect = Effect.fn("relayConnect")(
+  function* (socket: Socket.Socket, targetPort: number, state: ProxyState) {
+    const pull = yield* Socket.readerBytes(socket);
+    const writer = yield* socket.writer;
+    let data = Buffer.alloc(0);
+    let end = -1;
+    while (end === -1) {
+      const chunks = yield* pull;
+      data = Buffer.concat([data, ...chunks]);
+      if (data.length > 4096)
+        return yield* CheckFailed.make({ message: "The CONNECT request header is too long" });
+      end = data.indexOf("\r\n\r\n");
+    }
+    state.requests++;
+    if (state.rejectConnection) {
+      return yield* writer.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
+    }
+    const upstream = yield* NodeSocket.makeNet({ host: "127.0.0.1", port: targetPort });
+    const upstreamPull = yield* Socket.readerBytes(upstream);
+    const upstreamWriter = yield* upstream.writer;
+    yield* writer.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+    if (data.length > end + 4) yield* upstreamWriter.write(data.subarray(end + 4));
+    const clientToUpstream = pull.pipe(Effect.flatMap(upstreamWriter.writeAll), Effect.forever);
+    const upstreamToClient = Effect.gen(function* () {
+      const first = yield* upstreamPull;
+      yield* Effect.sleep("250 millis");
+      yield* writer.writeAll(first);
+      return yield* upstreamPull.pipe(Effect.flatMap(writer.writeAll), Effect.forever);
+    });
+    return yield* Effect.raceFirst(clientToUpstream, upstreamToClient);
+  },
+  (effect) => effect.pipe(Effect.scoped, Effect.ignore),
+);
+
+// Starts a local HTTP CONNECT proxy to the Minecraft server and returns its port.
+const startConnectProxy = Effect.fn("startConnectProxy")(function* (
+  targetPort: number,
+  state: ProxyState,
+) {
+  const server = yield* NodeSocketServer.make({ host: "127.0.0.1", port: 0 }).pipe(
+    Effect.mapError((cause) => CheckFailed.make({ message: String(cause) })),
+  );
+  yield* server.run((socket) => relayConnect(socket, targetPort, state)).pipe(Effect.forkScoped);
+  if (server.address._tag === "UnixPathAddress")
+    return yield* CheckFailed.make({ message: "The test proxy did not expose a TCP port" });
+  return server.address.port;
+});
 
 export default {
   name: "proxy-status",
@@ -18,92 +72,8 @@ export default {
         Effect.orDie,
       );
       const targetPort = Number(result);
-      const sockets = new Set<net.Socket>();
-      let requests = 0;
-      let rejectConnection = false;
-      const proxy = net.createServer((socket) => {
-        sockets.add(socket);
-        let data = Buffer.alloc(0);
-        const receive = (chunk: Buffer) => {
-          data = Buffer.concat([data, chunk]);
-          if (data.length > 4096) {
-            socket.destroy();
-            return;
-          }
-          const end = data.indexOf("\r\n\r\n");
-          if (end === -1) return;
-          socket.removeListener("data", receive);
-          requests++;
-          if (rejectConnection) {
-            socket.end("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n");
-            return;
-          }
-          const upstream = net.connect(targetPort, "127.0.0.1");
-          sockets.add(upstream);
-          let first = true;
-          let timer: ReturnType<typeof setTimeout> | undefined;
-          const delayed = new Transform({
-            transform(bytes: Buffer, _encoding, done) {
-              if (first) {
-                first = false;
-                // oxlint-disable-next-line effecttsgo/global-timers -- the Transform callback runs outside Effect, and its destroy hook clears this timer
-                timer = setTimeout(() => {
-                  timer = undefined;
-                  done(null, bytes);
-                }, 250);
-              } else {
-                done(null, bytes);
-              }
-            },
-            destroy(error, done) {
-              if (timer) clearTimeout(timer);
-              done(error);
-            },
-          });
-          const close = () => {
-            sockets.delete(socket);
-            sockets.delete(upstream);
-            delayed.destroy();
-            socket.destroy();
-            upstream.destroy();
-          };
-          upstream.on("error", close);
-          upstream.on("close", close);
-          delayed.on("error", close);
-          socket.on("close", close);
-          upstream.once("connect", () => {
-            socket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
-            if (data.length > end + 4) upstream.write(data.subarray(end + 4));
-            socket.pipe(upstream);
-            upstream.pipe(delayed);
-            delayed.pipe(socket);
-          });
-        };
-        socket.on("data", receive);
-        socket.on("error", () => {
-          socket.destroy();
-        });
-        socket.on("close", () => {
-          sockets.delete(socket);
-        });
-      });
-      yield* Effect.acquireRelease(
-        Effect.callback<undefined, CheckFailed>((resume) => {
-          proxy.once("error", (cause) => {
-            resume(Effect.fail(CheckFailed.make({ message: String(cause) })));
-          });
-          proxy.listen(0, "127.0.0.1", () => {
-            resume(Effect.undefined);
-          });
-        }),
-        () =>
-          Effect.callback<undefined>((resume) => {
-            for (const socket of sockets) socket.destroy();
-            proxy.close(() => {
-              resume(Effect.undefined);
-            });
-          }),
-      );
+      const state: ProxyState = { requests: 0, rejectConnection: false };
+      const port = yield* startConnectProxy(targetPort, state);
       const instance = yield* Effect.acquireRelease(
         client.getOrCreateInstance(`Proxy status ${randomUuid().slice(0, 8)}`, {
           server: `127.0.0.1:${targetPort}`,
@@ -120,13 +90,9 @@ export default {
           value: fromJson(ValueSchema, value),
         });
       }
-      const address = proxy.address();
-      if (address === null || typeof address === "string")
-        return yield* CheckFailed.make({ message: "The test proxy did not expose a TCP port" });
-      const port = address.port;
       for (let attempt = 0; attempt < 4; attempt++) {
         const expectValid = attempt !== 3;
-        rejectConnection = !expectValid;
+        state.rejectConnection = !expectValid;
         const valid = yield* rpcStream("proxyCheck.check", (signal) =>
           client.service(ProxyCheckService).check(
             {
@@ -157,7 +123,7 @@ export default {
           "Proxy checking did not distinguish delayed status replies from failed connections",
         );
       }
-      yield* check(requests === 4, "Status checks did not traverse the proxy");
+      yield* check(state.requests === 4, "Status checks did not traverse the proxy");
       yield* bot.world.player();
       return undefined;
     }).pipe(Effect.scoped),
