@@ -386,6 +386,32 @@ describe("SoulFire", () => {
     }),
   );
 
+  effectTest("cancelling a partially read Fetch body releases the transport once", () =>
+    Effect.gen(function* () {
+      let releases = 0;
+      const fetch = makeEffectHttpClientFetch(
+        HttpClient.make((request, _url, signal) => {
+          signal.addEventListener("abort", () => {
+            releases += 1;
+          });
+          const body = new ReadableStream<Uint8Array>({
+            start(stream) {
+              stream.enqueue(new Uint8Array([1]));
+            },
+          });
+          return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)));
+        }),
+      );
+      const response = yield* Effect.promise(() => fetch("https://soulfire.example.com/"));
+      const reader = yield* Effect.fromNullishOr(response.body?.getReader());
+      yield* Effect.promise(() => reader.read());
+      expect(releases).toBe(0);
+      yield* Effect.promise(() => reader.cancel());
+      yield* Effect.promise(() => reader.cancel());
+      expect(releases).toBe(1);
+    }),
+  );
+
   effectTest("closes the transport when Fetch rejects an invalid response status", () =>
     Effect.gen(function* () {
       let releases = 0;
