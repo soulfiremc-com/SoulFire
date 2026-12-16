@@ -129,6 +129,11 @@ const plugin = {
       ["ignore"],
       "Handle the failure explicitly or propagate it to the caller.",
     ),
+    "no-effect-deferred-die": restrictedMember(
+      ["Deferred"],
+      ["die", "dieSync"],
+      "Complete the deferred with a typed failure using Deferred.fail or Deferred.failSync.",
+    ),
     "no-effect-die": restrictedMember(
       ["Effect"],
       ["die"],
@@ -143,6 +148,11 @@ const plugin = {
       ["Exit", "Cause"],
       ["die"],
       "Represent a failure with Exit.fail or Cause.fail.",
+    ),
+    "no-effect-stream-die": restrictedMember(
+      ["Stream"],
+      ["die"],
+      "Use Stream.fail to propagate a typed stream failure.",
     ),
     "no-effect-or-die": restrictedMember(
       ["Effect"],
