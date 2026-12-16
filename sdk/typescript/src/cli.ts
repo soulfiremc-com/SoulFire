@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { formatSdkFailure } from "./cli-failure.js";
 import { SDK_VERSION } from "./connection.js";
 import { SoulFire } from "./index.js";
 import {
@@ -30,7 +31,7 @@ interface GenerateArguments {
   readonly requiredSoulFireVersion?: string;
 }
 
-/// A CLI step failed. `message` is what the CLI prints after `soulfire-sdk: `.
+/// Only argument validation messages are safe to display.
 // oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
 class SoulFireCliError extends Schema.TaggedError<
   SoulFireCliError,
@@ -42,7 +43,7 @@ class SoulFireCliError extends Schema.TaggedError<
 
 function cliError(cause: unknown): SoulFireCliError {
   return SoulFireCliError.make({
-    message: cause instanceof Error ? cause.message : String(cause),
+    message: "SDK operation failed",
     cause,
   });
 }
@@ -66,7 +67,7 @@ const main = Effect.fn("main")(function* (arguments_: readonly string[]) {
     return yield* write(`${SDK_VERSION}\n`);
   }
   if (command !== "generate") {
-    return yield* SoulFireCliError.make({ message: `Unknown command: ${command}\n\n${help()}` });
+    return yield* SoulFireCliError.make({ message: "Unknown command. Run soulfire-sdk --help" });
   }
 
   const options = yield* parseGenerateArguments(rest);
@@ -144,14 +145,14 @@ const parseGenerateArguments = Effect.fn("parseGenerateArguments")(function* (
       return undefined;
     }
     if (key === undefined || !key.startsWith("--")) {
-      return yield* SoulFireCliError.make({ message: `Unexpected argument: ${key ?? ""}` });
+      return yield* SoulFireCliError.make({ message: "Unexpected argument" });
     }
     const value = arguments_[index + 1];
     if (value === undefined || value.startsWith("--")) {
-      return yield* SoulFireCliError.make({ message: `Missing value for ${key}` });
+      return yield* SoulFireCliError.make({ message: "Missing option value" });
     }
     if (values.has(key)) {
-      return yield* SoulFireCliError.make({ message: `Duplicate option: ${key}` });
+      return yield* SoulFireCliError.make({ message: "Duplicate option" });
     }
     values.set(key, value);
     index += 1;
@@ -170,7 +171,9 @@ const parseGenerateArguments = Effect.fn("parseGenerateArguments")(function* (
   ]);
   for (const key of values.keys()) {
     if (!known.has(key)) {
-      return yield* SoulFireCliError.make({ message: `Unknown option: ${key}` });
+      return yield* SoulFireCliError.make({
+        message: "Unknown option. Run soulfire-sdk generate --help",
+      });
     }
   }
   const descriptor = values.get("--descriptor");
@@ -270,7 +273,13 @@ if (isMain(import.meta.url)) {
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           const error = Cause.squash(cause);
-          const message = error instanceof Error ? error.message : String(error);
+          const message = Cause.hasInterruptsOnly(cause)
+            ? "cancelled"
+            : Cause.hasDies(cause)
+              ? "unexpected failure"
+              : Schema.is(SoulFireCliError)(error) && error.cause === undefined
+                ? error.message
+                : formatSdkFailure(Schema.is(SoulFireCliError)(error) ? error.cause : error);
           process.stderr.write(`soulfire-sdk: ${message}\n`);
           process.exitCode = 1;
         }),

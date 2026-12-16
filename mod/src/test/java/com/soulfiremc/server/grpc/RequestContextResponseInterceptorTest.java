@@ -38,6 +38,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class RequestContextResponseInterceptorTest {
   @Test
+  void earlyFailuresCarryTheServerRequestIdInTrailers() throws Exception {
+    var originalContext = context("/failure");
+    var delegate = new RecordingServerCall(originalContext, 1);
+    try (var ignored = originalContext.push()) {
+      new RequestContextResponseInterceptor().interceptCall(
+        delegate,
+        new Metadata(),
+        (call, _) -> {
+          var trailers = new Metadata();
+          trailers.put(RequestContextResponseInterceptor.REQUEST_ID, "untrusted");
+          call.close(Status.UNAVAILABLE, trailers);
+          return new ServerCall.Listener<>() {};
+        }
+      );
+    }
+    assertTrue(delegate.await());
+    assertEquals(List.of(originalContext.id().text()), delegate.requestIds);
+  }
+
+  @Test
   void dispatchesReentrantResponsesThroughTheirOriginalContext() throws Exception {
     var originalContext = context("/original");
     var reentrantContext = context("/reentrant");
@@ -63,6 +83,7 @@ final class RequestContextResponseInterceptorTest {
 
     assertTrue(delegate.await());
     assertEquals(List.of("headers", "message:response", "close:OK"), delegate.operations());
+    assertEquals(List.of(originalContext.id().text()), delegate.requestIds);
     delegate.contexts().forEach(context -> assertSame(originalContext, context));
   }
 
@@ -105,6 +126,7 @@ final class RequestContextResponseInterceptorTest {
     }
     assertTrue(delegate.await());
     assertEquals(List.of("headers", "message:response", "close:OK"), delegate.operations());
+    assertEquals(List.of(originalContext.id().text()), delegate.requestIds);
     delegate.contexts().forEach(context -> assertSame(originalContext, context));
   }
 
@@ -115,6 +137,7 @@ final class RequestContextResponseInterceptorTest {
   private static final class RecordingServerCall extends ServerCall<String, String> {
     private final ServiceRequestContext expectedContext;
     private final CountDownLatch operationsLatch;
+    private final List<String> requestIds = new CopyOnWriteArrayList<>();
     private final List<String> operations = new CopyOnWriteArrayList<>();
     private final List<ServiceRequestContext> contexts = new CopyOnWriteArrayList<>();
 
@@ -133,6 +156,7 @@ final class RequestContextResponseInterceptorTest {
 
     @Override
     public void sendHeaders(Metadata headers) {
+      requestIds.add(headers.get(RequestContextResponseInterceptor.REQUEST_ID));
       record("headers");
     }
 
@@ -143,6 +167,9 @@ final class RequestContextResponseInterceptorTest {
 
     @Override
     public void close(Status status, Metadata trailers) {
+      if (trailers.containsKey(RequestContextResponseInterceptor.REQUEST_ID)) {
+        requestIds.add(trailers.get(RequestContextResponseInterceptor.REQUEST_ID));
+      }
       record("close:" + status.getCode());
     }
 

@@ -94,6 +94,7 @@ public final class RPCServer {
         )
         // Expose trailers of the HTTP response to the client.
         .exposeHeaders(
+          HttpHeaderNames.of(RequestContextResponseInterceptor.REQUEST_ID.name()),
           GrpcHeaderNames.GRPC_STATUS,
           GrpcHeaderNames.GRPC_MESSAGE,
           GrpcHeaderNames.ARMERIA_GRPC_THROWABLEPROTO_BIN);

@@ -35,6 +35,9 @@ import io.grpc.Status;
 /// context's event loop breaks that reentrant call chain. Always queue operations
 /// so a response in the current context cannot overtake previously queued headers.
 public final class RequestContextResponseInterceptor implements ServerInterceptor {
+  static final Metadata.Key<String> REQUEST_ID =
+    Metadata.Key.of("x-soulfire-request-id", Metadata.ASCII_STRING_MARSHALLER);
+
   @Override
   public <ReqT, RespT> ServerCall.Listener<ReqT> interceptCall(
     ServerCall<ReqT, RespT> serverCall,
@@ -51,6 +54,7 @@ public final class RequestContextResponseInterceptor implements ServerIntercepto
   private static final class ContextualServerCall<ReqT, RespT>
     extends ForwardingServerCall.SimpleForwardingServerCall<ReqT, RespT> {
     private final ServiceRequestContext context;
+    private boolean sentHeaders;
 
     private ContextualServerCall(
       ServerCall<ReqT, RespT> delegate,
@@ -67,7 +71,12 @@ public final class RequestContextResponseInterceptor implements ServerIntercepto
 
     @Override
     public void sendHeaders(Metadata headers) {
-      execute(() -> delegate().sendHeaders(headers));
+      execute(() -> {
+        headers.discardAll(REQUEST_ID);
+        headers.put(REQUEST_ID, context.id().text());
+        sentHeaders = true;
+        delegate().sendHeaders(headers);
+      });
     }
 
     @Override
@@ -77,7 +86,14 @@ public final class RequestContextResponseInterceptor implements ServerIntercepto
 
     @Override
     public void close(Status status, Metadata trailers) {
-      execute(() -> delegate().close(status, trailers));
+      execute(() -> {
+        // Early rejections may have no headers. Connect merges headers and trailers.
+        trailers.discardAll(REQUEST_ID);
+        if (!sentHeaders) {
+          trailers.put(REQUEST_ID, context.id().text());
+        }
+        delegate().close(status, trailers);
+      });
     }
 
     @Override
