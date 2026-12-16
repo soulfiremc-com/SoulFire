@@ -1821,11 +1821,13 @@ export const SoulFire: {
   connectManaged: (...args) => SoulFireClient.connectManaged(...args),
   connectWithHttpClient(options: SoulFireOptions) {
     // oxlint-disable-next-line effecttsgo/unstable-api-usage -- SoulFire.connectWithHttpClient and layerWithHttpClient are published API that require a caller-provided Effect HttpClient
-    return Effect.flatMap(HttpClient.HttpClient, (client) =>
-      SoulFireClient.connect({
-        ...options,
-        fetch: makeEffectHttpClientFetch(client),
-      }),
+    return HttpClient.HttpClient.pipe(
+      Effect.flatMap((client) =>
+        SoulFireClient.connect({
+          ...options,
+          fetch: makeEffectHttpClientFetch(client),
+        }),
+      ),
     );
   },
   layer(options: SoulFireOptions) {

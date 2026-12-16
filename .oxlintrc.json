@@ -37,6 +37,12 @@
     "sdk/reference/.source/**"
   ],
   "rules": {
+    "unicorn/no-await-expression-member": "error",
+    "unicorn/no-array-method-this-argument": "error",
+    "unicorn/no-array-reverse": "error",
+    "unicorn/no-array-sort": "error",
+    "unicorn/prefer-dom-node-text-content": "error",
+    "effect-native/no-get-or-throw": "error",
     "unicorn/no-process-exit": "error",
     "promise/no-multiple-resolved": "error",
     "promise/no-nesting": "error",

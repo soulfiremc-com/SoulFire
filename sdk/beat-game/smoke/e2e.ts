@@ -855,109 +855,113 @@ const program = Effect.scoped(
       details: Readonly<Record<string, unknown>>,
       execute: () => ReturnType<typeof baseDriver.pathfind>,
     ) =>
-      Effect.flatMap(DateTime.now, (start) => {
-        pathAttempts += 1;
-        const startedAt = DateTime.formatIso(start);
-        const owner = currentDebugActionContext(debugTimeline);
-        let trace: SmokeActivePathTrace | undefined;
-        return random.uuidV4().pipe(
-          Effect.flatMap((pathId) =>
-            Effect.gen(function* () {
-              const currentFiberId = yield* Effect.fiberId;
-              const fiberId = String(currentFiberId);
-              const observation = yield* baseDriver.observe;
-              trace = {
-                pathId,
-                startedAt,
-                fiberId,
-                owner,
-                origin: observation.player.position,
-                goal,
-                policy,
-              };
-              activePathTrace = trace;
-              yield* recordDriverEvent(`${kind}-started`, {
-                pathId,
-                startedAt,
-                fiberId,
-                owner,
-                origin: trace.origin,
-                ...details,
-                policy,
-              });
-              yield* execute();
-              const player = yield* bot.world
-                .player()
-                .pipe(Effect.mapError(diagnosticError("player")));
-              const completedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-              lastPathOutcome = {
-                pathId,
-                status: "completed",
-                startedAt,
-                completedAt,
-                goal: trace.goal,
-                origin: trace.origin,
-                ...(player.position === undefined ? {} : { playerPosition: player.position }),
-              };
-              pathCompletions += 1;
-              yield* recordDriverEvent(`${kind}-completed`, {
-                pathId,
-                startedAt,
-                completedAt,
-                durationMs: elapsedMilliseconds(startedAt, completedAt),
-                fiberId,
-                owner,
-                ...details,
-                playerPosition: player.position,
-                playerVelocity: player.velocity,
-              });
-            }).pipe(
-              Effect.onExit((exit) =>
-                Effect.flatMap(DateTime.now, (end) => {
-                  if (Exit.isSuccess(exit)) {
-                    return Effect.void;
-                  }
-                  const completedAt = DateTime.formatIso(end);
-                  const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
-                  if (status === "interrupted") {
-                    pathInterruptions += 1;
-                  } else {
-                    pathFailures += 1;
-                  }
-                  const failure = debugExitFailure(exit);
-                  if (trace !== undefined) {
-                    lastPathOutcome = {
-                      pathId,
-                      status,
-                      startedAt,
-                      completedAt,
-                      goal: trace.goal,
-                      origin: trace.origin,
-                      cause: failure.cause,
-                    };
-                  }
-                  return recordDriverEvent(`${kind}-${status}`, {
-                    pathId,
-                    startedAt,
-                    completedAt,
-                    durationMs: elapsedMilliseconds(startedAt, completedAt),
-                    owner,
-                    ...details,
-                    ...failure,
-                  });
-                }),
-              ),
-              Effect.ensuring(
-                Effect.sync(() => {
-                  if (activePathTrace?.pathId === pathId) {
-                    activePathTrace = undefined;
-                  }
-                }),
+      DateTime.now.pipe(
+        Effect.flatMap((start) => {
+          pathAttempts += 1;
+          const startedAt = DateTime.formatIso(start);
+          const owner = currentDebugActionContext(debugTimeline);
+          let trace: SmokeActivePathTrace | undefined;
+          return random.uuidV4().pipe(
+            Effect.flatMap((pathId) =>
+              Effect.gen(function* () {
+                const currentFiberId = yield* Effect.fiberId;
+                const fiberId = String(currentFiberId);
+                const observation = yield* baseDriver.observe;
+                trace = {
+                  pathId,
+                  startedAt,
+                  fiberId,
+                  owner,
+                  origin: observation.player.position,
+                  goal,
+                  policy,
+                };
+                activePathTrace = trace;
+                yield* recordDriverEvent(`${kind}-started`, {
+                  pathId,
+                  startedAt,
+                  fiberId,
+                  owner,
+                  origin: trace.origin,
+                  ...details,
+                  policy,
+                });
+                yield* execute();
+                const player = yield* bot.world
+                  .player()
+                  .pipe(Effect.mapError(diagnosticError("player")));
+                const completedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
+                lastPathOutcome = {
+                  pathId,
+                  status: "completed",
+                  startedAt,
+                  completedAt,
+                  goal: trace.goal,
+                  origin: trace.origin,
+                  ...(player.position === undefined ? {} : { playerPosition: player.position }),
+                };
+                pathCompletions += 1;
+                yield* recordDriverEvent(`${kind}-completed`, {
+                  pathId,
+                  startedAt,
+                  completedAt,
+                  durationMs: elapsedMilliseconds(startedAt, completedAt),
+                  fiberId,
+                  owner,
+                  ...details,
+                  playerPosition: player.position,
+                  playerVelocity: player.velocity,
+                });
+              }).pipe(
+                Effect.onExit((exit) =>
+                  DateTime.now.pipe(
+                    Effect.flatMap((end) => {
+                      if (Exit.isSuccess(exit)) {
+                        return Effect.void;
+                      }
+                      const completedAt = DateTime.formatIso(end);
+                      const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
+                      if (status === "interrupted") {
+                        pathInterruptions += 1;
+                      } else {
+                        pathFailures += 1;
+                      }
+                      const failure = debugExitFailure(exit);
+                      if (trace !== undefined) {
+                        lastPathOutcome = {
+                          pathId,
+                          status,
+                          startedAt,
+                          completedAt,
+                          goal: trace.goal,
+                          origin: trace.origin,
+                          cause: failure.cause,
+                        };
+                      }
+                      return recordDriverEvent(`${kind}-${status}`, {
+                        pathId,
+                        startedAt,
+                        completedAt,
+                        durationMs: elapsedMilliseconds(startedAt, completedAt),
+                        owner,
+                        ...details,
+                        ...failure,
+                      });
+                    }),
+                  ),
+                ),
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    if (activePathTrace?.pathId === pathId) {
+                      activePathTrace = undefined;
+                    }
+                  }),
+                ),
               ),
             ),
-          ),
-        );
-      });
+          );
+        }),
+      );
     const driver = {
       ...baseDriver,
       environment: observeEnvironment,
@@ -1126,30 +1130,32 @@ const program = Effect.scoped(
             });
             return yield* baseDriver.runTask(task, policy, execution).pipe(
               Effect.onExit((exit) =>
-                Effect.flatMap(DateTime.now, (end) => {
-                  const completedAt = DateTime.formatIso(end);
-                  if (Exit.isSuccess(exit)) {
-                    return recordDriverEvent("task-completed", {
+                DateTime.now.pipe(
+                  Effect.flatMap((end) => {
+                    const completedAt = DateTime.formatIso(end);
+                    if (Exit.isSuccess(exit)) {
+                      return recordDriverEvent("task-completed", {
+                        operationId,
+                        startedAt,
+                        completedAt,
+                        durationMs: elapsedMilliseconds(startedAt, completedAt),
+                        owner,
+                        task,
+                        result: exit.value,
+                      });
+                    }
+                    const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
+                    return recordDriverEvent(`task-${status}`, {
                       operationId,
                       startedAt,
                       completedAt,
                       durationMs: elapsedMilliseconds(startedAt, completedAt),
                       owner,
                       task,
-                      result: exit.value,
+                      ...debugExitFailure(exit),
                     });
-                  }
-                  const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
-                  return recordDriverEvent(`task-${status}`, {
-                    operationId,
-                    startedAt,
-                    completedAt,
-                    durationMs: elapsedMilliseconds(startedAt, completedAt),
-                    owner,
-                    task,
-                    ...debugExitFailure(exit),
-                  });
-                }),
+                  }),
+                ),
               ),
             );
           });
@@ -1171,29 +1177,31 @@ const program = Effect.scoped(
             });
             return yield* baseDriver.act(action).pipe(
               Effect.onExit((exit) =>
-                Effect.flatMap(DateTime.now, (end) => {
-                  const completedAt = DateTime.formatIso(end);
-                  if (Exit.isSuccess(exit)) {
-                    return recordDriverEvent("primitive-completed", {
+                DateTime.now.pipe(
+                  Effect.flatMap((end) => {
+                    const completedAt = DateTime.formatIso(end);
+                    if (Exit.isSuccess(exit)) {
+                      return recordDriverEvent("primitive-completed", {
+                        operationId,
+                        startedAt,
+                        completedAt,
+                        durationMs: elapsedMilliseconds(startedAt, completedAt),
+                        owner,
+                        action,
+                      });
+                    }
+                    const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
+                    return recordDriverEvent(`primitive-${status}`, {
                       operationId,
                       startedAt,
                       completedAt,
                       durationMs: elapsedMilliseconds(startedAt, completedAt),
                       owner,
                       action,
+                      ...debugExitFailure(exit),
                     });
-                  }
-                  const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
-                  return recordDriverEvent(`primitive-${status}`, {
-                    operationId,
-                    startedAt,
-                    completedAt,
-                    durationMs: elapsedMilliseconds(startedAt, completedAt),
-                    owner,
-                    action,
-                    ...debugExitFailure(exit),
-                  });
-                }),
+                  }),
+                ),
               ),
             );
           });
@@ -1667,14 +1675,16 @@ const program = Effect.scoped(
           description:
             "Inspect the correlated active route, current progress, and latest outcome without replanning",
           execute: () =>
-            Effect.flatMap(DateTime.now, (instant) =>
-              captureSmokeActivePath({
-                activePath: activePathTrace,
-                bot,
-                includePlan: false,
-                lastPathOutcome,
-                taskRoute: latestSmokeTaskRoute(debugTimeline, DateTime.formatIso(instant)),
-              }),
+            DateTime.now.pipe(
+              Effect.flatMap((instant) =>
+                captureSmokeActivePath({
+                  activePath: activePathTrace,
+                  bot,
+                  includePlan: false,
+                  lastPathOutcome,
+                  taskRoute: latestSmokeTaskRoute(debugTimeline, DateTime.formatIso(instant)),
+                }),
+              ),
             ),
         },
         {
@@ -1690,14 +1700,16 @@ const program = Effect.scoped(
               }),
             ).pipe(
               Effect.flatMap((includePlan) =>
-                Effect.flatMap(DateTime.now, (instant) =>
-                  captureSmokeActivePath({
-                    activePath: activePathTrace,
-                    bot,
-                    includePlan,
-                    lastPathOutcome,
-                    taskRoute: latestSmokeTaskRoute(debugTimeline, DateTime.formatIso(instant)),
-                  }),
+                DateTime.now.pipe(
+                  Effect.flatMap((instant) =>
+                    captureSmokeActivePath({
+                      activePath: activePathTrace,
+                      bot,
+                      includePlan,
+                      lastPathOutcome,
+                      taskRoute: latestSmokeTaskRoute(debugTimeline, DateTime.formatIso(instant)),
+                    }),
+                  ),
                 ),
               ),
             ),

@@ -1,6 +1,7 @@
 import { attemptRecovery } from "./recovery.js";
 import type { SoulFireBot } from "@soulfiremc/sdk";
 import {
+  pipe,
   Clock,
   DateTime,
   Deferred,
@@ -9547,13 +9548,16 @@ function withoutFloatingSpans(
   readonly { readonly x: number; readonly z: number; readonly surfaceY: number }[],
   BeatGameDriverError
 > {
-  return Effect.filter(columns, (column) =>
-    queryExactBlock(driver, {
-      x: column.x,
-      y: column.surfaceY - 1,
-      z: column.z,
-      dimension: position.dimension,
-    }).pipe(Effect.map((support) => support === undefined || !support.replaceable)),
+  return pipe(
+    columns,
+    Effect.filter((column) =>
+      queryExactBlock(driver, {
+        x: column.x,
+        y: column.surfaceY - 1,
+        z: column.z,
+        dimension: position.dimension,
+      }).pipe(Effect.map((support) => support === undefined || !support.replaceable)),
+    ),
   );
 }
 

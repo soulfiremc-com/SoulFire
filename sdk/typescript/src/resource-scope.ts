@@ -11,12 +11,14 @@ const CleanupReporter = Context.Reference<((error: SoulFireOperationError) => vo
 export const reportCleanupFailure =
   (message: string): ((error: SoulFireOperationError) => Effect.Effect<void>) =>
   (error) =>
-    Effect.flatMap(CleanupReporter, (report) =>
-      report === undefined
-        ? Effect.logError(message, error._tag)
-        : Effect.sync(() => {
-            report(error);
-          }),
+    CleanupReporter.pipe(
+      Effect.flatMap((report) =>
+        report === undefined
+          ? Effect.logError(message, error._tag)
+          : Effect.sync(() => {
+              report(error);
+            }),
+      ),
     );
 
 /** Close SDK resources and include cleanup failures in the workflow's error channel. */

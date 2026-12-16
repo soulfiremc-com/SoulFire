@@ -598,7 +598,7 @@ export function makeSoulFireBeatGameDriver(
         }),
   );
   const withControlLock = <A, E, R>(work: Effect.Effect<A, E, R>) =>
-    Effect.flatMap(controlMutex, (lock) => lock.withPermit(work));
+    controlMutex.pipe(Effect.flatMap((lock) => lock.withPermit(work)));
   let controlLease: SoulFireBotControlLease | undefined;
   let controlUsers = 0;
   const acquireSharedControl = withControlLock(

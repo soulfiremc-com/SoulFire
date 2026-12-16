@@ -34,6 +34,7 @@ const restrictedMember = (owners, methods, message) => ({
           const imported = specifier.imported?.name;
           if (
             (source === "effect" ||
+              source === "effect/reactivity" ||
               source === "effect/crypto" ||
               source === "effect/http" ||
               source === "effect/unstable/http") &&
@@ -45,6 +46,7 @@ const restrictedMember = (owners, methods, message) => ({
             owners.some(
               (owner) =>
                 source === `effect/${owner}` ||
+                source === `effect/reactivity/${owner}` ||
                 source === `effect/crypto/${owner}` ||
                 source === `effect/http/${owner}` ||
                 source === `effect/unstable/http/${owner}`,
@@ -56,11 +58,22 @@ const restrictedMember = (owners, methods, message) => ({
           }
         }
       },
-      /** @param {{ computed: boolean, object: {name?: string}, property: {name?: string, value?: unknown} }} node */
+      /** @param {{ parent?: {type:string,callee?:unknown,arguments?:unknown[]}, computed: boolean, object: {name?: string}, property: {name?: string, value?: unknown} }} node */
       MemberExpression(node) {
         const owner = node.object.name;
         const key = node.computed ? node.property.value : node.property.name;
-        if (owner && names.has(owner) && typeof key === "string" && methods.includes(key)) {
+        // Latch also exposes zero-argument instance methods. Scope.closeUnsafe takes an exit.
+        const instance =
+          owners.includes("Latch") &&
+          (key === "openUnsafe" || key === "closeUnsafe") &&
+          node.parent?.type === "CallExpression" &&
+          node.parent.callee === node &&
+          node.parent.arguments?.length === 0;
+        if (
+          (instance || (owner && names.has(owner))) &&
+          typeof key === "string" &&
+          methods.includes(key)
+        ) {
           context.report({ node, messageId: "forbidden" });
         }
       },
@@ -130,7 +143,7 @@ const plugin = {
       }),
     },
     "no-get-or-throw": restrictedMember(
-      ["Result", "Option", "Either", "Exit"],
+      ["Result", "Option", "Either", "Exit", "AsyncResult"],
       ["getOrThrow", "getOrThrowWith"],
       "Match the result or propagate the typed failure.",
     ),
@@ -355,6 +368,116 @@ const plugin = {
       ["Semaphore"],
       ["makeUnsafe"],
       "Allocate the semaphore with Semaphore.make.",
+    ),
+    "no-latch-make-unsafe": restrictedMember(
+      ["Latch"],
+      ["makeUnsafe"],
+      "Use Latch.make and handle the result.",
+    ),
+    "no-latch-open-unsafe": restrictedMember(
+      ["Latch"],
+      ["openUnsafe"],
+      "Use Latch.open and handle the result.",
+    ),
+    "no-latch-close-unsafe": restrictedMember(
+      ["Latch"],
+      ["closeUnsafe"],
+      "Use Latch.close and handle the result.",
+    ),
+    "no-fiber-map-has-unsafe": restrictedMember(
+      ["FiberMap"],
+      ["hasUnsafe"],
+      "Use FiberMap.has and handle the result.",
+    ),
+    "no-fiber-map-get-unsafe": restrictedMember(
+      ["FiberMap"],
+      ["getUnsafe"],
+      "Use FiberMap.get and handle the result.",
+    ),
+    "no-ref-make-unsafe": restrictedMember(
+      ["Ref"],
+      ["makeUnsafe"],
+      "Use Ref.make and handle the result.",
+    ),
+    "no-ref-get-unsafe": restrictedMember(
+      ["Ref"],
+      ["getUnsafe"],
+      "Use Ref.get and handle the result.",
+    ),
+    "no-synchronized-ref-make-unsafe": restrictedMember(
+      ["SynchronizedRef"],
+      ["makeUnsafe"],
+      "Use SynchronizedRef.make and handle the result.",
+    ),
+    "no-scope-fork-unsafe": restrictedMember(
+      ["Scope"],
+      ["forkUnsafe"],
+      "Use Scope.fork and handle the result.",
+    ),
+    "no-scope-close-unsafe": restrictedMember(
+      ["Scope"],
+      ["closeUnsafe"],
+      "Use Scope.close and handle the result.",
+    ),
+    "no-deferred-is-done-unsafe": restrictedMember(
+      ["Deferred"],
+      ["isDoneUnsafe"],
+      "Use Deferred.isDone and handle the result.",
+    ),
+    "no-queue-size-unsafe": restrictedMember(
+      ["Queue"],
+      ["sizeUnsafe"],
+      "Use Queue.size and handle the result.",
+    ),
+    "no-queue-is-full-unsafe": restrictedMember(
+      ["Queue"],
+      ["isFullUnsafe"],
+      "Use Queue.isFull and handle the result.",
+    ),
+    "no-pub-sub-publish-unsafe": restrictedMember(
+      ["PubSub"],
+      ["publishUnsafe"],
+      "Use PubSub.publish and handle the result.",
+    ),
+    "no-pub-sub-size-unsafe": restrictedMember(
+      ["PubSub"],
+      ["sizeUnsafe"],
+      "Use PubSub.size and handle the result.",
+    ),
+    "no-date-time-zone-make-named-unsafe": restrictedMember(
+      ["DateTime"],
+      ["zoneMakeNamedUnsafe"],
+      "Use DateTime.zoneMakeNamed and handle the result.",
+    ),
+    "no-date-time-is-future-unsafe": restrictedMember(
+      ["DateTime"],
+      ["isFutureUnsafe"],
+      "Use DateTime.isFuture and handle the result.",
+    ),
+    "no-date-time-is-past-unsafe": restrictedMember(
+      ["DateTime"],
+      ["isPastUnsafe"],
+      "Use DateTime.isPast and handle the result.",
+    ),
+    "no-duration-divide-unsafe": restrictedMember(
+      ["Duration"],
+      ["divideUnsafe"],
+      "Use Duration.divide and handle the result.",
+    ),
+    "no-duration-to-nanos-unsafe": restrictedMember(
+      ["Duration"],
+      ["toNanosUnsafe"],
+      "Use Duration.toNanos and handle the result.",
+    ),
+    "no-secure-random-uuid-v7-unsafe": restrictedMember(
+      ["SecureRandom"],
+      ["uuidV7Unsafe"],
+      "Use SecureRandom.uuidV7 and handle the result.",
+    ),
+    "no-secure-random-ulid-unsafe": restrictedMember(
+      ["SecureRandom"],
+      ["ulidUnsafe"],
+      "Use SecureRandom.ulid and handle the result.",
     ),
     "no-scope-make-unsafe": restrictedMember(
       ["Scope"],

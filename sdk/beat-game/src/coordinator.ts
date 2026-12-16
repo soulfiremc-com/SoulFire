@@ -573,11 +573,13 @@ function coordinationEffect<T>(
         cause instanceof Error ? cause.message : `Beat-game coordination ${operation} failed`,
       cause,
     });
-  return Effect.flatMap(DateTime.now, (now) =>
-    Effect.suspend(() => evaluate(now)).pipe(
-      Effect.mapError(failure),
-      // structuredClone may reject values supplied by the caller.
-      Effect.catchDefect((cause) => Effect.fail(failure(cause))),
+  return DateTime.now.pipe(
+    Effect.flatMap((now) =>
+      Effect.suspend(() => evaluate(now)).pipe(
+        Effect.mapError(failure),
+        // structuredClone may reject values supplied by the caller.
+        Effect.catchDefect((cause) => Effect.fail(failure(cause))),
+      ),
     ),
   );
 }
