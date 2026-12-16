@@ -160,7 +160,16 @@ jobs:
             if [ "$attempt" = 3 ]; then
               concise=(--concise)
             fi
-            if ! communique generate "$RELEASE_TAG" --tag-pattern '[0-9]*' "${concise[@]}" --output "$RUNNER_TEMP/communique-$attempt.md"; then
+            if ! communique generate "$RELEASE_TAG" --tag-pattern '[0-9]*' "${concise[@]}" --output "$RUNNER_TEMP/communique-$attempt.md" 2>"$RUNNER_TEMP/communique.err"; then
+              if grep -Fq "LLM API error: 402 " "$RUNNER_TEMP/communique.err"; then
+                echo "billing_blocked=true" >> "$GITHUB_OUTPUT"
+                echo "::warning::OpenRouter returned HTTP 402. Check credits and key limits."
+                echo "OpenRouter billing blocked AI highlights (HTTP 402). Kept the changelog and skipped the Discord announcement." >> "$GITHUB_STEP_SUMMARY"
+                echo "See the full changelog below." > "$RUNNER_TEMP/release-highlights.md"
+                highlights_ready=true
+                break
+              fi
+              cat "$RUNNER_TEMP/communique.err" >&2
               echo "::warning::Release notes attempt $attempt failed. Generating again."
               continue
             fi
@@ -218,6 +227,7 @@ jobs:
             dedicated-launcher/build/libs/SoulFireDedicated-${{ inputs.version }}.jar
             client-launcher/build/libs/SoulFireCLI-${{ inputs.version }}.jar
       - name: Announce release on Discord
+        if: steps.release_notes.outputs.billing_blocked != 'true'
         uses: tsickert/discord-webhook@b217a69502f52803de774ded2b1ab7c282e99645 # v7.0.0
         with:
           webhook-url: ${{ secrets.WEBHOOK_URL }}
