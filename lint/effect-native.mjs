@@ -159,6 +159,61 @@ const plugin = {
       ["orDie"],
       "Keep expected failures in the error channel.",
     ),
+    "no-effect-ignore-cause": restrictedMember(
+      ["Effect"],
+      ["ignoreCause"],
+      "Handle expected failures and preserve defects and interruption.",
+    ),
+    "no-stream-or-die": restrictedMember(
+      ["Stream"],
+      ["orDie"],
+      "Propagate the typed failure or handle it at the boundary.",
+    ),
+    "no-stream-ignore": restrictedMember(
+      ["Stream"],
+      ["ignore"],
+      "Handle the expected failure explicitly or propagate it.",
+    ),
+    "no-stream-ignore-cause": restrictedMember(
+      ["Stream"],
+      ["ignoreCause"],
+      "Handle expected failures and preserve defects and interruption.",
+    ),
+    "no-layer-or-die": restrictedMember(
+      ["Layer"],
+      ["orDie"],
+      "Propagate the typed failure or handle it at the boundary.",
+    ),
+    "no-channel-die": restrictedMember(
+      ["Channel"],
+      ["die"],
+      "Use Channel.fail to propagate a typed failure.",
+    ),
+    "no-channel-or-die": restrictedMember(
+      ["Channel"],
+      ["orDie"],
+      "Propagate the typed failure or handle it at the boundary.",
+    ),
+    "no-channel-ignore": restrictedMember(
+      ["Channel"],
+      ["ignore"],
+      "Handle the expected failure explicitly or propagate it.",
+    ),
+    "no-channel-ignore-cause": restrictedMember(
+      ["Channel"],
+      ["ignoreCause"],
+      "Handle expected failures and preserve defects and interruption.",
+    ),
+    "no-promise-all": restrictedMember(
+      ["Promise"],
+      ["all"],
+      "Compose concurrent work with Effect.all or Effect.forEach and set concurrency explicitly.",
+    ),
+    "no-promise-any": restrictedMember(
+      ["Promise"],
+      ["any"],
+      "Use Effect.raceAll to race effects for the first success.",
+    ),
     "no-promise-race": restrictedMember(
       ["Promise"],
       ["race"],
