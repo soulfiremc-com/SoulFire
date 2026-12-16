@@ -28,6 +28,8 @@ import com.soulfiremc.bootstrap.client.settings.ClientSettingsManager;
 import com.soulfiremc.bootstrap.client.settings.PropertyKey;
 import com.soulfiremc.builddata.BuildData;
 import com.soulfiremc.grpc.generated.*;
+import com.soulfiremc.server.util.SFPathConstants;
+import com.soulfiremc.server.util.log4j.GenericTerminalConsole;
 import com.soulfiremc.server.util.structs.ShutdownManager;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -97,6 +99,17 @@ public final class CLIManager {
     registerOptions(commandLine.getCommandSpec());
 
     return commandLine.execute(args);
+  }
+
+  void startConsole() {
+    new GenericTerminalConsole(
+      shutdownManager,
+      clientCommandManager::execute,
+      clientCommandManager::complete,
+      SFPathConstants.baseDirectory()
+    ).start();
+
+    shutdownManager.awaitShutdown();
   }
 
   @SuppressWarnings("unchecked")

@@ -33,7 +33,11 @@ public final class Base64Helpers {
   }
 
   public static String[] splitBase64(String base64) {
-    return Arrays.stream(base64.split(","))
+    if (base64.isEmpty()) {
+      return new String[0];
+    }
+
+    return Arrays.stream(base64.split(",", -1))
       .map(s -> new String(Base64.getDecoder().decode(s), StandardCharsets.UTF_8))
       .toArray(String[]::new);
   }

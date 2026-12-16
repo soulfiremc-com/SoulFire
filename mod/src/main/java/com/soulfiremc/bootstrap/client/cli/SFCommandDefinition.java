@@ -20,8 +20,6 @@ package com.soulfiremc.bootstrap.client.cli;
 import com.soulfiremc.grpc.generated.InstanceUpdateConfigRequest;
 import com.soulfiremc.server.account.AuthType;
 import com.soulfiremc.server.proxy.ProxyType;
-import com.soulfiremc.server.util.SFPathConstants;
-import com.soulfiremc.server.util.log4j.GenericTerminalConsole;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
@@ -129,11 +127,14 @@ public final class SFCommandDefinition implements Callable<Integer> {
 
     cliManager.clientSettingsManager().commandDefinition(this);
 
-    cliManager.clientSettingsManager().configureInstance(cliManager.cliInstanceId(), config ->
-      cliManager.rpcClient().instanceStubBlocking().updateInstanceConfig(InstanceUpdateConfigRequest.newBuilder()
-        .setId(cliManager.cliInstanceId().toString())
-        .setConfig(config)
-        .build()));
+    // Opening the console without options should preserve the saved CLI session.
+    if (!commandLine.getParseResult().originalArgs().isEmpty()) {
+      cliManager.clientSettingsManager().configureInstance(cliManager.cliInstanceId(), config ->
+        cliManager.rpcClient().instanceStubBlocking().updateInstanceConfig(InstanceUpdateConfigRequest.newBuilder()
+          .setId(cliManager.cliInstanceId().toString())
+          .setConfig(config)
+          .build()));
+    }
 
     if (start) {
       cliManager.clientCommandManager().execute("bots start");
@@ -142,15 +143,7 @@ public final class SFCommandDefinition implements Callable<Integer> {
         "SoulFire is ready to go! Type 'bots start' to start every configured bot. (Use --start to start automatically)");
     }
 
-    var commandManager = cliManager.clientCommandManager();
-    new GenericTerminalConsole(
-      cliManager.shutdownManager(),
-      commandManager::execute,
-      commandManager::complete,
-      SFPathConstants.baseDirectory()
-    ).start();
-
-    cliManager.shutdownManager().awaitShutdown();
+    cliManager.startConsole();
 
     return 0;
   }

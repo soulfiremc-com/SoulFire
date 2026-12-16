@@ -27,6 +27,7 @@ import com.soulfiremc.grpc.generated.MCAuthServiceGrpc;
 import com.soulfiremc.grpc.generated.SettingsDefinition;
 import com.soulfiremc.grpc.generated.SettingsEntryIdentifier;
 import com.soulfiremc.grpc.generated.SettingsPage;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -36,8 +37,10 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -45,8 +48,33 @@ final class CLIManagerTest {
   @ParameterizedTest
   @MethodSource("commands")
   void returnsParserExitCodesWithoutChangingTheSession(String[] arguments, int expectedExitCode) {
-    var rpc = mock(RPCClient.class);
     var stub = mock(InstanceServiceGrpc.InstanceServiceBlockingStub.class);
+    var cli = createCli(stub);
+    try {
+      assertEquals(expectedExitCode, cli.initCLI(arguments));
+      verify(stub, never()).updateInstanceConfig(any());
+      verify(stub, never()).createInstance(any());
+    } finally {
+      cli.shutdownManager().shutdownSoftware(false);
+    }
+  }
+
+  @Test
+  void opensConsoleWithoutReplacingSavedSettingsWhenNoArgumentsAreProvided() {
+    var stub = mock(InstanceServiceGrpc.InstanceServiceBlockingStub.class);
+    var cli = spy(createCli(stub));
+    doNothing().when(cli).startConsole();
+    try {
+      assertEquals(0, cli.initCLI(new String[0]));
+      verify(cli).startConsole();
+      verify(stub, never()).updateInstanceConfig(any());
+    } finally {
+      cli.shutdownManager().shutdownSoftware(false);
+    }
+  }
+
+  private static CLIManager createCli(InstanceServiceGrpc.InstanceServiceBlockingStub stub) {
+    var rpc = mock(RPCClient.class);
     when(rpc.instanceStubBlocking()).thenReturn(stub);
     when(rpc.mcAuthServiceBlocking()).thenReturn(mock(MCAuthServiceGrpc.MCAuthServiceBlockingStub.class));
     when(stub.listInstances(any())).thenReturn(InstanceListResponse.newBuilder()
@@ -59,14 +87,7 @@ final class CLIManagerTest {
       .addInstanceSettings(SettingsPage.newBuilder().addEntries(settingId)))
       .build());
 
-    var cli = new CLIManager(rpc);
-    try {
-      assertEquals(expectedExitCode, cli.initCLI(arguments));
-      verify(stub, never()).updateInstanceConfig(any());
-      verify(stub, never()).createInstance(any());
-    } finally {
-      cli.shutdownManager().shutdownSoftware(false);
-    }
+    return new CLIManager(rpc);
   }
 
   private static Stream<Arguments> commands() {
