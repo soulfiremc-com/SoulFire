@@ -1,6 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
-import { Cause, Deferred, Effect, Exit, Fiber, FiberSet, Scope, Stream } from "effect";
+import { Cause, Deferred, Effect, Exit, Fiber, FiberSet, Logger, Scope, Stream } from "effect";
 import assert from "node:assert/strict";
 import { describe, expect, vi } from "bun:test";
 import { effectTest } from "./effect-test.js";
@@ -336,13 +336,31 @@ describe("named bot setup", () => {
         const client = yield* fixture.connect;
         yield* client.createBot({ server: "localhost:25565", username: "Builder" });
         fixture.revokeAccess();
-      }).pipe(Effect.scoped, Effect.exit);
+      }).pipe(SoulFire.scoped, Effect.exit);
       assert.ok(Exit.isFailure(exit));
+      expect(Cause.hasDies(exit.cause)).toBe(false);
       expect(Cause.squash(exit.cause)).toMatchObject({
         _tag: "SoulFireRpcError",
         code: Code.PermissionDenied,
       });
       expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING, BotDesiredState.STOPPED]);
+      expect(fixture.subscriptions).toBe(0);
+    }),
+  );
+
+  effectTest("plain scopes log a failed stop and still close subscriptions", () =>
+    Effect.gen(function* () {
+      const fixture = yield* server();
+      const errors: unknown[] = [];
+      const logger = Logger.make(({ logLevel, message }) => {
+        if (logLevel === "Error") errors.push(message);
+      });
+      yield* Effect.gen(function* () {
+        const client = yield* fixture.connect;
+        yield* client.createBot({ server: "localhost:25565", username: "Builder" });
+        fixture.revokeAccess();
+      }).pipe(Effect.scoped, Effect.withLogger(logger));
+      expect(errors).toStrictEqual([["Failed to stop the owned bot", "SoulFireRpcError"]]);
       expect(fixture.subscriptions).toBe(0);
     }),
   );

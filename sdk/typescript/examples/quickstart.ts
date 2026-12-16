@@ -2,7 +2,7 @@ import { NodeRuntime } from "@effect/platform-node";
 import { Effect } from "effect";
 import { SoulFire } from "../src/node.js";
 
-const program = Effect.scoped(
+const program = SoulFire.scoped(
   Effect.gen(function* () {
     const bot = yield* SoulFire.createBot({
       server: "localhost:25565",

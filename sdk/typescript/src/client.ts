@@ -30,6 +30,7 @@ import {
   type SoulFireOperationError,
 } from "./errors.js";
 import { makeEffectHttpClientFetch } from "./platform.js";
+import { reportCleanupFailure, scoped } from "./resource-scope.js";
 import { rpc, rpcStream, withSignal, withWatchSignal } from "./transport.js";
 
 import { SoulFireAdmin } from "./admin.js";
@@ -1164,11 +1165,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
                   ownership.release();
                 }),
               ),
-              Effect.catch((cause) =>
-                Effect.logError("Failed to stop the owned bot").pipe(
-                  Effect.andThen(Effect.die(cause)),
-                ),
-              ),
+              Effect.catch(reportCleanupFailure("Failed to stop the owned bot")),
             ),
         );
         const info = yield* this.info(options.call);
@@ -1636,13 +1633,7 @@ export class SoulFireBot extends GeneratedSoulFireBot {
     return Effect.acquireRelease(this.acquireControl(ttlSeconds, options), (lease) =>
       lease
         .release()
-        .pipe(
-          Effect.catch((cause) =>
-            Effect.logError("Failed to release the bot control lease").pipe(
-              Effect.andThen(Effect.die(cause)),
-            ),
-          ),
-        ),
+        .pipe(Effect.catch(reportCleanupFailure("Failed to release the bot control lease"))),
     );
   }
 
@@ -1808,6 +1799,7 @@ export class SoulFireService extends SoulFireServiceBase {}
  * @category Connection
  */
 export const SoulFire: {
+  readonly scoped: typeof scoped;
   connect: typeof SoulFireClient.connect;
   unauthenticated: typeof SoulFireClient.unauthenticated;
   connectManaged: typeof SoulFireClient.connectManaged;
@@ -1823,6 +1815,7 @@ export const SoulFire: {
     // oxlint-disable-next-line effecttsgo/unstable-api-usage -- SoulFire.connectWithHttpClient and layerWithHttpClient are published API that require a caller-provided Effect HttpClient
   ) => Layer.Layer<SoulFireService, SoulFireConnectionError, HttpClient.HttpClient>;
 } = {
+  scoped,
   connect: (...args) => SoulFireClient.connect(...args),
   unauthenticated: (...args) => SoulFireClient.unauthenticated(...args),
   connectManaged: (...args) => SoulFireClient.connectManaged(...args),

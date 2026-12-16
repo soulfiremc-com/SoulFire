@@ -404,6 +404,18 @@ describe("SoulFire", () => {
     },
   );
 
+  effectTest("keeps a non-Error abort reason on the Fetch rejection", () => {
+    const controller = new AbortController();
+    return Effect.gen(function* () {
+      const fetch = makeEffectHttpClientFetch(HttpClient.make(() => Effect.never));
+      const reason = { route: "offline" };
+      const pending = fetch("https://soulfire.example.com/", { signal: controller.signal });
+      controller.abort(reason);
+      const error = yield* rejectionOf(() => pending);
+      expect(error).toMatchObject({ _tag: "FetchRejection", cause: reason });
+    });
+  });
+
   effectTest("rejects Fetch calls with methods that the HTTP client does not support", () =>
     Effect.gen(function* () {
       const fetch = makeEffectHttpClientFetch(HttpClient.make(() => Effect.never));

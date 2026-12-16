@@ -73,9 +73,13 @@ export class SmokeDebugTimeline {
     this.#maximumEntries = maximumEntries;
   }
 
-  public static make(maximumEntries: number): Effect.Effect<SmokeDebugTimeline> {
+  public static make(
+    maximumEntries: number,
+  ): Effect.Effect<SmokeDebugTimeline, SmokeDebugServerError> {
     return !Number.isSafeInteger(maximumEntries) || maximumEntries < 1
-      ? Effect.die(new RangeError("maximumEntries must be a positive safe integer"))
+      ? Effect.fail(
+          SmokeDebugServerError.make({ message: "maximumEntries must be a positive safe integer" }),
+        )
       : Effect.sync(() => new SmokeDebugTimeline(maximumEntries));
   }
 

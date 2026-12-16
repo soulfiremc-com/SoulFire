@@ -2,6 +2,7 @@ import { Data, Duration, Effect, Option, Schedule, Stream, type Cause } from "ef
 
 import type { SoulFireBot } from "./client.js";
 
+import { scoped } from "./resource-scope.js";
 import type { SoulFireOperationError } from "./errors.js";
 import { type BlockFace, Hand } from "./generated/soulfire/bot_live_pb.js";
 import type { BlockPosition } from "./generated/soulfire/common_pb.js";
@@ -245,7 +246,7 @@ export function scopedLease<A, E, R>(
   ttlSeconds = 30,
 ): BotBehavior<A, E | BehaviorFailure, R> {
   return defineBehavior((bot) =>
-    Effect.scoped(
+    scoped(
       Effect.gen(function* () {
         yield* positiveInteger(ttlSeconds, "scopedLease", "ttlSeconds");
         yield* bot.acquireControlScoped(ttlSeconds);

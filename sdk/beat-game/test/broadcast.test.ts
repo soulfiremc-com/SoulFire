@@ -4,6 +4,13 @@ import { effectTest } from "../../typescript/test/effect-test.js";
 import { ReplayBroadcast } from "../src/broadcast.js";
 
 describe("replay broadcasts", () => {
+  effectTest("rejects a negative replay size", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(ReplayBroadcast.make(-1));
+      expect(error._tag).toBe("ReplaySizeError");
+    }),
+  );
+
   effectTest("drains buffered events on completion and replays the tail to late readers", () =>
     Effect.gen(function* () {
       const broadcast = yield* ReplayBroadcast.make<number>(2);

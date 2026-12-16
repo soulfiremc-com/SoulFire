@@ -12,6 +12,18 @@ const temporaryDirectory = Effect.gen(function* () {
 });
 
 describe("BoundedLog", () => {
+  effectTest("rejects invalid rotation limits before opening the log", () =>
+    Effect.gen(function* () {
+      for (const options of [
+        { maximumBytes: 0, files: 1 },
+        { maximumBytes: 1, files: 1.5 },
+      ]) {
+        const error = yield* Effect.flip(BoundedLog.make("events.ndjson", options));
+        expect(error._tag).toBe("BoundedLogOptionsError");
+      }
+    }),
+  );
+
   effectTest(
     "serializes writes and retains only the configured generations",
     () =>

@@ -50,7 +50,7 @@ import { NodeRuntime } from "@effect/platform-node";
 import { Effect } from "effect";
 import { SoulFire } from "@soulfiremc/sdk/node";
 
-const program = Effect.scoped(
+const program = SoulFire.scoped(
   Effect.gen(function* () {
     const bot = yield* SoulFire.createBot({
       server: "localhost:25565",
@@ -141,7 +141,7 @@ filesystem code out of those bundles.
 import { Effect } from "effect";
 import { SoulFire } from "@soulfiremc/sdk";
 
-const program = Effect.scoped(
+const program = SoulFire.scoped(
   Effect.gen(function* () {
     const soulfire = yield* SoulFire.connect({
       baseUrl: "https://soulfire.example.com",

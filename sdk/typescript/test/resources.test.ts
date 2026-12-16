@@ -1,5 +1,6 @@
-import { createClient, createRouterTransport } from "@connectrpc/connect";
-import { Effect } from "effect";
+import assert from "node:assert/strict";
+import { Code, ConnectError, createClient, createRouterTransport } from "@connectrpc/connect";
+import { Cause, Effect, Exit, FiberSet } from "effect";
 import { describe, expect } from "bun:test";
 import { effectTest } from "./effect-test.js";
 import { SoulFire, SoulFireActionError } from "../src/index.js";
@@ -63,6 +64,47 @@ describe("workflow resources", () => {
       const lease = yield* bot.acquireControl();
       yield* lease.release();
       expect(released).toBe(2);
+    }),
+  );
+
+  effectTest("combines container and control cleanup errors with the workflow failure", () =>
+    Effect.gen(function* () {
+      const run = yield* FiberSet.makeRuntimePromise();
+      const transport = createRouterTransport(({ service }) => {
+        service(BotLiveService, {
+          acquireBotControl: () => ({ lease: { token: "control-token" } }),
+          releaseBotControl: () => run(Effect.fail(new ConnectError("release", Code.Unavailable))),
+        });
+        service(InventoryService, {
+          openBlockContainer: () => ({ container: { containerId: 42, revision: 1n } }),
+          closeSemanticContainer: () =>
+            run(Effect.fail(new ConnectError("close", Code.PermissionDenied))),
+        });
+      });
+      const client = yield* SoulFire.unauthenticated({
+        baseUrl: "https://soulfire.example.com",
+        transport,
+      });
+      const bot = client.instance("instance").bot("bot");
+      const inventory = new SoulFireInventory(
+        "instance",
+        "bot",
+        createClient(InventoryService, transport),
+        (options) => options,
+      );
+      const exit = yield* Effect.gen(function* () {
+        yield* bot.acquireControlScoped();
+        yield* inventory.openScoped({ x: 0, y: 64, z: 0 });
+        return yield* Effect.fail("workflow failed");
+      }).pipe(SoulFire.scoped, Effect.exit);
+      assert.ok(Exit.isFailure(exit));
+      expect(Cause.hasDies(exit.cause)).toBe(false);
+      const failures = exit.cause.reasons.filter(Cause.isFailReason).map((reason) => reason.error);
+      expect(failures).toMatchObject([
+        "workflow failed",
+        { _tag: "SoulFireRpcError", code: Code.PermissionDenied },
+        { _tag: "SoulFireRpcError", code: Code.Unavailable },
+      ]);
     }),
   );
 

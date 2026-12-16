@@ -1,4 +1,10 @@
-import { Effect, FileSystem, Path, type PlatformError, Semaphore } from "effect";
+import { TaggedError as TaggedFailure } from "effect/Schema";
+import { Schema, Effect, FileSystem, Path, type PlatformError, Semaphore } from "effect";
+
+class BoundedLogOptionsError extends TaggedFailure<
+  BoundedLogOptionsError,
+  { readonly brand: unique symbol }
+>()("BoundedLogOptionsError", { message: Schema.String }) {}
 
 export interface BoundedLogOptions {
   readonly maximumBytes: number;
@@ -20,12 +26,19 @@ export class BoundedLog {
     this.#files = options.files;
   }
 
-  public static make(filename: string, options: BoundedLogOptions): Effect.Effect<BoundedLog> {
+  public static make(
+    filename: string,
+    options: BoundedLogOptions,
+  ): Effect.Effect<BoundedLog, BoundedLogOptionsError> {
     if (!Number.isSafeInteger(options.maximumBytes) || options.maximumBytes < 1) {
-      return Effect.die(new RangeError("maximumBytes must be a positive safe integer"));
+      return Effect.fail(
+        BoundedLogOptionsError.make({ message: "maximumBytes must be a positive safe integer" }),
+      );
     }
     if (!Number.isSafeInteger(options.files) || options.files < 1) {
-      return Effect.die(new RangeError("files must be a positive safe integer"));
+      return Effect.fail(
+        BoundedLogOptionsError.make({ message: "files must be a positive safe integer" }),
+      );
     }
     return Effect.sync(() => new BoundedLog(filename, options));
   }

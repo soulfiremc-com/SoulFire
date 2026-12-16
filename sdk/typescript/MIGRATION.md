@@ -26,6 +26,16 @@ const bot = new SoulFireBot(instanceId, botId, transport);
 
 For tests, pass the transport from `createRouterTransport` in `@connectrpc/connect`. Register the services that the test calls.
 
+## Scope cleanup
+
+Use `SoulFire.scoped(workflow)` when the caller must handle cleanup failures. It waits for all finalizers and reports failures as `SoulFireOperationError` values. This covers stopping a bot that the SDK started, releasing a control lease and closing an inventory container.
+
+Plain `Effect.scoped` logs these cleanup failures. It no longer ends the workflow with a defect. Explicit calls to `bot.stop()`, `lease.release()` and `container.close()` still return typed failures.
+
+## Fetch cancellation
+
+The Fetch adapter preserves the original error when you abort with an `Error`. If you abort with another value, the adapter rejects with a `FetchRejection` error. Its `cause` holds the original value. This applies both to the initial request and to reads from its response body.
+
 ## Control leases
 
 After release, `lease.value` returns `undefined`. Check the value before you read the token. If you renew a released lease, the Effect fails with `SoulFireStateError`. Repeated releases still succeed.

@@ -6,6 +6,7 @@
 //   bun run test --stop               remove the Minecraft server at the end
 //
 // SOULFIRE_E2E_JAR runs another SoulFire jar (e.g. one built from upstream, to compare).
+import { SoulFire } from "@soulfiremc/sdk";
 import { parseArgs } from "node:util";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -150,4 +151,4 @@ const program = Effect.gen(function* () {
   return undefined;
 });
 
-NodeRuntime.runMain(program.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+NodeRuntime.runMain(program.pipe(SoulFire.scoped, Effect.provide(NodeServices.layer)));

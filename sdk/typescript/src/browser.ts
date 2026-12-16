@@ -17,6 +17,7 @@ export * from "./index.js";
  * Browser entry point backed by Effect Platform's fetch client.
  */
 export const SoulFire: {
+  readonly scoped: typeof UniversalSoulFire.scoped;
   readonly unauthenticated: typeof SoulFireClient.unauthenticated;
   readonly connectManaged: typeof SoulFireClient.connectManaged;
   readonly connectWithHttpClient: typeof UniversalSoulFire.connectWithHttpClient;

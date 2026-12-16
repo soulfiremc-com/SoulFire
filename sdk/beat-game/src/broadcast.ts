@@ -1,4 +1,10 @@
-import { type Cause, Effect, Queue, Semaphore, Stream } from "effect";
+import { TaggedError as TaggedFailure } from "effect/Schema";
+import { Schema, type Cause, Effect, Queue, Semaphore, Stream } from "effect";
+
+class ReplaySizeError extends TaggedFailure<ReplaySizeError, { readonly brand: unique symbol }>()(
+  "ReplaySizeError",
+  { message: Schema.String },
+) {}
 
 export class ReplayBroadcast<A> {
   private readonly replay: number;
@@ -11,9 +17,9 @@ export class ReplayBroadcast<A> {
     this.replay = replay;
   }
 
-  public static make<A>(replay: number): Effect.Effect<ReplayBroadcast<A>> {
+  public static make<A>(replay: number): Effect.Effect<ReplayBroadcast<A>, ReplaySizeError> {
     return !Number.isSafeInteger(replay) || replay < 0
-      ? Effect.die(new RangeError("replay must be a non-negative safe integer"))
+      ? Effect.fail(ReplaySizeError.make({ message: "replay must be a non-negative safe integer" }))
       : Effect.sync(() => new ReplayBroadcast<A>(replay));
   }
 

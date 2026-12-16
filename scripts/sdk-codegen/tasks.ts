@@ -363,9 +363,9 @@ const tsMethod = Effect.fn("tsMethod")(function* (
           return `${param.tsName}: ${type} = []`;
         }
         if (isOmittable(param)) {
-          return yield* Effect.die(
-            new Error(`${param.tsName}: a positional parameter needs a default`),
-          );
+          return yield* SdkCodegenError.make({
+            message: `${param.tsName}: a positional parameter needs a default`,
+          });
         }
         return `${param.tsName}: ${type}`;
       }),

@@ -3,6 +3,7 @@ import type { CallOptions, Client } from "@connectrpc/connect";
 import { Effect, type Scope } from "effect";
 import { GeneratedSoulFireInventory } from "./inventory.generated.js";
 import { operationError, ResponseError, type SoulFireOperationError } from "./errors.js";
+import { reportCleanupFailure } from "./resource-scope.js";
 import { rpc, withSignal } from "./transport.js";
 import { itemSelector } from "./selectors.js";
 
@@ -400,13 +401,7 @@ export class SoulFireInventory extends GeneratedSoulFireInventory {
     return Effect.acquireRelease(this.open(...args), (container) =>
       container
         .close()
-        .pipe(
-          Effect.catch((cause) =>
-            Effect.logError("Failed to close the inventory container").pipe(
-              Effect.andThen(Effect.die(cause)),
-            ),
-          ),
-        ),
+        .pipe(Effect.catch(reportCleanupFailure("Failed to close the inventory container"))),
     );
   }
 }

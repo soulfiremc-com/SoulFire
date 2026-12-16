@@ -1646,6 +1646,17 @@ function piglinFight(
 }
 
 describe("beat-game run lifecycle", () => {
+  effectTest("rejects an empty team before starting a run", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(beatGameTeamWithDrivers([]));
+      expect(error).toMatchObject({
+        _tag: "BeatGameCoordinationError",
+        action: "start-team",
+        retryable: false,
+      });
+    }),
+  );
+
   effectTest("reports incomplete resource movement as progress, not success", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();

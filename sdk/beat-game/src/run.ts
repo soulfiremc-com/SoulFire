@@ -59,6 +59,7 @@ import {
 import {
   BeatGameActionError,
   BeatGameCancelled,
+  BeatGameCoordinationError,
   BeatGameDriverError,
   BeatGameObservationError,
   BeatGamePathfindingError,
@@ -1383,20 +1384,19 @@ export function beatGameWithDriver(
     const teamId = options.team?.teamId ?? runId;
     const store = options.checkpointStore ?? new InMemoryBeatGameCheckpointStore();
     const coordinator = options.coordinator ?? new InMemoryBeatGameCoordinator();
+    const configurationError = (cause: Error) =>
+      new BeatGameProtocolError({
+        runId,
+        instanceId: driver.instanceId,
+        botId: driver.botId,
+        phase: BeatGamePhase.PREPARE_OVERWORLD,
+        action: "configure",
+        retryable: false,
+        message: cause.message,
+        cause,
+      });
     const strategy = yield* Effect.fromResult(mergeStrategy(options.strategy)).pipe(
-      Effect.mapError(
-        (cause) =>
-          new BeatGameProtocolError({
-            runId,
-            instanceId: driver.instanceId,
-            botId: driver.botId,
-            phase: BeatGamePhase.PREPARE_OVERWORLD,
-            action: "configure",
-            retryable: false,
-            message: cause.message,
-            cause,
-          }),
-      ),
+      Effect.mapError(configurationError),
     );
     const observation = yield* driver.observe.pipe(
       Effect.mapError((cause) =>
@@ -1460,8 +1460,12 @@ export function beatGameWithDriver(
     const stopped = yield* Deferred.make<undefined>();
     const checkpointMutex = yield* Semaphore.make(1);
     const eventMutex = yield* Semaphore.make(1);
-    const events = yield* ReplayBroadcast.make<BeatGameEvent>(128);
-    const snapshots = yield* ReplayBroadcast.make<BeatGameSnapshot>(1);
+    const events = yield* ReplayBroadcast.make<BeatGameEvent>(128).pipe(
+      Effect.mapError(configurationError),
+    );
+    const snapshots = yield* ReplayBroadcast.make<BeatGameSnapshot>(1).pipe(
+      Effect.mapError(configurationError),
+    );
     const sequence = yield* Ref.make(0n);
     const lastDamage = yield* Ref.make<
       Extract<BeatGameDriverEvent, { type: "bot-damaged" }> | undefined
@@ -1637,7 +1641,17 @@ export function beatGameTeamWithDrivers(
   options: BeatGameTeamRunOptions = {},
 ): Effect.Effect<BeatGameTeamRun, BeatGameError, Scope.Scope> {
   if (drivers.length === 0) {
-    return Effect.die(new RangeError("beatGameTeamWithDrivers needs at least one driver"));
+    return Effect.fail(
+      new BeatGameCoordinationError({
+        runId: "",
+        instanceId: "",
+        botId: "",
+        phase: BeatGamePhase.PREPARE_OVERWORLD,
+        action: "start-team",
+        retryable: false,
+        message: "beatGameTeamWithDrivers needs at least one driver",
+      }),
+    );
   }
   return Effect.gen(function* () {
     const teamId = options.teamId ?? randomUuid();
@@ -3590,13 +3604,18 @@ function openNightShelterEnclosure(
   );
 }
 
-// Callers check `state.driver.environment` first, so a missing observer is a programming error.
 function observeEnvironment(
   state: RunState,
 ): Effect.Effect<BeatGameEnvironmentObservation, BeatGameDriverError> {
   return (
     state.driver.environment ??
-    Effect.die(new Error("The beat-game driver does not observe the environment"))
+    Effect.fail(
+      new BeatGameDriverError({
+        operation: "observe-environment",
+        retryable: false,
+        message: "The beat-game driver does not observe the environment",
+      }),
+    )
   );
 }
 
@@ -17913,13 +17932,21 @@ function placeDryShaftRecoveryBlock(
   });
 }
 
-/// Callers pass neighbors from the recovery plan, so a bad pair is a bug.
+const invalidRecoverySupport = (message: string) =>
+  Effect.fail(
+    new BeatGameDriverError({
+      operation: "recover-dry-shaft",
+      retryable: false,
+      message,
+    }),
+  );
+
 function horizontalPlacementFace(
   from: BeatGameBlockPosition,
   to: BeatGameBlockPosition,
-): Effect.Effect<BeatGameBlockFace> {
+): Effect.Effect<BeatGameBlockFace, BeatGameDriverError> {
   if (from.dimension !== to.dimension || from.y !== to.y) {
-    return Effect.die(new RangeError("Recovery support blocks must be horizontal neighbors"));
+    return invalidRecoverySupport("Recovery support blocks must be horizontal neighbors");
   }
   if (to.x === from.x + 1 && to.z === from.z) {
     return Effect.succeed("east");
@@ -17933,7 +17960,7 @@ function horizontalPlacementFace(
   if (to.z === from.z - 1 && to.x === from.x) {
     return Effect.succeed("north");
   }
-  return Effect.die(new RangeError("Recovery support blocks must be adjacent"));
+  return invalidRecoverySupport("Recovery support blocks must be adjacent");
 }
 
 function isStableDryShaftSupport(block: BeatGameBlockObservation | undefined): boolean {

@@ -58,13 +58,13 @@ export function makeEffectHttpClientFetch(client: HttpClient.HttpClient): typeof
         Effect.onError(() => endRequest),
       );
     // Fetch resolves with the headers. The body streams afterwards, until the reader cancels it
-    // or the request signal aborts. A read after the abort fails with the abort reason.
+    // or the request signal aborts. A read after the abort fails like the initial request.
     const body = Stream.toReadableStream(
       response.stream.pipe(
-        Stream.interruptWhen(aborted.pipe(Effect.catchTag("FetchRejection", dieWithCause))),
+        Stream.interruptWhen(aborted),
         Stream.catchCause((cause) =>
           webRequest.signal.aborted
-            ? Stream.die(webRequest.signal.reason)
+            ? Stream.fail(fetchError(webRequest.signal.reason))
             : Stream.failCause(cause),
         ),
         Stream.ensuring(endRequest),
@@ -79,11 +79,15 @@ export function makeEffectHttpClientFetch(client: HttpClient.HttpClient): typeof
   return (input, init) =>
     // oxlint-disable-next-line eslint/no-restricted-properties -- ConnectRPC calls this function as Fetch, which must return a Promise of the Response
     Effect.runPromise(
-      fetchResponse(input, init).pipe(Effect.catchTag("FetchRejection", dieWithCause)),
+      fetchResponse(input, init).pipe(
+        Effect.mapError((failure) =>
+          failure._tag === "FetchRejection" ? fetchError(failure.cause) : failure,
+        ),
+      ),
     );
 }
 
-/** A value that Fetch rejects with as it is. */
+/** Wrap request validation and cancellation until the Fetch boundary. */
 // oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a class factory.
 class FetchRejection extends Schema.TaggedError<
   FetchRejection,
@@ -92,12 +96,12 @@ class FetchRejection extends Schema.TaggedError<
   cause: Schema.Unknown,
 }) {}
 
-/** Fetch rejects with the original value, such as a TypeError or the signal's abort reason. */
-function dieWithCause(rejection: FetchRejection) {
-  return Effect.die(rejection.cause);
+/** Keep native Request and Abort errors intact at the Fetch boundary. */
+function fetchError(cause: unknown) {
+  return cause instanceof Error ? cause : FetchRejection.make({ cause });
 }
 
-/** Fails with the signal's reason once it aborts, as Fetch rejects with the abort reason. */
+/** Keep the signal reason until the request or the stream handles the abort. */
 function abortFailure(signal: AbortSignal): Effect.Effect<never, FetchRejection> {
   return Effect.callback<never, FetchRejection>((resume) => {
     const abort = () => {

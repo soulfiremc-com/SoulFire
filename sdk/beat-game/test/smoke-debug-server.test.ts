@@ -14,6 +14,13 @@ const token = "test-token-with-enough-entropy";
 const testLayer = Layer.mergeAll(SecureRandom.layerWebCrypto, FetchHttpClient.layer);
 
 describe("smoke debug server", () => {
+  effectTest("rejects an empty debug timeline", () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(SmokeDebugTimeline.make(0));
+      expect(error._tag).toBe("SmokeDebugServerError");
+    }),
+  );
+
   effectTest(
     "authenticates probes and preserves bigint values",
     () =>

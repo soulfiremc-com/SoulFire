@@ -3,7 +3,7 @@ import { SoulFire } from "../src/node.js";
 
 // Use the SoulFire gRPC-Web address here, not the Minecraft address.
 // #region collectWithClient
-export const collectWithClient = Effect.scoped(
+export const collectWithClient = SoulFire.scoped(
   Effect.gen(function* () {
     const token = yield* Config.option(Config.String("SOULFIRE_TOKEN"));
     const client = yield* SoulFire.connect({
@@ -24,7 +24,7 @@ export const collectWithClient = Effect.scoped(
 // #endregion collectWithClient
 
 // #region collectWithTaskHandle
-export const collectWithTaskHandle = Effect.scoped(
+export const collectWithTaskHandle = SoulFire.scoped(
   Effect.gen(function* () {
     const bot = yield* SoulFire.createBot({
       server: "localhost:25565",
@@ -44,7 +44,7 @@ export const collectWithTaskHandle = Effect.scoped(
 // #endregion collectWithTaskHandle
 
 // #region collectWithProgress
-export const collectWithProgress = Effect.scoped(
+export const collectWithProgress = SoulFire.scoped(
   Effect.gen(function* () {
     const bot = yield* SoulFire.createBot({
       server: "localhost:25565",
