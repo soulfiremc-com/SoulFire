@@ -3424,9 +3424,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const initiallyRejected = frame.blocks[0];
-      if (initiallyRejected === undefined) {
-        return yield* Effect.die(new Error("Expected a portal frame block"));
-      }
+      assert.ok(initiallyRejected !== undefined, "Expected a portal frame block");
       const world = installPortalWorld(driver, frame, {
         rejectFirstPlacementAt: initiallyRejected,
       });
@@ -3506,9 +3504,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const scaffold = frame.interior[0];
-      if (scaffold === undefined) {
-        return yield* Effect.die(new Error("Expected a portal interior"));
-      }
+      assert.ok(scaffold !== undefined, "Expected a portal interior");
       installPortalWorld(driver, frame, {
         initialBlocks: [blockObservation(scaffold, { blockId: "minecraft:cobblestone" })],
       });
@@ -3566,9 +3562,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
-      if (flooded === undefined) {
-        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
-      }
+      assert.ok(flooded !== undefined, "Expected a bottom portal interior cell");
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
         blockObservation(position, { blockId: "minecraft:lava", replaceable: true, solid: false });
@@ -3622,9 +3616,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
-      if (flooded === undefined) {
-        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
-      }
+      assert.ok(flooded !== undefined, "Expected a bottom portal interior cell");
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
         blockObservation(position, { blockId: "minecraft:lava", replaceable: true, solid: false });
@@ -3679,9 +3671,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
-      if (flooded === undefined) {
-        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
-      }
+      assert.ok(flooded !== undefined, "Expected a bottom portal interior cell");
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
         blockObservation(position, { blockId: "minecraft:lava", replaceable: true, solid: false });
@@ -3758,9 +3748,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
-      if (flooded === undefined) {
-        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
-      }
+      assert.ok(flooded !== undefined, "Expected a bottom portal interior cell");
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
         blockObservation(position, { blockId: "minecraft:lava", replaceable: true, solid: false });
@@ -3814,9 +3802,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
-      if (flooded === undefined) {
-        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
-      }
+      assert.ok(flooded !== undefined, "Expected a bottom portal interior cell");
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
         blockObservation(position, { blockId: "minecraft:lava", replaceable: true, solid: false });
@@ -3896,9 +3882,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
-      if (flooded === undefined) {
-        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
-      }
+      assert.ok(flooded !== undefined, "Expected a bottom portal interior cell");
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
         blockObservation(position, { blockId: "minecraft:lava", replaceable: true, solid: false });
@@ -3967,9 +3951,7 @@ describe("beat-game behavior programs", () => {
       };
       const frame = createNetherPortalFrame(origin);
       const flooded = frame.interior.find(({ y }) => y === origin.y + 1);
-      if (flooded === undefined) {
-        return yield* Effect.die(new Error("Expected a bottom portal interior cell"));
-      }
+      assert.ok(flooded !== undefined, "Expected a bottom portal interior cell");
       const outside = { ...flooded, z: flooded.z + 1 };
       const lava = (position: typeof flooded) =>
         blockObservation(position, { blockId: "minecraft:lava", replaceable: true, solid: false });
@@ -5324,16 +5306,15 @@ describe("beat-game behavior programs", () => {
       const target = [...frame.blocks].toSorted(
         (left, right) => left.y - right.y || left.x - right.x || left.z - right.z,
       )[0];
-      if (target === undefined) {
-        return yield* Effect.die(new Error("Expected a portal frame target"));
-      }
+      assert.ok(target !== undefined, "Expected a portal frame target");
       const water = { ...target, z: target.z - 1 };
       const misplacedLava = { ...target, x: target.x + 1, z: target.z + 1 };
       const interior = frame.interior[0];
       const replaceableInterior = frame.interior[1];
-      if (interior === undefined || replaceableInterior === undefined) {
-        return yield* Effect.die(new Error("Expected portal interior blocks"));
-      }
+      assert.ok(
+        interior !== undefined && replaceableInterior !== undefined,
+        "Expected portal interior blocks",
+      );
       const castingStand = {
         ...origin,
         x: origin.x + 1,
@@ -5735,16 +5716,15 @@ describe("beat-game behavior programs", () => {
       const target = [...frame.blocks].toSorted(
         (left, right) => left.y - right.y || left.x - right.x || left.z - right.z,
       )[0];
-      if (target === undefined) {
-        return yield* Effect.die(new Error("Expected a portal frame target"));
-      }
+      assert.ok(target !== undefined, "Expected a portal frame target");
       const water = { ...target, z: target.z - 1 };
       const misplacedLava = { ...target, x: target.x + 1, z: target.z + 1 };
       const interior = frame.interior[0];
       const replaceableInterior = frame.interior[1];
-      if (interior === undefined || replaceableInterior === undefined) {
-        return yield* Effect.die(new Error("Expected portal interior blocks"));
-      }
+      assert.ok(
+        interior !== undefined && replaceableInterior !== undefined,
+        "Expected portal interior blocks",
+      );
       const castingStand = {
         ...origin,
         x: origin.x + 1,
@@ -6067,9 +6047,7 @@ describe("beat-game behavior programs", () => {
       const frame = createNetherPortalFrame(origin);
       const target = frame.blocks[0];
       const interior = frame.interior[0];
-      if (target === undefined || interior === undefined) {
-        return yield* Effect.die(new Error("Expected portal frame geometry"));
-      }
+      assert.ok(target !== undefined && interior !== undefined, "Expected portal frame geometry");
       const existingFrame = frame.blocks
         .filter((position) => blockKey(position) !== blockKey(target))
         .map((position) =>
@@ -6134,9 +6112,10 @@ describe("beat-game behavior programs", () => {
         .toSorted((left, right) => left.y - right.y || left.x - right.x || left.z - right.z)
         .slice(0, 2);
       const [firstTarget, secondTarget] = targets;
-      if (firstTarget === undefined || secondTarget === undefined) {
-        return yield* Effect.die(new Error("Expected two portal casting targets"));
-      }
+      assert.ok(
+        firstTarget !== undefined && secondTarget !== undefined,
+        "Expected two portal casting targets",
+      );
       const castingStand = {
         ...origin,
         x: origin.x + 1,
@@ -6444,9 +6423,7 @@ describe("beat-game behavior programs", () => {
       const target = [...frame.blocks].toSorted(
         (left, right) => right.y - left.y || left.x - right.x || left.z - right.z,
       )[0];
-      if (target === undefined) {
-        return yield* Effect.die(new Error("Expected an upper portal frame target"));
-      }
+      assert.ok(target !== undefined, "Expected an upper portal frame target");
       const water = { ...target, z: target.z - 1 };
       const castingStand = {
         ...origin,
@@ -6654,9 +6631,7 @@ describe("beat-game behavior programs", () => {
           pitch: anyInstanceOf(Number),
         }),
       );
-      if (lavaLook?.type !== "look") {
-        return yield* Effect.die(new Error("Expected a lava placement look action"));
-      }
+      assert.ok(lavaLook?.type === "look", "Expected a lava placement look action");
       expect(lavaLook.pitch).toBeGreaterThan(0);
       expect(blocks.get(blockKey(target))?.blockId).toBe("minecraft:obsidian");
       expect(driver.raycasts).toStrictEqual(
@@ -6688,9 +6663,10 @@ describe("beat-game behavior programs", () => {
           target !== undefined &&
           (position.x !== target.x || position.y !== target.y || position.z !== target.z),
       );
-      if (target === undefined || obstruction === undefined) {
-        return yield* Effect.die(new Error("Expected distinct portal frame blocks"));
-      }
+      assert.ok(
+        target !== undefined && obstruction !== undefined,
+        "Expected distinct portal frame blocks",
+      );
       const blocks = new Map(
         frame.blocks
           .filter((position) => blockKey(position) !== blockKey(target))
@@ -6803,9 +6779,7 @@ describe("beat-game behavior programs", () => {
       const target = [...frame.blocks].toSorted(
         (left, right) => left.y - right.y || left.x - right.x || left.z - right.z,
       )[0];
-      if (target === undefined) {
-        return yield* Effect.die(new Error("Expected a portal frame target"));
-      }
+      assert.ok(target !== undefined, "Expected a portal frame target");
       const water = { ...target, z: target.z - 1 };
       const castingStand = {
         ...origin,
@@ -7032,9 +7006,10 @@ describe("beat-game behavior programs", () => {
         (left, right) => left.y - right.y || left.x - right.x || left.z - right.z,
       )[0];
       const nextLayerTarget = frame.blocks.find(({ y }) => y === origin.y + 1);
-      if (firstTarget === undefined || nextLayerTarget === undefined) {
-        return yield* Effect.die(new Error("Expected portal targets on multiple layers"));
-      }
+      assert.ok(
+        firstTarget !== undefined && nextLayerTarget !== undefined,
+        "Expected portal targets on multiple layers",
+      );
       const blocks = new Map<string, ReturnType<typeof blockObservation>>();
       const lavaSources = Array.from({ length: frame.blocks.length - 1 }, (_, index) => {
         const position = {

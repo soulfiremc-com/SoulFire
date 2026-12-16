@@ -24,16 +24,33 @@ const rule = (description, message) => ({
 const restrictedMember = (owners, methods, message) => ({
   ...rule(message, message),
   /** @param {RuleContext} context */
-  create: (context) => ({
-    /** @param {{ computed: boolean, object: {name?: string}, property: {name?: string, value?: unknown} }} node */
-    MemberExpression: (node) => {
-      const owner = node.object.name;
-      const key = node.computed ? node.property.value : node.property.name;
-      if (owner && owners.includes(owner) && typeof key === "string" && methods.includes(key)) {
-        context.report({ node, messageId: "forbidden" });
-      }
-    },
-  }),
+  create: (context) => {
+    const names = new Set(owners);
+    return {
+      /** @param {{source: {value: string}, specifiers: Array<{type: string, local: {name: string}, imported?: {name?: string}}>}} node */
+      ImportDeclaration(node) {
+        const source = node.source.value;
+        for (const specifier of node.specifiers) {
+          const imported = specifier.imported?.name;
+          if (source === "effect" && imported && owners.includes(imported)) {
+            names.add(specifier.local.name);
+          } else if (owners.some((owner) => source === `effect/${owner}`)) {
+            if (specifier.type === "ImportNamespaceSpecifier") names.add(specifier.local.name);
+            if (imported && methods.includes(imported))
+              context.report({ node: specifier, messageId: "forbidden" });
+          }
+        }
+      },
+      /** @param {{ computed: boolean, object: {name?: string}, property: {name?: string, value?: unknown} }} node */
+      MemberExpression(node) {
+        const owner = node.object.name;
+        const key = node.computed ? node.property.value : node.property.name;
+        if (owner && names.has(owner) && typeof key === "string" && methods.includes(key)) {
+          context.report({ node, messageId: "forbidden" });
+        }
+      },
+    };
+  },
 });
 
 const plugin = {
@@ -111,6 +128,21 @@ const plugin = {
       ["Effect"],
       ["ignore"],
       "Handle the failure explicitly or propagate it to the caller.",
+    ),
+    "no-effect-die": restrictedMember(
+      ["Effect"],
+      ["die"],
+      "Use a typed failure or assert the expected test condition.",
+    ),
+    "no-effect-die-sync": restrictedMember(
+      ["Effect"],
+      ["dieSync"],
+      "Return a typed failure instead of constructing a defect.",
+    ),
+    "no-effect-exit-die": restrictedMember(
+      ["Exit", "Cause"],
+      ["die"],
+      "Represent a failure with Exit.fail or Cause.fail.",
     ),
     "no-effect-or-die": restrictedMember(
       ["Effect"],

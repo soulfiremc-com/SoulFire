@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  Cause,
   Clock,
   Deferred,
   Effect,
@@ -81,7 +82,7 @@ const killHost = (
       Stream.runHead,
     );
     if (Option.isNone(line)) {
-      return yield* Effect.die(new Error("The host exited before it started the server"));
+      return yield* new Cause.NoSuchElementError("The host exited before it started the server");
     }
     const pid = Number(line.value.slice(8));
     expect(running(pid)).toBe(true);

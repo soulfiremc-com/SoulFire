@@ -78,7 +78,9 @@ export function cleanupAfterTest<R>(operation: Effect.Effect<unknown, TestError,
 /** A broken reset invalidates later tests. Finalizers cannot return a typed failure. */
 export function requireWorldReset<A, E, R>(operation: Effect.Effect<A, E, R>) {
   return operation.pipe(
-    Effect.catch((cause) => Effect.die(new Error("Could not restore the test world", { cause }))),
+    Effect.catch((cause) =>
+      Effect.sync(() => assert.fail(new Error("Could not restore the test world", { cause }))),
+    ),
   );
 }
 

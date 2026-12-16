@@ -961,9 +961,7 @@ function runUntilExplorationStarts(options: {
       ),
     );
     const path = driver.xzPaths[0];
-    if (path === undefined) {
-      return yield* Effect.die(new Error("Exploration did not start"));
-    }
+    assert.ok(path !== undefined, "Exploration did not start");
     return path;
   });
 }
@@ -48875,9 +48873,7 @@ describe("beat-game run lifecycle", () => {
           },
         });
         const localTarget = driver.paths[0]?.position;
-        if (localTarget === undefined) {
-          return yield* Effect.die(new Error("The local recovery route was not attempted"));
-        }
+        assert.ok(localTarget !== undefined, "The local recovery route was not attempted");
         expect(
           Math.hypot(
             localTarget.x - driver.currentObservation.player.position.x,

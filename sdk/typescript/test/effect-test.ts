@@ -156,7 +156,9 @@ export function effectDescribe<RS, E>(
 ): void {
   describe(name, () => {
     const scope = Scope.makeUnsafe();
-    let services: Services<RS, E> = Effect.die(new Error(`The layer of "${name}" is not built.`));
+    let services: Services<RS, E | Cause.NoSuchElementError> = Effect.fail(
+      new Cause.NoSuchElementError(`The layer of "${name}" is not built.`),
+    );
     beforeAll(() =>
       toPromise(
         Effect.gen(function* () {
