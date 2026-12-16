@@ -587,10 +587,21 @@ export function makeSoulFireBeatGameDriver(
   bot: SoulFireBot,
   options: SoulFireBeatGameDriverOptions = {},
 ): BeatGameDriver {
-  const controlMutex = Semaphore.makeUnsafe(1);
+  // The public driver factory is synchronous. Concurrent first users share the winning permit.
+  let mutex: Semaphore.Semaphore | undefined;
+  const controlMutex = Effect.suspend(() =>
+    mutex
+      ? Effect.succeed(mutex)
+      : Effect.map(Semaphore.make(1), (candidate) => {
+          mutex ??= candidate;
+          return mutex;
+        }),
+  );
+  const withControlLock = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+    Effect.flatMap(controlMutex, (lock) => lock.withPermit(work));
   let controlLease: SoulFireBotControlLease | undefined;
   let controlUsers = 0;
-  const acquireSharedControl = controlMutex.withPermits(1)(
+  const acquireSharedControl = withControlLock(
     Effect.gen(function* () {
       controlLease ??= yield* bot.acquireControl(CONTROL_LEASE_TTL_SECONDS);
       controlUsers += 1;
@@ -598,7 +609,7 @@ export function makeSoulFireBeatGameDriver(
     }),
   );
   const releaseSharedControl = (lease: SoulFireBotControlLease): Effect.Effect<void> =>
-    controlMutex.withPermits(1)(
+    withControlLock(
       Effect.gen(function* () {
         if (controlLease !== lease) {
           return;

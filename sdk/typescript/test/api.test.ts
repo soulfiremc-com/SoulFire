@@ -3,7 +3,7 @@ import { anyPack } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createRouterTransport } from "@connectrpc/connect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { Cause, Deferred, Effect, Exit, FiberSet, Stream } from "effect";
+import { Cause, Deferred, Effect, FiberSet, Stream } from "effect";
 import { describe, expect, it, vi } from "bun:test";
 import { effectTest, rejectionOf } from "./effect-test.js";
 import { serveStream } from "./fake-rpc.js";
@@ -429,12 +429,13 @@ describe("SoulFire", () => {
   effectTest("aborts the HTTP request when the Fetch signal aborts between body reads", () => {
     const controller = new AbortController();
     return Effect.gen(function* () {
+      const submitAbort = yield* FiberSet.makeRuntime();
       const transportAborted = yield* Deferred.make<boolean>();
       const httpClient = HttpClient.make((request, _url, signal) => {
         signal.addEventListener(
           "abort",
           () => {
-            Deferred.doneUnsafe(transportAborted, Exit.succeed(true));
+            transportAborted.pipe(Deferred.succeed(true), submitAbort);
           },
           { once: true },
         );

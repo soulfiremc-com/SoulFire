@@ -4,6 +4,7 @@ import {
   Deferred,
   Effect,
   Fiber,
+  FiberSet,
   Number as EffectNumber,
   Option,
   PubSub,
@@ -99,6 +100,16 @@ function aggressiveSpiderAt(x: number) {
     observedAt: "2026-01-01T00:00:00.000Z",
   };
 }
+
+// Synchronous driver observers can fire before the waiting fiber starts.
+const callbackSignal = Effect.gen(function* () {
+  const gate = yield* Deferred.make<undefined>();
+  const submit = yield* FiberSet.makeRuntime();
+  const notify = () => {
+    gate.pipe(Deferred.succeed(undefined), submit);
+  };
+  return { gate, notify };
+});
 
 describe("direct escape sprint directions", () => {
   it("does not sprint along a ledge with a drop beside it", () => {
@@ -27726,7 +27737,7 @@ describe("beat-game run lifecycle", () => {
             }
             return {};
           });
-        const damaged = yield* Deferred.make<undefined>();
+        const { gate: damaged, notify: notifyDamaged } = yield* callbackSignal;
         driver.events = damaged.pipe(
           Deferred.await,
           Effect.as({
@@ -27745,7 +27756,7 @@ describe("beat-game run lifecycle", () => {
             driver.paths.push({ position, radius, policy });
             if (Math.floor(position.x) === 6) {
               // A spider bites the bot on its way to the drop.
-              Deferred.doneUnsafe(damaged, Effect.undefined);
+              notifyDamaged();
             }
           }).pipe(
             Effect.andThen(Math.floor(position.x) === 6 ? Effect.never : Effect.void),
@@ -27851,7 +27862,7 @@ describe("beat-game run lifecycle", () => {
                 : Effect.never,
             ),
           );
-        const damaged = yield* Deferred.make<undefined>();
+        const { gate: damaged, notify: notifyDamaged } = yield* callbackSignal;
         driver.events = damaged.pipe(
           Deferred.await,
           Effect.as({
@@ -27870,7 +27881,7 @@ describe("beat-game run lifecycle", () => {
             driver.paths.push({ position, radius, policy });
             if (policy.allowMining && policy.allowPlacing && policy.maxSearchTimeMs === 5000) {
               // A zombie hits the bot while it climbs out.
-              Deferred.doneUnsafe(damaged, Effect.undefined);
+              notifyDamaged();
             }
           }).pipe(
             Effect.andThen(Effect.never),
@@ -36954,7 +36965,7 @@ describe("beat-game run lifecycle", () => {
         Effect.sync(() => {
           driver.tasks.push(task);
         }).pipe(Effect.andThen(task.type === "collect-blocks" ? Effect.never : Effect.void));
-      const reachedShore = yield* Deferred.make<undefined>();
+      const { gate: reachedShore, notify: notifyReachedShore } = yield* callbackSignal;
       driver.actionObserver = (action) => {
         const current = driver.currentObservation;
         if (action.type === "look") {
@@ -36983,7 +36994,7 @@ describe("beat-game run lifecycle", () => {
           return;
         }
         if (action.type === "reset-movement" && driver.currentObservation.player.position.x >= 4) {
-          Deferred.doneUnsafe(reachedShore, Effect.undefined);
+          notifyReachedShore();
         }
       };
 
@@ -37103,7 +37114,7 @@ describe("beat-game run lifecycle", () => {
           ),
         ];
       };
-      const reachedLedge = yield* Deferred.make<undefined>();
+      const { gate: reachedLedge, notify: notifyReachedLedge } = yield* callbackSignal;
       driver.actionObserver = (action) => {
         const current = driver.currentObservation;
         if (action.type === "look") {
@@ -37121,7 +37132,7 @@ describe("beat-game run lifecycle", () => {
             action.type === "reset-movement" &&
             driver.currentObservation.player.position.x >= 3
           ) {
-            Deferred.doneUnsafe(reachedLedge, Effect.undefined);
+            notifyReachedLedge();
           }
           return;
         }
@@ -37231,7 +37242,7 @@ describe("beat-game run lifecycle", () => {
           ),
         ];
       };
-      const reachedShore = yield* Deferred.make<undefined>();
+      const { gate: reachedShore, notify: notifyReachedShore } = yield* callbackSignal;
       driver.pathResolver = (position, radius, policy) =>
         Effect.sync(() => {
           driver.paths.push({ position, radius, policy });
@@ -37245,7 +37256,7 @@ describe("beat-game run lifecycle", () => {
             position,
             counts: preparedItems,
           });
-          Deferred.doneUnsafe(reachedShore, Effect.undefined);
+          notifyReachedShore();
         });
 
       yield* Effect.scoped(
@@ -37614,7 +37625,7 @@ describe("beat-game run lifecycle", () => {
       let swimmingUpward = false;
       let swimmingToShore = false;
       let ascentObservations = 0;
-      const reachedShore = yield* Deferred.make<undefined>();
+      const { gate: reachedShore, notify: notifyReachedShore } = yield* callbackSignal;
       driver.actionObserver = (action) => {
         const current = driver.currentObservation;
         if (action.type === "look") {
@@ -37658,7 +37669,7 @@ describe("beat-game run lifecycle", () => {
         }
         if (action.type === "reset-movement") {
           if (swimmingToShore) {
-            Deferred.doneUnsafe(reachedShore, Effect.undefined);
+            notifyReachedShore();
           }
           swimmingUpward = false;
           swimmingToShore = false;
@@ -37850,7 +37861,7 @@ describe("beat-game run lifecycle", () => {
       let swimmingUpward = false;
       let swimmingToShore = false;
       let ascentObservations = 0;
-      const reachedShore = yield* Deferred.make<undefined>();
+      const { gate: reachedShore, notify: notifyReachedShore } = yield* callbackSignal;
       driver.actionObserver = (action) => {
         const current = driver.currentObservation;
         if (action.type === "look") {
@@ -37909,7 +37920,7 @@ describe("beat-game run lifecycle", () => {
         }
         if (action.type === "reset-movement") {
           if (swimmingToShore) {
-            Deferred.doneUnsafe(reachedShore, Effect.undefined);
+            notifyReachedShore();
           }
           swimmingUpward = false;
           swimmingToShore = false;
@@ -38272,7 +38283,7 @@ describe("beat-game run lifecycle", () => {
             ]
           : [];
       let movementActive = false;
-      const reachedShore = yield* Deferred.make<undefined>();
+      const { gate: reachedShore, notify: notifyReachedShore } = yield* callbackSignal;
       driver.actionObserver = (action) => {
         const current = driver.currentObservation;
         if (action.type === "look") {
@@ -38295,7 +38306,7 @@ describe("beat-game run lifecycle", () => {
         if (action.type === "reset-movement") {
           movementActive = false;
           if (driver.currentObservation.player.position.x >= 8) {
-            Deferred.doneUnsafe(reachedShore, Effect.undefined);
+            notifyReachedShore();
           }
         }
       };
@@ -38400,7 +38411,7 @@ describe("beat-game run lifecycle", () => {
         ];
       };
       let swimmingTowardAir = false;
-      const escaped = yield* Deferred.make<undefined>();
+      const { gate: escaped, notify: notifyEscaped } = yield* callbackSignal;
       driver.actionObserver = (action) => {
         const current = driver.currentObservation;
         if (action.type === "look") {
@@ -38442,7 +38453,7 @@ describe("beat-game run lifecycle", () => {
               },
             },
           };
-          Deferred.doneUnsafe(escaped, Effect.undefined);
+          notifyEscaped();
           return driver.currentObservation;
         });
 
@@ -38532,7 +38543,7 @@ describe("beat-game run lifecycle", () => {
         }
         return [];
       };
-      const escaped = yield* Deferred.make<undefined>();
+      const { gate: escaped, notify: notifyEscaped } = yield* callbackSignal;
       driver.pathResolver = (position, radius, policy) =>
         Effect.sync(() => {
           driver.paths.push({ position, radius, policy });
@@ -38541,7 +38552,7 @@ describe("beat-game run lifecycle", () => {
               air: 300,
               position,
             });
-            Deferred.doneUnsafe(escaped, Effect.undefined);
+            notifyEscaped();
           }
         });
 
@@ -38663,7 +38674,7 @@ describe("beat-game run lifecycle", () => {
           }
           return driver.currentObservation;
         });
-      const escaped = yield* Deferred.make<undefined>();
+      const { gate: escaped, notify: notifyEscaped } = yield* callbackSignal;
       driver.pathResolver = (position, radius, policy) =>
         Effect.sync(() => {
           driver.paths.push({ position, radius, policy });
@@ -38673,7 +38684,7 @@ describe("beat-game run lifecycle", () => {
               air: 300,
               position,
             });
-            Deferred.doneUnsafe(escaped, Effect.undefined);
+            notifyEscaped();
           }
         });
 
@@ -38961,12 +38972,12 @@ describe("beat-game run lifecycle", () => {
         ];
       };
       let ascentAttempts = 0;
-      const retriedAscent = yield* Deferred.make<undefined>();
+      const { gate: retriedAscent, notify: notifyRetriedAscent } = yield* callbackSignal;
       driver.actionObserver = (action) => {
         if (action.type === "set-movement" && action.jump === true) {
           ascentAttempts += 1;
           if (ascentAttempts >= 2) {
-            Deferred.doneUnsafe(retriedAscent, Effect.undefined);
+            notifyRetriedAscent();
           }
         }
       };
@@ -39025,7 +39036,7 @@ describe("beat-game run lifecycle", () => {
         let overheadCleared = false;
         let swimmingTowardShore = false;
         let escapedFromFluid = false;
-        const escaped = yield* Deferred.make<undefined>();
+        const { gate: escaped, notify: notifyEscaped } = yield* callbackSignal;
         driver.blockQueryResolver = (query) => {
           const blockX = Math.floor(query.center.x);
           const blockY = Math.floor(query.center.y);
@@ -39143,7 +39154,7 @@ describe("beat-game run lifecycle", () => {
             },
           };
           escapedFromFluid = true;
-          Deferred.doneUnsafe(escaped, Effect.undefined);
+          notifyEscaped();
         };
         driver.observationResolver = () =>
           Effect.sync(() => {
@@ -39686,7 +39697,7 @@ describe("beat-game run lifecycle", () => {
             ),
           );
         let ascending = false;
-        const escaped = yield* Deferred.make<undefined>();
+        const { gate: escaped, notify: notifyEscaped } = yield* callbackSignal;
         driver.actionObserver = (action) => {
           const current = driver.currentObservation;
           if (action.type === "look") {
@@ -39734,7 +39745,7 @@ describe("beat-game run lifecycle", () => {
               },
             };
             if (y >= 64) {
-              Deferred.doneUnsafe(escaped, Effect.undefined);
+              notifyEscaped();
             }
             return driver.currentObservation;
           });
@@ -39830,7 +39841,7 @@ describe("beat-game run lifecycle", () => {
           }
           return [];
         };
-        const escaped = yield* Deferred.make<undefined>();
+        const { gate: escaped, notify: notifyEscaped } = yield* callbackSignal;
         driver.pathResolver = (position, radius, policy) => {
           driver.paths.push({ position, radius, policy });
           if (driver.paths.length === 1) {
@@ -39851,7 +39862,7 @@ describe("beat-game run lifecycle", () => {
                 position,
               },
             };
-            Deferred.doneUnsafe(escaped, Effect.undefined);
+            notifyEscaped();
           });
         };
         driver.actionObserver = (action) => {
@@ -40143,7 +40154,7 @@ describe("beat-game run lifecycle", () => {
         }
         return [];
       };
-      const usedBucket = yield* Deferred.make<undefined>();
+      const { gate: usedBucket, notify: notifyUsedBucket } = yield* callbackSignal;
       driver.actionObserver = (action) => {
         if (action.type === "look") {
           driver.currentObservation = {
@@ -40155,7 +40166,7 @@ describe("beat-game run lifecycle", () => {
           };
         }
         if (action.type === "use-item") {
-          Deferred.doneUnsafe(usedBucket, Effect.undefined);
+          notifyUsedBucket();
         }
       };
       yield* store.save(checkpoint(BeatGamePhase.ENTER_NETHER, { runId, teamId }), undefined);
@@ -41770,12 +41781,13 @@ describe("beat-game run lifecycle", () => {
         }
         return radius === 4.9 && Struct.keys(selector).length === 0 ? standBlocks : [];
       };
-      const excavationAttempted = yield* Deferred.make<undefined>();
+      const { gate: excavationAttempted, notify: notifyExcavationAttempted } =
+        yield* callbackSignal;
       driver.pathResolver = (position, radius, policy) =>
         Effect.sync(() => {
           driver.paths.push({ position, radius, policy });
           if (policy.allowMining) {
-            Deferred.doneUnsafe(excavationAttempted, Effect.undefined);
+            notifyExcavationAttempted();
           }
         }).pipe(
           Effect.andThen(
@@ -42121,14 +42133,14 @@ describe("beat-game run lifecycle", () => {
         { blockId: "minecraft:crafting_table" },
       );
       let deepTablePlaced = false;
-      const deepLavaRescanned = yield* Deferred.make<undefined>();
+      const { gate: deepLavaRescanned, notify: notifyDeepLavaRescanned } = yield* callbackSignal;
       driver.blockQueryResolver = ({ center, selector }) => {
         if (
           selector.blockIds?.includes("minecraft:lava") === true &&
           selector.properties?.["level"] === "0" &&
           center.y <= 52
         ) {
-          Deferred.doneUnsafe(deepLavaRescanned, Effect.undefined);
+          notifyDeepLavaRescanned();
           return [];
         }
         if (selector.blockIds?.includes("minecraft:crafting_table") === true) {
@@ -42319,12 +42331,12 @@ describe("beat-game run lifecycle", () => {
         requiredStation: "minecraft:crafting_table",
         missing: [],
       });
-      const replacementCrafted = yield* Deferred.make<undefined>();
+      const { gate: replacementCrafted, notify: notifyReplacementCrafted } = yield* callbackSignal;
       driver.taskResolver = (task) =>
         Effect.sync(() => {
           driver.tasks.push(task);
           if (task.type === "craft" && task.recipeId === "minecraft:stone_pickaxe") {
-            Deferred.doneUnsafe(replacementCrafted, Effect.undefined);
+            notifyReplacementCrafted();
           }
         });
       yield* store.save(
@@ -42405,12 +42417,12 @@ describe("beat-game run lifecycle", () => {
           },
         });
         const dugBlocks = new Set<string>();
-        const descentStarted = yield* Deferred.make<undefined>();
+        const { gate: descentStarted, notify: notifyDescentStarted } = yield* callbackSignal;
         driver.actionResolver = (action) =>
           Effect.sync(() => {
             if (action.type === "dig-block") {
               dugBlocks.add(`${action.position.x}:${action.position.y}:${action.position.z}`);
-              Deferred.doneUnsafe(descentStarted, Effect.undefined);
+              notifyDescentStarted();
             }
             return {};
           });
@@ -42578,8 +42590,8 @@ describe("beat-game run lifecycle", () => {
           ),
         ];
       };
-      const surfaceRecovered = yield* Deferred.make<undefined>();
-      const relocated = yield* Deferred.make<undefined>();
+      const { gate: surfaceRecovered, notify: notifySurfaceRecovered } = yield* callbackSignal;
+      const { gate: relocated, notify: notifyRelocated } = yield* callbackSignal;
       driver.pathResolver = (position, radius, policy) =>
         Effect.sleep(50).pipe(
           Effect.andThen(
@@ -42590,7 +42602,7 @@ describe("beat-game run lifecycle", () => {
                   position,
                   counts: driver.currentObservation.inventory.counts,
                 });
-                Deferred.doneUnsafe(surfaceRecovered, Effect.undefined);
+                notifySurfaceRecovered();
               }
             }),
           ),
@@ -42598,7 +42610,7 @@ describe("beat-game run lifecycle", () => {
       driver.xzPathResolver = (x, z, dimension, radius, policy) =>
         Effect.sync(() => {
           driver.xzPaths.push({ x, z, dimension, radius, policy });
-          Deferred.doneUnsafe(relocated, Effect.undefined);
+          notifyRelocated();
         });
       yield* store.save(
         checkpoint(BeatGamePhase.ENTER_NETHER, {
@@ -42708,7 +42720,7 @@ describe("beat-game run lifecycle", () => {
             }),
           ];
         };
-        const relocated = yield* Deferred.make<undefined>();
+        const { gate: relocated, notify: notifyRelocated } = yield* callbackSignal;
         let relocationCount = 0;
         driver.xzPathResolver = (x, z, dimension, radius, policy) => {
           relocationCount += 1;
@@ -42726,7 +42738,7 @@ describe("beat-game run lifecycle", () => {
               },
               counts: driver.currentObservation.inventory.counts,
             });
-            Deferred.doneUnsafe(relocated, Effect.undefined);
+            notifyRelocated();
           });
         };
         yield* store.save(
@@ -42737,7 +42749,7 @@ describe("beat-game run lifecycle", () => {
           undefined,
         );
         const actionEvents: string[] = [];
-        const searchContinued = yield* Deferred.make<undefined>();
+        const { gate: searchContinued, notify: notifySearchContinued } = yield* callbackSignal;
 
         yield* Effect.scoped(
           Effect.gen(function* () {
@@ -42755,7 +42767,7 @@ describe("beat-game run lifecycle", () => {
                         `${event.type}:${"detail" in event ? (event.detail ?? "") : ""}`,
                       );
                       if (event.type === "action-progressed") {
-                        Deferred.doneUnsafe(searchContinued, Effect.undefined);
+                        notifySearchContinued();
                       }
                     })
                   : Effect.void,
@@ -42892,7 +42904,7 @@ describe("beat-game run lifecycle", () => {
         }
         return [];
       };
-      const poolSearchStarted = yield* Deferred.make<undefined>();
+      const { gate: poolSearchStarted, notify: notifyPoolSearchStarted } = yield* callbackSignal;
       driver.pathResolver = (position, radius, policy) =>
         Effect.sync(() => {
           driver.paths.push({ position, radius, policy });
@@ -42901,7 +42913,7 @@ describe("beat-game run lifecycle", () => {
             counts: driver.currentObservation.inventory.counts,
           });
           if (position.y === 42) {
-            Deferred.doneUnsafe(poolSearchStarted, Effect.undefined);
+            notifyPoolSearchStarted();
           }
         });
       yield* store.save(
@@ -43009,7 +43021,8 @@ describe("beat-game run lifecycle", () => {
           y: number;
           z: number;
         }>[] = [];
-        const portalFloorQueried = yield* Deferred.make<undefined>();
+        const { gate: portalFloorQueried, notify: notifyPortalFloorQueried } =
+          yield* callbackSignal;
         driver.blockQueryResolver = ({ center, radius, selector }) => {
           if (
             selector.blockIds?.includes("minecraft:lava") === true &&
@@ -43048,7 +43061,7 @@ describe("beat-game run lifecycle", () => {
           if (radius === 0.25 && selector.replaceable === false) {
             floorQueries.push({ x: center.x, y: center.y, z: center.z });
             if (center.x === 1.5) {
-              Deferred.doneUnsafe(portalFloorQueried, Effect.undefined);
+              notifyPortalFloorQueried();
             }
             return [
               blockObservation({
@@ -43270,7 +43283,7 @@ describe("beat-game run lifecycle", () => {
         },
       );
       let maximumResults: number | undefined;
-      const lavaQuery = yield* Deferred.make<undefined>();
+      const { gate: lavaQuery, notify: notifyLavaQuery } = yield* callbackSignal;
       driver.blockQueryResolver = ({ selector, maximumResults: maximum }) => {
         if (selector.blockIds?.includes("minecraft:nether_portal") === true) {
           return [];
@@ -43280,7 +43293,7 @@ describe("beat-game run lifecycle", () => {
           selector.properties?.["level"] === "0"
         ) {
           maximumResults = maximum;
-          Deferred.doneUnsafe(lavaQuery, Effect.undefined);
+          notifyLavaQuery();
           return [source];
         }
         return [];
@@ -43623,7 +43636,7 @@ describe("beat-game run lifecycle", () => {
         },
       });
       driver.blockQueryResolver = () => [];
-      const segmentedApproach = yield* Deferred.make<undefined>();
+      const { gate: segmentedApproach, notify: notifySegmentedApproach } = yield* callbackSignal;
       driver.xzPathResolver = (x, z, dimension, radius, policy) => {
         driver.xzPaths.push({ x, z, dimension, radius, policy });
         if (driver.xzPaths.length === 1) {
@@ -43662,7 +43675,7 @@ describe("beat-game run lifecycle", () => {
       driver.pathResolver = (position, radius, policy) =>
         Effect.sync(() => {
           driver.paths.push({ position, radius, policy });
-          Deferred.doneUnsafe(segmentedApproach, Effect.undefined);
+          notifySegmentedApproach();
         }).pipe(Effect.andThen(Effect.never));
 
       yield* Effect.scoped(
@@ -43886,7 +43899,7 @@ describe("beat-game run lifecycle", () => {
           counts,
         });
         driver.blockQueryResolver = () => [];
-        const reachedPortal = yield* Deferred.make<undefined>();
+        const { gate: reachedPortal, notify: notifyReachedPortal } = yield* callbackSignal;
         driver.pathResolver = (position, radius, policy) =>
           Effect.suspend(() => {
             driver.paths.push({ position, radius, policy });
@@ -43914,7 +43927,7 @@ describe("beat-game run lifecycle", () => {
             }
             driver.currentObservation = observation({ position, counts });
             if (position.y === portalPosition.y) {
-              Deferred.doneUnsafe(reachedPortal, Effect.undefined);
+              notifyReachedPortal();
               return Effect.never;
             }
             return Effect.void;
@@ -44023,13 +44036,13 @@ describe("beat-game run lifecycle", () => {
             remainingDurability: driver.currentObservation.inventory.remainingDurability ?? {},
           });
         });
-      const horizontalApproach = yield* Deferred.make<undefined>();
+      const { gate: horizontalApproach, notify: notifyHorizontalApproach } = yield* callbackSignal;
       let horizontalApproachY: number | undefined;
       driver.xzPathResolver = (x, z, dimension, radius, policy) =>
         Effect.sync(() => {
           driver.xzPaths.push({ x, z, dimension, radius, policy });
           horizontalApproachY = driver.currentObservation.player.position.y;
-          Deferred.doneUnsafe(horizontalApproach, Effect.undefined);
+          notifyHorizontalApproach();
         }).pipe(Effect.andThen(Effect.never));
 
       yield* Effect.scoped(
@@ -45297,7 +45310,7 @@ describe("beat-game run lifecycle", () => {
         requiredStation: "minecraft:crafting_table",
         missing: [],
       });
-      const replacementCrafted = yield* Deferred.make<undefined>();
+      const { gate: replacementCrafted, notify: notifyReplacementCrafted } = yield* callbackSignal;
       driver.taskResolver = (task) =>
         Effect.sync(() => {
           driver.tasks.push(task);
@@ -45310,7 +45323,7 @@ describe("beat-game run lifecycle", () => {
               },
               remainingDurability: { "minecraft:iron_pickaxe": 251 },
             });
-            Deferred.doneUnsafe(replacementCrafted, Effect.undefined);
+            notifyReplacementCrafted();
           }
         });
       yield* store.save(
@@ -45424,7 +45437,7 @@ describe("beat-game run lifecycle", () => {
         requiredStation: "minecraft:crafting_table",
         missing: [],
       });
-      const replacementCrafted = yield* Deferred.make<undefined>();
+      const { gate: replacementCrafted, notify: notifyReplacementCrafted } = yield* callbackSignal;
       driver.taskResolver = (task) =>
         Effect.sync(() => {
           driver.tasks.push(task);
@@ -45437,7 +45450,7 @@ describe("beat-game run lifecycle", () => {
               },
               remainingDurability: { "minecraft:iron_pickaxe": 251 },
             });
-            Deferred.doneUnsafe(replacementCrafted, Effect.undefined);
+            notifyReplacementCrafted();
           }
         });
       yield* store.save(
@@ -45563,7 +45576,8 @@ describe("beat-game run lifecycle", () => {
           requiredStation: "minecraft:crafting_table",
           missing: [],
         });
-        const replacementCrafted = yield* Deferred.make<undefined>();
+        const { gate: replacementCrafted, notify: notifyReplacementCrafted } =
+          yield* callbackSignal;
         driver.taskResolver = (task) =>
           Effect.sync(() => {
             driver.tasks.push(task);
@@ -45581,7 +45595,7 @@ describe("beat-game run lifecycle", () => {
               (task.recipeId === "minecraft:stone_pickaxe" ||
                 task.recipeId === "minecraft:iron_pickaxe")
             ) {
-              Deferred.doneUnsafe(replacementCrafted, Effect.undefined);
+              notifyReplacementCrafted();
             }
             if (task.type === "craft" && task.recipeId === "minecraft:iron_pickaxe") {
               driver.currentObservation = observation({
@@ -45592,7 +45606,7 @@ describe("beat-game run lifecycle", () => {
                 },
                 remainingDurability: { "minecraft:iron_pickaxe": 251 },
               });
-              Deferred.doneUnsafe(replacementCrafted, Effect.undefined);
+              notifyReplacementCrafted();
             }
           });
         yield* store.save(
@@ -45830,11 +45844,12 @@ describe("beat-game run lifecycle", () => {
           "minecraft:shield": 1,
         },
       });
-      const gravelCollectionStarted = yield* Deferred.make<undefined>();
+      const { gate: gravelCollectionStarted, notify: notifyGravelCollectionStarted } =
+        yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "collect-blocks" && task.blockIds.includes("minecraft:gravel")) {
-          Deferred.doneUnsafe(gravelCollectionStarted, Effect.undefined);
+          notifyGravelCollectionStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -56334,7 +56349,7 @@ describe("beat-game run lifecycle", () => {
         },
       });
       let craftingTablePlaced = false;
-      const collectionStarted = yield* Deferred.make<undefined>();
+      const { gate: collectionStarted, notify: notifyCollectionStarted } = yield* callbackSignal;
       driver.recipeResolver = (resultItemId) => [
         {
           recipeId: resultItemId,
@@ -56423,7 +56438,7 @@ describe("beat-game run lifecycle", () => {
               woodenPickaxes:
                 driver.currentObservation.inventory.counts["minecraft:wooden_pickaxe"],
             };
-            Deferred.doneUnsafe(collectionStarted, Effect.undefined);
+            notifyCollectionStarted();
           }
           return {};
         });
@@ -56570,7 +56585,8 @@ describe("beat-game run lifecycle", () => {
           ),
         );
       let collectionAttempts = 0;
-      const replacementCollectionStarted = yield* Deferred.make<undefined>();
+      const { gate: replacementCollectionStarted, notify: notifyReplacementCollectionStarted } =
+        yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "collect-blocks") {
@@ -56587,7 +56603,7 @@ describe("beat-game run lifecycle", () => {
             });
             return Effect.void;
           }
-          Deferred.doneUnsafe(replacementCollectionStarted, Effect.undefined);
+          notifyReplacementCollectionStarted();
           return Effect.never;
         }
         if (task.type === "craft" && task.recipeId === "minecraft:wooden_pickaxe") {
@@ -56754,12 +56770,13 @@ describe("beat-game run lifecycle", () => {
             "minecraft:water_bucket": 1,
           },
         });
-        const ironCollectionStarted = yield* Deferred.make<undefined>();
+        const { gate: ironCollectionStarted, notify: notifyIronCollectionStarted } =
+          yield* callbackSignal;
         let collectionInterrupted = false;
         driver.taskResolver = (task) => {
           driver.tasks.push(task);
           if (task.type === "collect-blocks" && task.blockIds.includes("minecraft:iron_ore")) {
-            Deferred.doneUnsafe(ironCollectionStarted, Effect.undefined);
+            notifyIronCollectionStarted();
             return Effect.never.pipe(
               Effect.onInterrupt(() =>
                 Effect.sync(() => {
@@ -57111,12 +57128,12 @@ describe("beat-game run lifecycle", () => {
           }),
         ];
       };
-      const stableApproach = yield* Deferred.make<undefined>();
+      const { gate: stableApproach, notify: notifyStableApproach } = yield* callbackSignal;
       driver.pathResolver = (position, radius, policy) =>
         Effect.sync(() => {
           driver.paths.push({ position, radius, policy });
           if (position.x === 2.5 && radius === 0.75) {
-            Deferred.doneUnsafe(stableApproach, Effect.undefined);
+            notifyStableApproach();
           }
         }).pipe(Effect.andThen(Effect.never));
 
@@ -57271,12 +57288,12 @@ describe("beat-game run lifecycle", () => {
         "minecraft:wooden_pickaxe": 1,
       };
       driver.currentObservation = observation({ counts: baseCounts });
-      const collectionStarted = yield* Deferred.make<undefined>();
+      const { gate: collectionStarted, notify: notifyCollectionStarted } = yield* callbackSignal;
       let collectionInterrupted = false;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "collect-blocks" && task.blockIds.includes("minecraft:stone")) {
-          Deferred.doneUnsafe(collectionStarted, Effect.undefined);
+          notifyCollectionStarted();
           return Effect.never.pipe(
             Effect.onInterrupt(() =>
               Effect.sync(() => {
@@ -57379,7 +57396,8 @@ describe("beat-game run lifecycle", () => {
           : [];
       };
       let ironCollectionStart: unknown;
-      const ironCollectionStarted = yield* Deferred.make<undefined>();
+      const { gate: ironCollectionStarted, notify: notifyIronCollectionStarted } =
+        yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "craft" && task.recipeId === "minecraft:stone_pickaxe") {
@@ -57396,7 +57414,7 @@ describe("beat-game run lifecycle", () => {
             avoidSubmergedTargets: task.avoidSubmergedTargets,
             avoidFluids: driver.taskPolicies.at(-1)?.avoidFluids,
           };
-          Deferred.doneUnsafe(ironCollectionStarted, Effect.undefined);
+          notifyIronCollectionStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -57527,14 +57545,14 @@ describe("beat-game run lifecycle", () => {
               : Effect.void,
           ),
         );
-      const swordCraftStarted = yield* Deferred.make<undefined>();
+      const { gate: swordCraftStarted, notify: notifySwordCraftStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (
           task.type === "craft" &&
           (task.recipeId === "minecraft:wooden_sword" || task.recipeId === "minecraft:stone_sword")
         ) {
-          Deferred.doneUnsafe(swordCraftStarted, Effect.undefined);
+          notifySwordCraftStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -57712,14 +57730,14 @@ describe("beat-game run lifecycle", () => {
               : Effect.void,
           ),
         );
-      const swordCraftStarted = yield* Deferred.make<undefined>();
+      const { gate: swordCraftStarted, notify: notifySwordCraftStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (
           task.type === "craft" &&
           (task.recipeId === "minecraft:wooden_sword" || task.recipeId === "minecraft:stone_sword")
         ) {
-          Deferred.doneUnsafe(swordCraftStarted, Effect.undefined);
+          notifySwordCraftStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -57847,11 +57865,11 @@ describe("beat-game run lifecycle", () => {
           });
         }
       };
-      const smelting = yield* Deferred.make<undefined>();
+      const { gate: smelting, notify: notifySmelting } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:raw_iron") === true) {
-          Deferred.doneUnsafe(smelting, Effect.undefined);
+          notifySmelting();
           return Effect.never;
         }
         return Effect.void;
@@ -58018,10 +58036,10 @@ describe("beat-game run lifecycle", () => {
       );
       driver.blockQueryResolver = ({ selector }) =>
         selector.blockIds?.includes("minecraft:furnace") === true ? [furnace] : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskObserver = (task) => {
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:beef")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
         }
       };
       yield* Effect.scoped(
@@ -58327,10 +58345,10 @@ describe("beat-game run lifecycle", () => {
       );
       driver.blockQueryResolver = ({ selector }) =>
         selector.blockIds?.includes("minecraft:furnace") === true ? [furnace] : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskObserver = (task) => {
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:chicken")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
         }
       };
 
@@ -58431,10 +58449,10 @@ describe("beat-game run lifecycle", () => {
           }
           return {};
         });
-      const fishingStarted = yield* Deferred.make<undefined>();
+      const { gate: fishingStarted, notify: notifyFishingStarted } = yield* callbackSignal;
       driver.taskObserver = (task) => {
         if (task.type === "fish") {
-          Deferred.doneUnsafe(fishingStarted, Effect.undefined);
+          notifyFishingStarted();
         }
       };
 
@@ -58547,10 +58565,10 @@ describe("beat-game run lifecycle", () => {
           }
           return {};
         });
-      const fishingStarted = yield* Deferred.make<undefined>();
+      const { gate: fishingStarted, notify: notifyFishingStarted } = yield* callbackSignal;
       driver.taskObserver = (task) => {
         if (task.type === "fish") {
-          Deferred.doneUnsafe(fishingStarted, Effect.undefined);
+          notifyFishingStarted();
         }
       };
 
@@ -58694,7 +58712,7 @@ describe("beat-game run lifecycle", () => {
           }
           return {};
         });
-      const fishingStarted = yield* Deferred.make<undefined>();
+      const { gate: fishingStarted, notify: notifyFishingStarted } = yield* callbackSignal;
       driver.taskResolver = (task) =>
         Effect.sync(() => {
           driver.tasks.push(task);
@@ -58707,7 +58725,7 @@ describe("beat-game run lifecycle", () => {
             });
           }
           if (task.type === "fish") {
-            Deferred.doneUnsafe(fishingStarted, Effect.undefined);
+            notifyFishingStarted();
           }
           return {};
         });
@@ -58780,10 +58798,10 @@ describe("beat-game run lifecycle", () => {
         skyLight: 15,
         blockLight: 0,
       }));
-      const huntStarted = yield* Deferred.make<undefined>();
+      const { gate: huntStarted, notify: notifyHuntStarted } = yield* callbackSignal;
       driver.entityQueryResolver = (query) => {
         if (query.selector.entityTypes?.includes("minecraft:cow") === true) {
-          Deferred.doneUnsafe(huntStarted, Effect.undefined);
+          notifyHuntStarted();
           return [cow];
         }
         return [];
@@ -58903,7 +58921,7 @@ describe("beat-game run lifecycle", () => {
         health: 10,
         observedAt: "2026-01-01T00:00:01.000Z",
       } as const;
-      const huntStarted = yield* Deferred.make<undefined>();
+      const { gate: huntStarted, notify: notifyHuntStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "fish") {
@@ -58917,7 +58935,7 @@ describe("beat-game run lifecycle", () => {
           driver.entityResults = [cow];
         }
         if (task.type === "attack-entity") {
-          Deferred.doneUnsafe(huntStarted, Effect.undefined);
+          notifyHuntStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -58971,11 +58989,11 @@ describe("beat-game run lifecycle", () => {
               ),
             ]
           : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:porkchop")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -59033,11 +59051,11 @@ describe("beat-game run lifecycle", () => {
               ),
             ]
           : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "smelt") {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -59080,7 +59098,7 @@ describe("beat-game run lifecycle", () => {
       );
       driver.blockQueryResolver = ({ selector }) =>
         selector.blockIds?.includes("minecraft:furnace") === true ? [furnace] : [];
-      const recoveryStarted = yield* Deferred.make<undefined>();
+      const { gate: recoveryStarted, notify: notifyRecoveryStarted } = yield* callbackSignal;
       driver.taskResolver = (task) =>
         Effect.sync(() => {
           driver.tasks.push(task);
@@ -59091,7 +59109,7 @@ describe("beat-game run lifecycle", () => {
                 "minecraft:cooked_mutton": 8,
               },
             });
-            Deferred.doneUnsafe(recoveryStarted, Effect.undefined);
+            notifyRecoveryStarted();
           }
         });
 
@@ -59143,7 +59161,7 @@ describe("beat-game run lifecycle", () => {
       );
       driver.blockQueryResolver = ({ selector }) =>
         selector.blockIds?.includes("minecraft:furnace") === true ? [furnace] : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "transfer-container") {
@@ -59156,7 +59174,7 @@ describe("beat-game run lifecycle", () => {
           return Effect.void;
         }
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:porkchop")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -59281,7 +59299,7 @@ describe("beat-game run lifecycle", () => {
             });
           }
         });
-      const furnaceReclaimed = yield* Deferred.make<undefined>();
+      const { gate: furnaceReclaimed, notify: notifyFurnaceReclaimed } = yield* callbackSignal;
       driver.actionResolver = (action) =>
         Effect.sync(() => {
           operationOrder.push(action.type);
@@ -59292,7 +59310,7 @@ describe("beat-game run lifecycle", () => {
             action.position.z === furnace.position.z
           ) {
             furnacePlaced = false;
-            Deferred.doneUnsafe(furnaceReclaimed, Effect.undefined);
+            notifyFurnaceReclaimed();
           }
           return {};
         });
@@ -59384,19 +59402,19 @@ describe("beat-game run lifecycle", () => {
         }
         return [];
       };
-      const smeltStarted = yield* Deferred.make<undefined>();
+      const { gate: smeltStarted, notify: notifySmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "build") {
           furnacePlaced = true;
         }
         if (task.type === "smelt") {
-          Deferred.doneUnsafe(smeltStarted, Effect.undefined);
+          notifySmeltStarted();
           return Effect.never;
         }
         return Effect.void;
       };
-      const furnaceReclaimed = yield* Deferred.make<undefined>();
+      const { gate: furnaceReclaimed, notify: notifyFurnaceReclaimed } = yield* callbackSignal;
       driver.actionResolver = (action) =>
         Effect.sync(() => {
           if (
@@ -59406,7 +59424,7 @@ describe("beat-game run lifecycle", () => {
             action.position.z === furnace.position.z
           ) {
             furnacePlaced = false;
-            Deferred.doneUnsafe(furnaceReclaimed, Effect.undefined);
+            notifyFurnaceReclaimed();
           }
           return {};
         });
@@ -59504,7 +59522,7 @@ describe("beat-game run lifecycle", () => {
         }
         return [];
       };
-      const smeltStarted = yield* Deferred.make<undefined>();
+      const { gate: smeltStarted, notify: notifySmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "build") {
@@ -59513,7 +59531,7 @@ describe("beat-game run lifecycle", () => {
         if (task.type === "smelt") {
           // A zombie walks up while the furnace works.
           driver.entityResults = [nearbyZombie];
-          Deferred.doneUnsafe(smeltStarted, Effect.undefined);
+          notifySmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -59594,12 +59612,12 @@ describe("beat-game run lifecycle", () => {
           observedAt: "2026-01-01T00:00:01.000Z",
         },
       ];
-      const huntStarted = yield* Deferred.make<undefined>();
+      const { gate: huntStarted, notify: notifyHuntStarted } = yield* callbackSignal;
       driver.taskResolver = (task) =>
         Effect.sync(() => {
           driver.tasks.push(task);
           if (task.type === "attack-entity") {
-            Deferred.doneUnsafe(huntStarted, Effect.undefined);
+            notifyHuntStarted();
           }
         }).pipe(
           Effect.andThen(
@@ -59663,12 +59681,13 @@ describe("beat-game run lifecycle", () => {
       );
       driver.blockQueryResolver = ({ selector }) =>
         selector.blockIds?.includes("minecraft:furnace") === true ? [furnace] : [];
-      const secondFrontierStarted = yield* Deferred.make<undefined>();
+      const { gate: secondFrontierStarted, notify: notifySecondFrontierStarted } =
+        yield* callbackSignal;
       driver.xzPathResolver = (x, z, dimension, radius, policy) =>
         Effect.sync(() => {
           driver.xzPaths.push({ x, z, dimension, radius, policy });
           if (driver.xzPaths.length === 2) {
-            Deferred.doneUnsafe(secondFrontierStarted, Effect.undefined);
+            notifySecondFrontierStarted();
           }
         }).pipe(Effect.flatMap(() => (driver.xzPaths.length === 1 ? Effect.void : Effect.never)));
 
@@ -60330,7 +60349,7 @@ describe("beat-game run lifecycle", () => {
         },
       ];
       let interruptedHunts = 0;
-      const huntStarted = yield* Deferred.make<undefined>();
+      const { gate: huntStarted, notify: notifyHuntStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type !== "attack-entity") {
@@ -60346,7 +60365,7 @@ describe("beat-game run lifecycle", () => {
             "minecraft:beef": 1,
           },
         });
-        Deferred.doneUnsafe(huntStarted, Effect.undefined);
+        notifyHuntStarted();
         return Effect.never.pipe(
           Effect.onInterrupt(() =>
             Effect.sync(() => {
@@ -60502,13 +60521,13 @@ describe("beat-game run lifecycle", () => {
         counts: { "minecraft:mutton": 5 },
       });
       let interruptedCollections = 0;
-      const collectionStarted = yield* Deferred.make<undefined>();
+      const { gate: collectionStarted, notify: notifyCollectionStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type !== "collect-blocks") {
           return Effect.void;
         }
-        Deferred.doneUnsafe(collectionStarted, Effect.undefined);
+        notifyCollectionStarted();
         return Effect.never.pipe(
           Effect.onInterrupt(() =>
             Effect.sync(() => {
@@ -60624,13 +60643,13 @@ describe("beat-game run lifecycle", () => {
               ),
             ]
           : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type !== "smelt" || !task.input.itemIds?.includes("minecraft:beef")) {
           return Effect.void;
         }
-        Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+        notifyFoodSmeltStarted();
         return Effect.never;
       };
 
@@ -60708,13 +60727,13 @@ describe("beat-game run lifecycle", () => {
               ),
             ]
           : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type !== "smelt" || !task.input.itemIds?.includes("minecraft:beef")) {
           return Effect.void;
         }
-        Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+        notifyFoodSmeltStarted();
         return Effect.never;
       };
 
@@ -60766,7 +60785,7 @@ describe("beat-game run lifecycle", () => {
               ),
             ]
           : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "transfer-container") {
@@ -60786,7 +60805,7 @@ describe("beat-game run lifecycle", () => {
           });
         }
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:beef")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -60875,7 +60894,7 @@ describe("beat-game run lifecycle", () => {
                 : undergroundFurnace,
             ]
           : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "collect-blocks" && task.blockIds.includes("minecraft:oak_log")) {
@@ -60888,7 +60907,7 @@ describe("beat-game run lifecycle", () => {
           });
         }
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:beef")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -60958,11 +60977,11 @@ describe("beat-game run lifecycle", () => {
               ),
             ]
           : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:porkchop")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -61022,11 +61041,11 @@ describe("beat-game run lifecycle", () => {
               ),
             ]
           : [];
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:cod")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -61109,7 +61128,7 @@ describe("beat-game run lifecycle", () => {
         }
         return [];
       };
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "collect-blocks") {
@@ -61121,7 +61140,7 @@ describe("beat-game run lifecycle", () => {
           });
         }
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:cod")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;
@@ -61234,11 +61253,11 @@ describe("beat-game run lifecycle", () => {
         }
         return [];
       };
-      const foodSmeltStarted = yield* Deferred.make<undefined>();
+      const { gate: foodSmeltStarted, notify: notifyFoodSmeltStarted } = yield* callbackSignal;
       driver.taskResolver = (task) => {
         driver.tasks.push(task);
         if (task.type === "smelt" && task.input.itemIds?.includes("minecraft:cod")) {
-          Deferred.doneUnsafe(foodSmeltStarted, Effect.undefined);
+          notifyFoodSmeltStarted();
           return Effect.never;
         }
         return Effect.void;

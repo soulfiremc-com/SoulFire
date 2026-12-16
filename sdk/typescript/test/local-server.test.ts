@@ -6,6 +6,7 @@ import {
   Effect,
   Exit,
   Fiber,
+  FiberSet,
   FileSystem,
   Option,
   Path,
@@ -125,6 +126,7 @@ describe("managed process scopes", () => {
     () =>
       Effect.gen(function* () {
         const options = yield* temporaryInstall();
+        const sendPid = yield* FiberSet.makeRuntime();
         const started = yield* Deferred.make<number>();
         const fiber = yield* Effect.scoped(
           installLocalServer({
@@ -133,7 +135,7 @@ describe("managed process scopes", () => {
             startupTimeoutMs: 10_000,
             onLog: (line) => {
               if (line.startsWith("spawned:"))
-                Deferred.doneUnsafe(started, Effect.succeed(Number(line.slice(8))));
+                started.pipe(Deferred.succeed(Number(line.slice(8))), sendPid);
             },
           }),
         ).pipe(Effect.forkScoped);

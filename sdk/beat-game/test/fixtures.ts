@@ -1,4 +1,4 @@
-import { Clock, DateTime, Effect, Schema, Stream } from "effect";
+import { Clock, DateTime, Effect, Option, Schema, Stream } from "effect";
 import assert from "node:assert/strict";
 
 import {
@@ -42,7 +42,11 @@ export const isoTimestamp = (offsetMillis = 0): Effect.Effect<string> =>
  * synchronously.
  */
 export const isoTimestamps: Effect.Effect<() => string> = Clock.clockWith((clock) =>
-  Effect.succeed(() => DateTime.formatIso(DateTime.makeUnsafe(clock.currentTimeMillisUnsafe()))),
+  Effect.succeed(() => {
+    const instant = DateTime.make(clock.currentTimeMillisUnsafe());
+    assert.ok(Option.isSome(instant));
+    return DateTime.formatIso(instant.value);
+  }),
 );
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));

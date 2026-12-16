@@ -316,7 +316,8 @@ const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 function createRootApiToken(secretKey: Buffer): Effect.Effect<string, SoulFireOperationError> {
   return Effect.gen(function* () {
     // The local server validates token timestamps against its wall clock.
-    const issuedAt = Math.floor(DateTime.toEpochMillis(DateTime.nowUnsafe()) / 1000);
+    const now = yield* DateTime.now;
+    const issuedAt = Math.floor(DateTime.toEpochMillis(now) / 1000);
     const headerJson = yield* encodeJson({ alg: "HS256", typ: "JWT" });
     const claimsJson = yield* encodeJson({
       aud: ["api"],

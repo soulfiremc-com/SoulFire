@@ -1,4 +1,4 @@
-import { DateTime, Record as EffectRecord, Result } from "effect";
+import { Record as EffectRecord, Result } from "effect";
 import {
   BeatGamePhase,
   type BeatGameCheckpoint,
@@ -546,9 +546,9 @@ export function plannerWithObservation(
   observation: BeatGameObservation,
   strategy: BeatGameStrategy,
   checkpoint?: BeatGameCheckpoint,
+  now = observation.observedAt,
 ): Result.Result<BeatGamePlannerState, TypeError> {
   return Result.gen(function* () {
-    const now = DateTime.formatIso(DateTime.nowUnsafe());
     return {
       ...planner,
       requirements: yield* requirementsForPhase(planner.phase, observation.inventory, strategy, {

@@ -1718,7 +1718,7 @@ function runLoop(state: RunState): Effect.Effect<BeatGameResult, BeatGameError> 
           ? resetAfterCatastrophicInventoryLoss(current, observation, now)
           : current;
         return Result.map(
-          plannerWithObservation(recovered.planner, observation, state.strategy, recovered),
+          plannerWithObservation(recovered.planner, observation, state.strategy, recovered, now),
           (planner) => ({
             ...recovered,
             connectionEpoch: observation.player.connectionEpoch,
@@ -3823,7 +3823,13 @@ function runDecisionWithRetry(
                       now,
                     );
                     return Result.map(
-                      plannerWithObservation(completed.planner, fresh, state.strategy, completed),
+                      plannerWithObservation(
+                        completed.planner,
+                        fresh,
+                        state.strategy,
+                        completed,
+                        now,
+                      ),
                       (planner) => ({
                         ...completed,
                         connectionEpoch: fresh.player.connectionEpoch,
@@ -3973,12 +3979,24 @@ function executeDecision(
   startedAtMs: number,
   observationFingerprint: string,
 ): Effect.Effect<ActionResult, BeatGameError> {
+  const deadline = DateTime.make(startedAtMs + originalState.strategy.actionTimeoutMs);
+  if (Option.isNone(deadline))
+    return Effect.fail(
+      new BeatGameProtocolError({
+        runId: actionCheckpoint.runId,
+        instanceId: actionCheckpoint.instanceId,
+        botId: actionCheckpoint.botId,
+        phase: actionCheckpoint.planner.phase,
+        retryable: false,
+        message: "Invalid action deadline",
+      }),
+    );
   const state = {
     ...originalState,
     driver: withTaskIdempotency(
       originalState.driver,
       actionCheckpoint.planner.currentActionId ?? randomUuid(),
-      DateTime.toDateUtc(DateTime.makeUnsafe(startedAtMs + originalState.strategy.actionTimeoutMs)),
+      DateTime.toDateUtc(deadline.value),
       observationFingerprint,
     ),
   };
@@ -14736,7 +14754,7 @@ function rememberUnreachableLiquidSources(
     return Effect.void;
   }
   return persist(state, (checkpoint, observedAt) => {
-    const expiresAt = isoAt(Date.parse(observedAt) + LIQUID_SOURCE_UNREACHABLE_TTL_MS);
+    const expiresAt = expiryAfter(observedAt, LIQUID_SOURCE_UNREACHABLE_TTL_MS);
     return {
       ...checkpoint,
       memory: {
@@ -16368,7 +16386,7 @@ function huntOrExplore(
                   key: targetKey,
                   value: target.position,
                   observedAt,
-                  expiresAt: isoAt(Date.parse(observedAt) + 600_000),
+                  expiresAt: expiryAfter(observedAt, 600_000),
                   confidence: 1,
                 },
               ].slice(-64),
@@ -16474,7 +16492,7 @@ function huntOrExplore(
                       key: targetKey,
                       value: target.position,
                       observedAt,
-                      expiresAt: isoAt(Date.parse(observedAt) + 600_000),
+                      expiresAt: expiryAfter(observedAt, 600_000),
                       confidence: 1,
                     },
                   ].slice(-64),
@@ -21695,7 +21713,7 @@ function markPortalRouteUnavailable(
               key: `portal-route:${positionKey(portal)}`,
               value: portal,
               observedAt,
-              expiresAt: isoAt(Date.parse(observedAt) + REMEMBERED_PORTAL_ROUTE_COOLDOWN_MS),
+              expiresAt: expiryAfter(observedAt, REMEMBERED_PORTAL_ROUTE_COOLDOWN_MS),
               confidence: 1,
             },
             {
@@ -21753,7 +21771,7 @@ function markPortalRouteFloodedIfOutOfAir(
                     key,
                     value: portal,
                     observedAt,
-                    expiresAt: isoAt(Date.parse(observedAt) + FLOODED_PORTAL_ROUTE_COOLDOWN_MS),
+                    expiresAt: expiryAfter(observedAt, FLOODED_PORTAL_ROUTE_COOLDOWN_MS),
                     confidence: 1,
                   },
                 ].slice(-64),
@@ -22677,9 +22695,9 @@ function rememberDeathPosition(
 ): BeatGameCheckpoint {
   const key = `death:${pendingDeath.observedAt}`;
   const observedAtMs = Date.parse(pendingDeath.observedAt);
-  const itemExpiresAt = isoAt(
-    (Number.isFinite(observedAtMs) ? observedAtMs : Date.parse(now)) +
-      DROPPED_ITEM_LOADED_LIFETIME_MS,
+  const itemExpiresAt = expiryAfter(
+    Number.isFinite(observedAtMs) ? pendingDeath.observedAt : now,
+    DROPPED_ITEM_LOADED_LIFETIME_MS,
   );
   const latestDeath = {
     key,
@@ -23769,8 +23787,11 @@ function observeWithRecovery(state: RunState): Effect.Effect<BeatGameObservation
   return attempt(false, 0);
 }
 
-function isoAt(epochMillis: number): string {
-  return DateTime.formatIso(DateTime.makeUnsafe(epochMillis));
+// Do not retain a memory entry past its observation if the expiry overflows.
+function expiryAfter(observedAt: string, ttlMs: number): string {
+  return DateTime.make(Date.parse(observedAt) + ttlMs).pipe(
+    Option.match({ onNone: () => observedAt, onSome: DateTime.formatIso }),
+  );
 }
 
 function checkedPlan<A>(
@@ -24082,6 +24103,8 @@ function createInitialCheckpoint(
       },
       observation,
       strategy,
+      undefined,
+      now,
     ),
     (planner) => ({
       schemaVersion: BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,

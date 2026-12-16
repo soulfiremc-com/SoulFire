@@ -403,8 +403,8 @@ describe("named bot setup", () => {
     "settles pending deletion before cleanup (%s)",
     (deleteError) =>
       Effect.gen(function* () {
-        const entered = Deferred.makeUnsafe<undefined>();
-        const proceed = Deferred.makeUnsafe<undefined>();
+        const entered = yield* Deferred.make<undefined>();
+        const proceed = yield* Deferred.make<undefined>();
         const fixture = yield* server({
           ...(deleteError === undefined ? {} : { deleteError }),
           beforeDelete: Effect.gen(function* () {
@@ -447,8 +447,8 @@ describe("named bot setup", () => {
 
   effectTest("keeps cleanup ownership when instance deletion is interrupted", () =>
     Effect.gen(function* () {
-      const entered = Deferred.makeUnsafe<undefined>();
-      const proceed = Deferred.makeUnsafe<undefined>();
+      const entered = yield* Deferred.make<undefined>();
+      const proceed = yield* Deferred.make<undefined>();
       const fixture = yield* server({
         beforeDelete: Effect.gen(function* () {
           yield* Deferred.succeed(entered, undefined);
@@ -472,8 +472,8 @@ describe("named bot setup", () => {
 
   effectTest("recognizes confirmed deletion while a cleanup stop is in flight", () =>
     Effect.gen(function* () {
-      const entered = Deferred.makeUnsafe<undefined>();
-      const proceed = Deferred.makeUnsafe<undefined>();
+      const entered = yield* Deferred.make<undefined>();
+      const proceed = yield* Deferred.make<undefined>();
       const fixture = yield* server({
         cleanupError: Code.PermissionDenied,
         beforeStop: Effect.gen(function* () {

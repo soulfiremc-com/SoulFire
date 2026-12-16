@@ -10,17 +10,18 @@ export class ReplayBroadcast<A> {
   private readonly replay: number;
   readonly #history: A[] = [];
   readonly #subscribers = new Set<Queue.Enqueue<A, Cause.Done>>();
-  readonly #mutex = Semaphore.makeUnsafe(1);
+  readonly #mutex: Semaphore.Semaphore;
   #ended = false;
 
-  private constructor(replay: number) {
+  private constructor(replay: number, mutex: Semaphore.Semaphore) {
+    this.#mutex = mutex;
     this.replay = replay;
   }
 
   public static make<A>(replay: number): Effect.Effect<ReplayBroadcast<A>, ReplaySizeError> {
     return !Number.isSafeInteger(replay) || replay < 0
       ? Effect.fail(ReplaySizeError.make({ message: "replay must be a non-negative safe integer" }))
-      : Effect.sync(() => new ReplayBroadcast<A>(replay));
+      : Effect.map(Semaphore.make(1), (mutex) => new ReplayBroadcast<A>(replay, mutex));
   }
 
   public readonly stream: Stream.Stream<A> = Stream.unwrap(

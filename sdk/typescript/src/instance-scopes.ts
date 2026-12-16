@@ -1,10 +1,10 @@
-import { Deferred, Effect } from "effect";
+import { Effect } from "effect";
 
 interface InstanceState {
   references: number;
   deletions: number;
   deleted: boolean;
-  changed: Deferred.Deferred<void>;
+  readonly waiters: Set<() => void>;
 }
 
 export interface InstanceScope {
@@ -20,7 +20,7 @@ export class InstanceScopes {
   #state(id: string): InstanceState {
     let state = this.#states.get(id);
     if (!state) {
-      state = { references: 0, deletions: 0, deleted: false, changed: Deferred.makeUnsafe() };
+      state = { references: 0, deletions: 0, deleted: false, waiters: new Set() };
       this.#states.set(id, state);
     }
     return state;
@@ -40,7 +40,18 @@ export class InstanceScopes {
         return state.deleted;
       },
       awaitPendingDeletion: Effect.gen(function* () {
-        while (!state.deleted && state.deletions > 0) yield* Deferred.await(state.changed);
+        while (!state.deleted && state.deletions > 0) {
+          yield* Effect.callback<undefined>((resume) => {
+            const notify = () => {
+              resume(Effect.undefined);
+            };
+            if (state.deleted || state.deletions === 0) notify();
+            else state.waiters.add(notify);
+            return Effect.sync(() => {
+              state.waiters.delete(notify);
+            });
+          });
+        }
       }),
       release: () => {
         if (!active) return;
@@ -60,9 +71,10 @@ export class InstanceScopes {
       pending = false;
       state.deleted ||= deleted;
       state.deletions--;
-      const changed = state.changed;
-      state.changed = Deferred.makeUnsafe();
-      Deferred.doneUnsafe(changed, Effect.void);
+      if (state.deleted || state.deletions === 0) {
+        for (const notify of state.waiters) notify();
+        state.waiters.clear();
+      }
       this.#prune(id, state);
     };
   }

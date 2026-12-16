@@ -17,10 +17,12 @@ export class BoundedLog {
   readonly #filename: string;
   readonly #maximumBytes: number;
   readonly #files: number;
-  readonly #lock = Semaphore.makeUnsafe(1);
+  readonly #lock: Semaphore.Semaphore;
   #bytes: number | undefined;
 
-  private constructor(filename: string, options: BoundedLogOptions) {
+  private constructor(filename: string, options: BoundedLogOptions, lock: Semaphore.Semaphore) {
+    this.#lock = lock;
+    this.flush = lock.withPermit(Effect.void);
     this.#filename = filename;
     this.#maximumBytes = options.maximumBytes;
     this.#files = options.files;
@@ -40,7 +42,7 @@ export class BoundedLog {
         BoundedLogOptionsError.make({ message: "files must be a positive safe integer" }),
       );
     }
-    return Effect.sync(() => new BoundedLog(filename, options));
+    return Effect.map(Semaphore.make(1), (lock) => new BoundedLog(filename, options, lock));
   }
 
   /// Appends in call order. A failed append does not block later appends.
@@ -51,7 +53,7 @@ export class BoundedLog {
   }
 
   /// Waits for every append that started before this call.
-  public readonly flush: Effect.Effect<void> = this.#lock.withPermit(Effect.void);
+  public readonly flush: Effect.Effect<void>;
 
   #write(
     bytes: Uint8Array,

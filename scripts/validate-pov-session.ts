@@ -64,7 +64,7 @@ const transport = createGrpcWebTransport({
 });
 const bots = createClient(BotService, transport);
 const pov = createClient(PovService, transport);
-const sessionId = SecureRandom.uuidV4Unsafe();
+let sessionId: string;
 let latest: PovFrame | undefined;
 let latestKey: PovFrame | undefined;
 let frameCount = 0;
@@ -78,7 +78,7 @@ let height = 360,
 // The heartbeat skips its input while another input is running.
 let busy = false;
 let deliveryDelayMs = 0;
-const inputs = Semaphore.makeUnsafe(1);
+let inputs: Semaphore.Semaphore;
 
 const rpc = <A>(call: () => Promise<A>) =>
   Effect.tryPromise({
@@ -560,6 +560,8 @@ const program = Effect.gen(function* () {
 });
 
 const main = Effect.gen(function* () {
+  inputs = yield* Semaphore.make(1);
+  sessionId = yield* SecureRandom.SecureRandom.use((random) => random.uuidV4());
   const configuredToken = yield* Config.option(Config.String("SF_POV_TEST_TOKEN"));
   token = Option.getOrUndefined(configuredToken);
   assert.ok(token);
@@ -568,4 +570,6 @@ const main = Effect.gen(function* () {
   yield* program;
 });
 
-NodeRuntime.runMain(main.pipe(Effect.scoped, Effect.provide(NodeServices.layer)));
+NodeRuntime.runMain(
+  main.pipe(Effect.scoped, Effect.provide([NodeServices.layer, SecureRandom.layerWebCrypto])),
+);

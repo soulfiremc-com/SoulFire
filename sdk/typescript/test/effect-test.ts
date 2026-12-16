@@ -155,18 +155,20 @@ export function effectDescribe<RS, E>(
   body: (it: EffectTest<RS, E>) => void,
 ): void {
   describe(name, () => {
-    const scope = Scope.makeUnsafe();
+    let release: Effect.Effect<void> = Effect.void;
     let services: Services<RS, E | Cause.NoSuchElementError> = Effect.fail(
       new Cause.NoSuchElementError(`The layer of "${name}" is not built.`),
     );
     beforeAll(() =>
       toPromise(
         Effect.gen(function* () {
+          const scope = yield* Scope.make();
+          release = Scope.close(scope, Exit.void);
           services = yield* layer.pipe(Layer.buildWithScope(scope), Effect.exit);
         }),
       ),
     );
-    afterAll(() => toPromise(Scope.close(scope, Exit.void)));
+    afterAll(() => toPromise(release));
     body(make(Effect.suspend(() => services)));
   });
 }

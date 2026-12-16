@@ -34,6 +34,7 @@ const restrictedMember = (owners, methods, message) => ({
           const imported = specifier.imported?.name;
           if (
             (source === "effect" ||
+              source === "effect/crypto" ||
               source === "effect/http" ||
               source === "effect/unstable/http") &&
             imported &&
@@ -44,6 +45,7 @@ const restrictedMember = (owners, methods, message) => ({
             owners.some(
               (owner) =>
                 source === `effect/${owner}` ||
+                source === `effect/crypto/${owner}` ||
                 source === `effect/http/${owner}` ||
                 source === `effect/unstable/http/${owner}`,
             )
@@ -253,6 +255,111 @@ const plugin = {
       ["HttpServerResponse"],
       ["jsonUnsafe"],
       "Use HttpServerResponse.json to handle encoding failures.",
+    ),
+    "no-promise-reject": restrictedMember(
+      ["Promise"],
+      ["reject"],
+      "Return a typed Effect failure at the Promise boundary.",
+    ),
+    "no-promise-with-resolvers": restrictedMember(
+      ["Promise"],
+      ["withResolvers"],
+      "Use Deferred or a scoped callback for completion.",
+    ),
+    "no-queue-offer-unsafe": restrictedMember(
+      ["Queue"],
+      ["offerUnsafe"],
+      "Use Queue.offer and handle the queue state in the owning scope.",
+    ),
+    "no-queue-offer-all-unsafe": restrictedMember(
+      ["Queue"],
+      ["offerAllUnsafe"],
+      "Use Queue.offerAll and handle the queue state in the owning scope.",
+    ),
+    "no-queue-shutdown-unsafe": restrictedMember(
+      ["Queue"],
+      ["shutdownUnsafe"],
+      "Use Queue.shutdown and handle the queue state in the owning scope.",
+    ),
+    "no-queue-take-unsafe": restrictedMember(
+      ["Queue"],
+      ["takeUnsafe"],
+      "Use Queue.take and handle the queue state in the owning scope.",
+    ),
+    "no-queue-flush-unsafe": restrictedMember(
+      ["Queue"],
+      ["flushUnsafe"],
+      "Use Queue.flush and handle the queue state in the owning scope.",
+    ),
+    "no-queue-fail-cause-unsafe": restrictedMember(
+      ["Queue"],
+      ["failCauseUnsafe"],
+      "Use Queue.failCause and handle the queue state in the owning scope.",
+    ),
+    "no-queue-end-unsafe": restrictedMember(
+      ["Queue"],
+      ["endUnsafe"],
+      "Use Queue.end and handle the queue state in the owning scope.",
+    ),
+    "no-secure-random-bytes-unsafe": restrictedMember(
+      ["SecureRandom"],
+      ["randomBytesUnsafe"],
+      "Generate bytes with SecureRandom.randomBytes.",
+    ),
+    "no-secure-random-uuid-v4-unsafe": restrictedMember(
+      ["SecureRandom"],
+      ["uuidV4Unsafe"],
+      "Generate identifiers with SecureRandom.uuidV4.",
+    ),
+    "no-duration-from-input-unsafe": restrictedMember(
+      ["Duration"],
+      ["fromInputUnsafe"],
+      "Validate duration input before using it.",
+    ),
+    "no-date-time-set-zone-named-unsafe": restrictedMember(
+      ["DateTime"],
+      ["setZoneNamedUnsafe"],
+      "Handle unknown zones with DateTime.setZoneNamed.",
+    ),
+    "no-date-time-make-unsafe": restrictedMember(
+      ["DateTime"],
+      ["makeUnsafe"],
+      "Use DateTime.make and handle invalid input.",
+    ),
+    "no-date-time-now-unsafe": restrictedMember(
+      ["DateTime"],
+      ["nowUnsafe"],
+      "Read the clock with DateTime.now.",
+    ),
+    "no-date-time-from-date-unsafe": restrictedMember(
+      ["DateTime"],
+      ["fromDateUnsafe"],
+      "Validate dates with DateTime.make.",
+    ),
+    "no-date-time-make-zoned-unsafe": restrictedMember(
+      ["DateTime"],
+      ["makeZonedUnsafe"],
+      "Handle invalid zoned timestamps with DateTime.makeZoned.",
+    ),
+    "no-deferred-done-unsafe": restrictedMember(
+      ["Deferred"],
+      ["doneUnsafe"],
+      "Complete the signal with Deferred.done.",
+    ),
+    "no-deferred-make-unsafe": restrictedMember(
+      ["Deferred"],
+      ["makeUnsafe"],
+      "Allocate the signal with Deferred.make.",
+    ),
+    "no-semaphore-make-unsafe": restrictedMember(
+      ["Semaphore"],
+      ["makeUnsafe"],
+      "Allocate the semaphore with Semaphore.make.",
+    ),
+    "no-scope-make-unsafe": restrictedMember(
+      ["Scope"],
+      ["makeUnsafe"],
+      "Use a scoped Effect or allocate the scope with Scope.make.",
     ),
     "no-promise-all": restrictedMember(
       ["Promise"],

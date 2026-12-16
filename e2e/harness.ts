@@ -16,6 +16,7 @@ import {
   Fiber,
   FiberSet,
   FileSystem,
+  ManagedRuntime,
   Option,
   Path,
   Queue,
@@ -40,8 +41,10 @@ export const encodeJson = (input: unknown): Effect.Effect<string | undefined, Ch
         ),
       );
 
+// Synchronous scenario factories share Web Crypto and the serial RCON permit.
+const harnessRuntime = ManagedRuntime.make(SecureRandom.layerWebCrypto);
 export function randomUuid(): string {
-  return SecureRandom.uuidV4Unsafe();
+  return harnessRuntime.runSync(SecureRandom.SecureRandom.use((random) => random.uuidV4()));
 }
 
 export const E2E_DIR = import.meta.dirname;
@@ -258,7 +261,7 @@ const RCON_ERROR =
   /Unknown or incomplete command|Incorrect argument|Expected |Invalid |That position is not loaded|No player was found|Unknown |Could not /u;
 
 // Vanilla's RCON handlers share one command-output buffer.
-const rconCommands = Semaphore.makeUnsafe(1);
+const rconCommands = harnessRuntime.runSync(Semaphore.make(1));
 
 /**
  * Runs a server command and returns its output. Fails when the output says the command failed,
