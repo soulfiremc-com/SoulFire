@@ -340,6 +340,7 @@ const program = Effect.scoped(
       .pipe(labelFailure("create artifact directory"));
     // SoulFire reports log lines through a synchronous callback. The queue keeps
     // their order, and the writer appends them to the bounded log.
+    const submitLine = yield* FiberSet.makeRuntime();
     const soulfireLogLines = yield* Queue.unbounded<string, Cause.Done>();
     const soulfireLogWriter = yield* Stream.fromQueue(soulfireLogLines).pipe(
       Stream.runForEach((line) =>
@@ -409,7 +410,7 @@ const program = Effect.scoped(
           if (verboseOutput) {
             process.stdout.write(`[soulfire] ${line}\n`);
           }
-          Queue.offerUnsafe(soulfireLogLines, `${line}\n`);
+          submitLine(Queue.offer(soulfireLogLines, `${line}\n`));
         },
       });
       const localServer = soulfire.localServer;

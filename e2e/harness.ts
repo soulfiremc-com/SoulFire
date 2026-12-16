@@ -14,6 +14,7 @@ import {
   Duration,
   Effect,
   Fiber,
+  FiberSet,
   FileSystem,
   Option,
   Path,
@@ -458,6 +459,7 @@ export const startSoulFire = Effect.fn("startSoulFire")(function* (
   const java = yield* javaPath();
   // SoulFire reports log lines through a synchronous callback. The queue keeps their order, and
   // the writer appends them to the log until the scope closes, after SoulFire has stopped.
+  const submitLine = yield* FiberSet.makeRuntime();
   const logLines = yield* Queue.unbounded<string, Cause.Done>();
   const logWriter = yield* Stream.fromQueue(logLines).pipe(
     Stream.runForEachArray((lines) =>
@@ -482,7 +484,7 @@ export const startSoulFire = Effect.fn("startSoulFire")(function* (
       javaArgs: ["-Xms1G", "-Xmx4G"],
       startupTimeoutMs: 180_000,
       onLog: (line) => {
-        Queue.offerUnsafe(logLines, `${line}\n`);
+        submitLine(Queue.offer(logLines, `${line}\n`));
       },
     }),
   );
