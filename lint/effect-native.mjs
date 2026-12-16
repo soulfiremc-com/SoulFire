@@ -76,6 +76,26 @@ const plugin = {
         },
       }),
     },
+    "no-throw-option": {
+      ...rule(
+        "Disallow explicit throw options",
+        "Return a routing outcome or handle the failure explicitly instead of setting throw to true.",
+      ),
+      /** @param {RuleContext} context */
+      create: (context) => ({
+        /** @param {{computed: boolean, key: {name?: string, value?: unknown}, value: {value?: unknown, expression?: {value?: unknown}, type: string}}} node */
+        Property: (node) => {
+          const key = node.computed ? node.key.value : (node.key.name ?? node.key.value);
+          if (key !== "throw") return;
+          const value = node.value;
+          const literal =
+            value.type === "TSAsExpression" || value.type === "TSSatisfiesExpression"
+              ? value.expression
+              : value;
+          if (literal?.value === true) context.report({ node, messageId: "forbidden" });
+        },
+      }),
+    },
     "no-throw": {
       ...rule(
         "Disallow throw statements",

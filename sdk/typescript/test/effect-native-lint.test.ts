@@ -49,6 +49,8 @@ effectTest(
           "    run();",
           "  } catch {}",
           "}",
+          'export const options = [{ throw: true }, { "throw": true }, { ["throw"]: true as const }];',
+          "export const allowed = [{ throw: false }, { enabled: true }, { throw: dynamic }];",
           "export const chained = Promise.resolve(1).then(String);",
           "export const returned = (p: Promise<number>) => p.catch(String);",
           "export const cleanup = (p: Promise<number>) => p.finally(String);",
@@ -61,6 +63,9 @@ effectTest(
         "effect-native(no-promise-chain)",
         "effect-native(no-promise-chain)",
         "effect-native(no-throw)",
+        "effect-native(no-throw-option)",
+        "effect-native(no-throw-option)",
+        "effect-native(no-throw-option)",
         "effect-native(no-try)",
         "effect-native(require-disable-reason)",
       ]);

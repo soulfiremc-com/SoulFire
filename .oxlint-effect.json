@@ -44,6 +44,7 @@
     // Effect replaces throw, try/catch/finally and Promise chains. Allowed boundaries carry a
     // line exception with a reason.
     "effect-native/no-throw": "error",
+    "effect-native/no-throw-option": "error",
     "effect-native/no-try": "error",
     "effect-native/no-promise-chain": "error",
     // Keep this off for application code. The rule protects published libraries whose users would
