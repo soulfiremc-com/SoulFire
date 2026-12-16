@@ -57,23 +57,29 @@ export function makeEffectHttpClientFetch(client: HttpClient.HttpClient): typeof
         Effect.raceFirst(aborted),
         Effect.onError(() => endRequest),
       );
-    // Fetch resolves with the headers. The body streams afterwards, until the reader cancels it
-    // or the request signal aborts. A read after the abort fails like the initial request.
-    const body = Stream.toReadableStream(
-      response.stream.pipe(
-        Stream.interruptWhen(aborted),
-        Stream.catchCause((cause) =>
-          webRequest.signal.aborted
-            ? Stream.fail(fetchError(webRequest.signal.reason))
-            : Stream.failCause(cause),
-        ),
-        Stream.ensuring(endRequest),
-      ),
-    );
-    return new Response(body, {
-      headers: EffectRecord.toEntries<string, string>(response.headers),
-      status: response.status,
-    });
+    const status = response.status;
+    const bodyless = method === "HEAD" || status === 204 || status === 205 || status === 304;
+    // A bodyless response has no reader to own the request scope.
+    if (bodyless) yield* endRequest;
+    return yield* Effect.try({
+      try: () => {
+        const headers = EffectRecord.toEntries<string, string>(response.headers);
+        if (bodyless) return new Response(null, { headers, status });
+        const body = Stream.toReadableStream(
+          response.stream.pipe(
+            Stream.interruptWhen(aborted),
+            Stream.catchCause((cause) =>
+              webRequest.signal.aborted
+                ? Stream.fail(fetchError(webRequest.signal.reason))
+                : Stream.failCause(cause),
+            ),
+            Stream.ensuring(endRequest),
+          ),
+        );
+        return new Response(body, { headers, status });
+      },
+      catch: (cause) => FetchRejection.make({ cause }),
+    }).pipe(Effect.onError(() => endRequest));
   });
 
   return (input, init) =>

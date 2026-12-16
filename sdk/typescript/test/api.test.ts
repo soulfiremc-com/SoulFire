@@ -356,6 +356,52 @@ describe("SoulFire", () => {
     }),
   );
 
+  effectTest("closes bodyless Fetch responses without waiting for a reader", () =>
+    Effect.gen(function* () {
+      for (const status of [200, 204, 205, 304]) {
+        let releases = 0;
+        const fetch = makeEffectHttpClientFetch(
+          HttpClient.make((request, _url, signal) => {
+            signal.addEventListener("abort", () => {
+              releases += 1;
+            });
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                new Response(null, { status, headers: { etag: "abc" } }),
+              ),
+            );
+          }),
+        );
+        const response = yield* Effect.promise(() =>
+          fetch("https://soulfire.example.com/", {
+            method: status === 200 ? "HEAD" : "GET",
+          }),
+        );
+        expect(response.status).toBe(status);
+        expect(response.headers.get("etag")).toBe("abc");
+        expect(response.body).toBeNull();
+        expect(releases).toBe(1);
+      }
+    }),
+  );
+
+  effectTest("closes the transport when Fetch rejects an invalid response status", () =>
+    Effect.gen(function* () {
+      let releases = 0;
+      const fetch = makeEffectHttpClientFetch(
+        HttpClient.make((request, _url, signal) => {
+          signal.addEventListener("abort", () => {
+            releases += 1;
+          });
+          return Effect.succeed(HttpClientResponse.fromWeb(request, Response.error()));
+        }),
+      );
+      yield* rejectionOf(() => fetch("https://soulfire.example.com/"));
+      expect(releases).toBe(1);
+    }),
+  );
+
   effectTest("adapts an Effect Platform HTTP client to ConnectRPC fetch", () =>
     Effect.gen(function* () {
       const requests: string[] = [];
