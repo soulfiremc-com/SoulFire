@@ -1,3 +1,4 @@
+import { attemptRecovery } from "./recovery.js";
 import type { SoulFireBot } from "@soulfiremc/sdk";
 import {
   Clock,
@@ -1531,7 +1532,7 @@ export function beatGameWithDriver(
       Effect.ensuring(
         Effect.all(
           [
-            coordinator.unregister(teamId, driver.botId).pipe(Effect.ignore),
+            coordinator.unregister(teamId, driver.botId).pipe(attemptRecovery("Leave team failed")),
             events.end(),
             snapshots.end(),
           ],
@@ -1947,7 +1948,7 @@ function runNightShelterAction(
                 updatedAt: now,
               }),
             },
-      ).pipe(Effect.ignore),
+      ).pipe(attemptRecovery("Clear interrupted night shelter checkpoint failed")),
     ),
   );
 }
@@ -2252,12 +2253,12 @@ function claimRespawnBed(
         ...state.strategy.path,
         allowPlacing: false,
       })
-      .pipe(Effect.ignore);
+      .pipe(attemptRecovery("Approach respawn bed failed"));
     yield* state.driver
       .withControl(
         state.driver.act({ type: "interact-block", position: claimed, face: "up", hand: "main" }),
       )
-      .pipe(Effect.ignore);
+      .pipe(attemptRecovery("Activate respawn bed failed"));
     yield* persist(state, (checkpoint) => ({
       ...checkpoint,
       memory: { ...checkpoint.memory, respawnBed: claimed },
@@ -2749,7 +2750,7 @@ function shelterUntilMorning(
           avoidFluids: true,
           maxSearchTimeMs: Math.min(state.strategy.path.maxSearchTimeMs, 30_000),
         })
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Return to surface failed"));
       yield* Effect.sleep(NIGHT_SHELTER_POLL_MS);
       return false;
     }
@@ -2842,7 +2843,7 @@ function shelterUntilMorning(
           maximumY: Math.floor(surfaceOrigin.y) + 2,
           maxSearchTimeMs: Math.min(state.strategy.path.maxSearchTimeMs, 30_000),
         })
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Return to surface failed"));
     } else if (alreadyCovered) {
       const current = yield* state.driver.observe;
       yield* emit(state, {
@@ -3759,7 +3760,9 @@ function runDecisionWithRetry(
         connectionEpoch: observation.player.connectionEpoch,
         playerRevision: observation.player.revision.toString(),
         inventoryRevision: observation.inventory.revision.toString(),
-      });
+      }).pipe(
+        Effect.mapError((cause) => actionError(actionCheckpoint, cause.message, false, cause)),
+      );
       const result = yield* cancellable(
         state,
         executeDecision(
@@ -5757,7 +5760,11 @@ function performWaterBucketFallClutch(state: RunState): Effect.Effect<void, Beat
           ? "Water placement did not stop the dangerous fall"
           : "No landing block entered water-bucket reach during the fall",
       });
-    }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+    }).pipe(
+      Effect.ensuring(
+        state.driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+      ),
+    ),
   );
 }
 
@@ -7121,7 +7128,7 @@ function fillOpenFloorUnderfoot(
       const face = yield* horizontalPlacementFace(support, below);
       yield* state.driver
         .withControl(placeDryShaftRecoveryBlock(state.driver, support, face, below))
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Place dry shaft support failed"));
       const filled = yield* queryExactBlock(state.driver, below);
       return isStableDryShaftSupport(filled);
     }
@@ -8180,7 +8187,13 @@ function knockBackAndSprintAway(
           yield* Effect.sleep(sprintDuration);
         }
         return true;
-      }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+      }).pipe(
+        Effect.ensuring(
+          state.driver
+            .act({ type: "reset-movement" })
+            .pipe(attemptRecovery("Reset movement failed")),
+        ),
+      ),
     );
   });
 }
@@ -8240,8 +8253,12 @@ function blockCreeperExplosion(
         state.driver
           .act({ type: "release-item" })
           .pipe(
-            Effect.ignore,
-            Effect.andThen(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+            attemptRecovery("Release held item failed"),
+            Effect.andThen(
+              state.driver
+                .act({ type: "reset-movement" })
+                .pipe(attemptRecovery("Reset movement failed")),
+            ),
           ),
       ),
     ),
@@ -8937,7 +8954,11 @@ function recoverFromFluid(
         Effect.andThen(
           waitForAirRecovery(state, 60, observation.player.position.y, observation.player.air),
         ),
-        Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+        Effect.ensuring(
+          state.driver
+            .act({ type: "reset-movement" })
+            .pipe(attemptRecovery("Reset movement failed")),
+        ),
       ),
   );
   const ascend = swimStraightUp.pipe(
@@ -9205,7 +9226,11 @@ function waitForBreathingPocketRecovery(
           })
           .pipe(
             Effect.andThen(wait(observation.player.air, AIR_ESCAPE_SURFACE_APPROACH_ATTEMPTS)),
-            Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+            Effect.ensuring(
+              state.driver
+                .act({ type: "reset-movement" })
+                .pipe(attemptRecovery("Reset movement failed")),
+            ),
           ),
       ),
     ),
@@ -9785,7 +9810,11 @@ function digAirEscapeObstruction(
         })
         .pipe(
           Effect.andThen(dig),
-          Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+          Effect.ensuring(
+            state.driver
+              .act({ type: "reset-movement" })
+              .pipe(attemptRecovery("Reset movement failed")),
+          ),
         ),
     );
     return true;
@@ -9821,7 +9850,11 @@ function settleForSubmergedDig(
             })
             .pipe(
               Effect.andThen(wait(AIR_ESCAPE_DIG_SETTLE_ATTEMPTS)),
-              Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+              Effect.ensuring(
+                state.driver
+                  .act({ type: "reset-movement" })
+                  .pipe(attemptRecovery("Reset movement failed")),
+              ),
             ),
         ),
     ),
@@ -10071,7 +10104,11 @@ function swimTowardOpenAirColumn(
           }),
         ),
         Effect.andThen(waitForOpenAirColumn(state, target, 30)),
-        Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+        Effect.ensuring(
+          state.driver
+            .act({ type: "reset-movement" })
+            .pipe(attemptRecovery("Reset movement failed")),
+        ),
       ),
   );
 }
@@ -10206,7 +10243,11 @@ function swimUpOneLevel(
         Effect.andThen(
           waitForVerticalProgress(state, startingY, AIR_ESCAPE_VERTICAL_PROGRESS_ATTEMPTS),
         ),
-        Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+        Effect.ensuring(
+          state.driver
+            .act({ type: "reset-movement" })
+            .pipe(attemptRecovery("Reset movement failed")),
+        ),
       ),
   );
 }
@@ -10380,7 +10421,11 @@ function swimTowardDrySurface(
             Effect.andThen(
               waitForDrySurfaceApproach(state, target, maximumApproachAttempts, rotation.yaw),
             ),
-            Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+            Effect.ensuring(
+              state.driver
+                .act({ type: "reset-movement" })
+                .pipe(attemptRecovery("Reset movement failed")),
+            ),
           ),
       );
     }),
@@ -11235,7 +11280,7 @@ function guardKnockbackEdge(
           duration: KNOCKBACK_EDGE_STEP_TIMEOUT_MS,
           orElse: () => Effect.void,
         }),
-        Effect.ignore,
+        attemptRecovery("Move out of lava failed"),
       );
   });
 }
@@ -11320,7 +11365,7 @@ function widenNarrowFooting(
           duration: NARROW_FOOTING_FILL_TIMEOUT_MS,
           orElse: () => Effect.void,
         }),
-        Effect.ignore,
+        attemptRecovery("Build emergency barrier failed"),
       ),
       waitForMobAttackSince(state, fillStartedAt),
     );
@@ -11478,7 +11523,13 @@ function extinguishFire(
           yield* waitForViewRotation(state.driver, current.player.rotation.yaw, 90, 20);
           yield* state.driver.act({ type: "use-item", hand: "main" });
           yield* Effect.sleep(100);
-        }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+        }).pipe(
+          Effect.ensuring(
+            state.driver
+              .act({ type: "reset-movement" })
+              .pipe(attemptRecovery("Reset movement failed")),
+          ),
+        ),
       );
       current = yield* state.driver.observe;
       if (current.player.dead || current.player.fireTicks <= 0) {
@@ -11566,7 +11617,7 @@ function stepOffBurningGround(
             { discard: true, concurrency: 1 },
           ),
         )
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Extinguish nearby fire failed"));
       const remaining = yield* Effect.forEach(
         fireCells,
         (fire) => queryExactBlock(state.driver, fire.position),
@@ -11742,7 +11793,11 @@ function escapeLava(
             yield* state.driver.act({ type: "use-item", hand: "main" });
             yield* Effect.sleep(100);
           }).pipe(
-            Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+            Effect.ensuring(
+              state.driver
+                .act({ type: "reset-movement" })
+                .pipe(attemptRecovery("Reset movement failed")),
+            ),
           ),
         )
         .pipe(
@@ -11819,7 +11874,13 @@ function escapeLava(
           sprint: true,
         });
         yield* Effect.sleep(LAVA_EMERGENCY_SPRINT_MS);
-      }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+      }).pipe(
+        Effect.ensuring(
+          state.driver
+            .act({ type: "reset-movement" })
+            .pipe(attemptRecovery("Reset movement failed")),
+        ),
+      ),
     );
   });
 }
@@ -13595,7 +13656,7 @@ function cookRawFoodBatch(
                 Effect.flatMap((currentWorkstation) =>
                   reclaimPlacedFurnace(state, currentWorkstation),
                 ),
-                Effect.ignore,
+                attemptRecovery("Reclaim workstation failed"),
               ),
             ),
           ),
@@ -14673,7 +14734,7 @@ function rememberUnreachableLiquidSources(
         ].slice(-64),
       },
     };
-  }).pipe(Effect.ignore);
+  }).pipe(attemptRecovery("Persist exploration memory failed"));
 }
 
 function liquidSourceUnreachableKey(
@@ -16347,7 +16408,7 @@ function huntOrExplore(
               equipmentSlot: "offhand",
             }),
           )
-          .pipe(Effect.ignore);
+          .pipe(attemptRecovery("Equip recovery item failed"));
       }
       const attack = attackEntity(state.driver, {
         target,
@@ -16399,7 +16460,7 @@ function huntOrExplore(
                     },
                   ].slice(-64),
                 },
-              })).pipe(Effect.ignore),
+              })).pipe(attemptRecovery("Persist recovery checkpoint failed")),
         ),
         Effect.as(true),
         // oxlint-disable-next-line eslint/no-loop-func -- the attack finishes inside this iteration and records the retry target for the next one
@@ -17717,7 +17778,11 @@ function ensureDryShaftRecoverySupport(
       const face = yield* horizontalPlacementFace(step.previousSupport, step.lowerAnchor);
       yield* placeDryShaftRecoveryBlock(state.driver, step.previousSupport, face, step.lowerAnchor);
       yield* placeDryShaftRecoveryBlock(state.driver, step.lowerAnchor, "up", step.support);
-    }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore)));
+    }).pipe(
+      Effect.ensuring(
+        state.driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+      ),
+    );
   });
 }
 
@@ -18500,7 +18565,7 @@ function persistExplorationAttempt(
         };
       }),
     ),
-    Effect.ignore,
+    attemptRecovery("Observe exploration progress failed"),
   );
 }
 
@@ -19060,7 +19125,11 @@ function barterWithPiglin(
           yield* state.driver.pathfind(pearl.position, 1, state.strategy.path);
         }
       }
-    }).pipe(Effect.ensuring(state.driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+    }).pipe(
+      Effect.ensuring(
+        state.driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+      ),
+    ),
   );
 }
 
@@ -19221,18 +19290,31 @@ function missingCraftMaterials(error: BeatGameDriverError): readonly string[] | 
   return missing === undefined ? undefined : [...missing.split(" or "), ...LOG_ITEM_IDS];
 }
 
-const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+const encodeSignature = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+function encodeJsonString(value: unknown) {
+  return encodeSignature(value).pipe(
+    Effect.mapError(
+      (cause) =>
+        new BeatGameDriverError({
+          operation: "fingerprint",
+          retryable: false,
+          message: "Could not encode the run fingerprint",
+          cause,
+        }),
+    ),
+  );
+}
 
 function inventorySignature(
   observation: BeatGameObservation,
   itemIds: readonly string[] | undefined,
-): Effect.Effect<string> {
+): Effect.Effect<string, BeatGameDriverError> {
   const counts = observation.inventory.counts;
   return encodeJsonString(
     itemIds === undefined
       ? EffectRecord.toEntries(counts).toSorted(([left], [right]) => left.localeCompare(right))
       : itemIds.map((itemId) => counts[itemId] ?? 0),
-  ).pipe(Effect.orDie);
+  );
 }
 
 function isResourceExhausted(error: BeatGameDriverError): boolean {
@@ -19306,7 +19388,7 @@ function craftWithTable(
                   ),
                 );
               }),
-              Effect.ignore,
+              attemptRecovery("Record missing materials failed"),
             )
           : Effect.void,
       ),
@@ -19532,7 +19614,7 @@ function ensureWorkstation(
           2,
           { ...state.strategy.path, allowPlacing: false },
         )
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Move away from threat failed"));
       current = yield* state.driver.observe;
     }
     // A live bot cooking beside a furnace it could not reach had three
@@ -19603,7 +19685,9 @@ function ensureWorkstation(
       }
       let placed = yield* queryExactWorkstation(state.driver, target, blockId);
       if (placed === undefined) {
-        yield* placeWorkstationDirectly(state.driver, target, blockId).pipe(Effect.ignore);
+        yield* placeWorkstationDirectly(state.driver, target, blockId).pipe(
+          attemptRecovery("Place workstation directly failed"),
+        );
         placed = yield* waitForWorkstation(state.driver, target, blockId);
       }
       if (
@@ -19963,7 +20047,7 @@ function ensureInventorySpace(
     if (discardReturnTarget !== undefined) {
       yield* state.driver
         .pathfind(discardReturnTarget, 0.75, discardPath(false))
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Return after discarding items failed"));
     }
     if (discardedItems && cleanupFailure === undefined) {
       let stableObservations = 0;
@@ -20557,7 +20641,7 @@ function constructPortalWithDurableObservation(
           Effect.andThen(Ref.get(workspace)),
           Effect.flatMap((current) => observeCompletedPortalWorkspace(state, current, plan.frame)),
           Effect.flatMap((current) => Ref.set(workspace, current)),
-          Effect.ignore,
+          attemptRecovery("Refresh workspace failed"),
         ),
       ).pipe(Effect.forkScoped);
       const frame = yield* plan.workspace.method === "CAST"
@@ -21662,7 +21746,7 @@ function markPortalRouteFloodedIfOutOfAir(
           )
         : Effect.void,
     ),
-    Effect.ignore,
+    attemptRecovery("Observe remaining air failed"),
   );
 }
 
@@ -21870,9 +21954,16 @@ function approachStrongholdPortalRoom(
   // started stood in the water and was refused, and the run ended there.
   // With the frames known and close, a route that digs down around the
   // water reaches them instead.
-  // The depth check above keeps this valid, so a failure here is a bug.
   const descend = Effect.fromResult(staircaseStartPosition(destination, current)).pipe(
-    Effect.orDie,
+    Effect.mapError(
+      (cause) =>
+        new BeatGameDriverError({
+          operation: "staircaseStartPosition",
+          retryable: false,
+          message: cause.message,
+          cause,
+        }),
+    ),
     Effect.flatMap((from) =>
       excavateStaircase(state.driver, {
         from,
@@ -22473,7 +22564,7 @@ function monitorDriverEvents(state: RunState): Effect.Effect<void> {
         ),
       );
     }),
-    Effect.ignore,
+    attemptRecovery("Monitor damage events failed"),
     Effect.andThen(Effect.sleep(DRIVER_EVENTS_RESUBSCRIBE_DELAY_MS)),
     Effect.forever,
   );
@@ -23937,7 +24028,7 @@ function markFailed(state: RunState, error: BeatGameError): Effect.Effect<void> 
         data: { error: error._tag },
       }),
     ),
-    Effect.ignore,
+    attemptRecovery("Record interrupted action failed"),
   );
 }
 
@@ -24544,9 +24635,8 @@ function withTaskIdempotency(
   };
 }
 
-function stableFingerprint(value: unknown): Effect.Effect<string> {
+function stableFingerprint(value: unknown): Effect.Effect<string, BeatGameDriverError> {
   return encodeJsonString(value).pipe(
-    Effect.orDie,
     Effect.map((source) => {
       let hash = 0xcb_f2_9c_e4_84_22_23_25n;
       for (let index = 0; index < source.length; index += 1) {

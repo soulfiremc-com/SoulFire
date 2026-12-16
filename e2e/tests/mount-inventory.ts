@@ -3,6 +3,7 @@ import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { BotService, ClickType } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -57,7 +58,7 @@ export default {
             yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 });
             yield* rcon("fill 4260 63 4 4268 63 12 air");
             if (forced) yield* rcon("forceload remove 4256 0");
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4260 63 4 4268 63 12 stone");
         yield* rcon(`gamemode creative ${BOT_NAME}`);

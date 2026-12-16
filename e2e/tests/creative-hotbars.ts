@@ -4,6 +4,7 @@ import type { SoulFireBot, SoulFireClient } from "@soulfiremc/sdk";
 import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Schedule, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -86,7 +87,7 @@ const hotbarShortcut = (client: SoulFireClient, bot: SoulFireBot, activator: num
       Effect.ensuring(
         Effect.suspend(() =>
           token
-            ? input([{ kind: Kind.KEY, code: activator, action: 0 }], false).pipe(Effect.ignore)
+            ? input([{ kind: Kind.KEY, code: activator, action: 0 }], false).pipe(cleanupAfterTest)
             : Effect.void,
         ),
       ),
@@ -139,7 +140,7 @@ export default {
       yield* Effect.addFinalizer(() =>
         cleanup.otherId === undefined
           ? Effect.void
-          : instance.removeAccounts([cleanup.otherId]).pipe(Effect.ignore),
+          : instance.removeAccounts([cleanup.otherId]).pipe(cleanupAfterTest),
       );
       const other = yield* instance.getOrCreateBot(OTHER, { readyTimeoutMs: 30_000 });
       cleanup.otherId = other.id;
@@ -239,8 +240,8 @@ export default {
         "3 seconds",
       );
     }).pipe(
-      Effect.ensuring(bot.closeContainer().pipe(Effect.ignore)),
-      Effect.ensuring(rcon(`gamemode survival ${BOT_NAME}`).pipe(Effect.ignore)),
+      Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest)),
+      Effect.ensuring(rcon(`gamemode survival ${BOT_NAME}`).pipe(cleanupAfterTest)),
       Effect.scoped,
     ),
 } satisfies E2ETest;

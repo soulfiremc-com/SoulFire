@@ -3,7 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { beatGame, beatGameTeam } from "@soulfiremc/beat-game";
 import { JsonFileBeatGameCheckpointStore } from "@soulfiremc/beat-game/node";
 import { SoulFire } from "@soulfiremc/sdk/node";
-import { Effect, Fiber, FileSystem, Schema, Stream } from "effect";
+import { Deferred, Effect, Exit, Fiber, FileSystem, Runtime, Schema, Scope, Stream } from "effect";
 import {
   booleanSetting,
   optionalPositiveIntegerSetting,
@@ -46,84 +46,114 @@ const readConfiguration = Effect.all(
   { concurrency: 1 },
 );
 
-const program = Effect.gen(function* () {
-  const configuration = yield* readConfiguration;
-  const fs = yield* FileSystem.FileSystem;
-  yield* fs.makeDirectory(configuration.checkpointDirectory, { recursive: true });
-  const soulfire = yield* SoulFire.connect({
-    baseUrl: configuration.baseUrl,
-    token: configuration.token,
-  });
-  const bots = configuration.botIds.map((botId) =>
-    soulfire.instance(configuration.instanceId).bot(botId),
-  );
-  if (configuration.startBots) {
-    yield* Effect.forEach(bots, (bot) => bot.start(), {
+const runWorker = (crash: Deferred.Deferred<undefined>) =>
+  Effect.gen(function* () {
+    const configuration = yield* readConfiguration;
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory(configuration.checkpointDirectory, { recursive: true });
+    const soulfire = yield* SoulFire.connect({
+      baseUrl: configuration.baseUrl,
+      token: configuration.token,
+    });
+    const bots = configuration.botIds.map((botId) =>
+      soulfire.instance(configuration.instanceId).bot(botId),
+    );
+    if (configuration.startBots) {
+      yield* Effect.forEach(bots, (bot) => bot.start(), {
+        concurrency: "unbounded",
+        discard: true,
+      });
+    }
+    const checkpointStore = yield* JsonFileBeatGameCheckpointStore.make(
+      configuration.checkpointDirectory,
+    );
+    const [onlyBot, ...otherBots] = bots;
+    const run =
+      onlyBot !== undefined && otherBots.length === 0
+        ? yield* beatGame(onlyBot, {
+            runId: configuration.runId,
+            checkpointStore,
+            team: { teamId: configuration.teamId },
+          })
+        : yield* beatGameTeam(bots, {
+            teamId: configuration.teamId,
+            checkpointStore,
+          });
+    const memberRuns = "runs" in run ? run.runs : [run];
+    let savedCheckpoints = 0;
+    const eventConsumers = yield* Effect.forEach(
+      memberRuns,
+      (memberRun) =>
+        Effect.forkScoped(
+          memberRun.events.pipe(
+            Stream.runForEach((event) =>
+              Effect.gen(function* () {
+                const line = yield* jsonLine({
+                  kind: "beat-game-event",
+                  memberRunId: memberRun.id,
+                  event,
+                });
+                process.stdout.write(`${line}\n`);
+                if (event.type !== "checkpoint-saved") {
+                  return undefined;
+                }
+                savedCheckpoints += 1;
+                if (
+                  configuration.crashAfterCheckpoints !== undefined &&
+                  savedCheckpoints >= configuration.crashAfterCheckpoints
+                ) {
+                  const notice = yield* jsonLine({
+                    kind: "intentional-hard-crash",
+                    savedCheckpoints,
+                  });
+                  process.stderr.write(`${notice}\n`);
+                  yield* Deferred.succeed(crash, undefined);
+                  return yield* Effect.never;
+                }
+                return undefined;
+              }),
+            ),
+          ),
+        ),
+      { concurrency: 1 },
+    );
+    const result = yield* run.awaitCompletion;
+    yield* Effect.forEach(eventConsumers, Fiber.join, {
       concurrency: "unbounded",
       discard: true,
     });
-  }
-  const checkpointStore = yield* JsonFileBeatGameCheckpointStore.make(
-    configuration.checkpointDirectory,
-  );
-  const [onlyBot, ...otherBots] = bots;
-  const run =
-    onlyBot !== undefined && otherBots.length === 0
-      ? yield* beatGame(onlyBot, {
-          runId: configuration.runId,
-          checkpointStore,
-          team: { teamId: configuration.teamId },
-        })
-      : yield* beatGameTeam(bots, {
-          teamId: configuration.teamId,
-          checkpointStore,
-        });
-  const memberRuns = "runs" in run ? run.runs : [run];
-  let savedCheckpoints = 0;
-  const eventConsumers = yield* Effect.forEach(
-    memberRuns,
-    (memberRun) =>
-      Effect.forkScoped(
-        memberRun.events.pipe(
-          Stream.runForEach((event) =>
-            Effect.gen(function* () {
-              const line = yield* jsonLine({
-                kind: "beat-game-event",
-                memberRunId: memberRun.id,
-                event,
-              });
-              process.stdout.write(`${line}\n`);
-              if (event.type !== "checkpoint-saved") {
-                return;
-              }
-              savedCheckpoints += 1;
-              if (
-                configuration.crashAfterCheckpoints !== undefined &&
-                savedCheckpoints >= configuration.crashAfterCheckpoints
-              ) {
-                const crash = yield* jsonLine({
-                  kind: "intentional-hard-crash",
-                  savedCheckpoints,
-                });
-                process.stderr.write(`${crash}\n`);
-                process.exit(75);
-              }
-            }),
-          ),
-        ),
-      ),
-    { concurrency: 1 },
-  );
-  const result = yield* run.awaitCompletion;
-  yield* Effect.forEach(eventConsumers, Fiber.join, {
-    concurrency: "unbounded",
-    discard: true,
-  });
-  const completed = yield* jsonLine({
-    kind: "beat-game-completed",
-    result,
-  });
-  process.stdout.write(`${completed}\n`);
-}).pipe(Effect.scoped);
+    const completed = yield* jsonLine({
+      kind: "beat-game-completed",
+      result,
+    });
+    process.stdout.write(`${completed}\n`);
+  }).pipe(Effect.scoped);
 
-NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)));
+// Own the worker separately so a simulated crash leaves its checkpoint
+// and remote session untouched. Every other exit closes the worker scope.
+const program = Effect.gen(function* () {
+  const crash = yield* Deferred.make<undefined>();
+  const scope = yield* Scope.make();
+  return yield* runWorker(crash).pipe(
+    Effect.forkIn(scope),
+    Effect.flatMap((worker) =>
+      Fiber.join(worker).pipe(
+        Effect.as("complete" as const),
+        Effect.raceFirst(Deferred.await(crash).pipe(Effect.as("crash" as const))),
+      ),
+    ),
+    Effect.onExit((exit) =>
+      Exit.isSuccess(exit) && exit.value === "crash" ? Effect.void : Scope.close(scope, exit),
+    ),
+  );
+});
+
+NodeRuntime.runMain(program.pipe(Effect.provide(NodeServices.layer)), {
+  teardown: (exit, onExit) => {
+    if (Exit.isSuccess(exit) && exit.value === "crash") {
+      onExit(75);
+    } else {
+      Runtime.defaultTeardown(exit, onExit);
+    }
+  },
+});

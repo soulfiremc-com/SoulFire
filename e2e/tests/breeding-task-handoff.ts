@@ -5,7 +5,17 @@ import {
   BreedCompletionReason,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon, required } from "../harness.ts";
+import {
+  requireWorldReset,
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+  required,
+} from "../harness.ts";
 
 const TAG = "sf_e2e_breed_handoff";
 
@@ -28,7 +38,7 @@ export default {
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 4260 63 4 4278 63 12 air");
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -122,16 +132,16 @@ export default {
               if (suspended) {
                 breeding = yield* startBreeding(BotTaskConflictPolicy.REJECT);
                 yield* Effect.addFinalizer(() =>
-                  breeding.cancel("test cleanup").pipe(Effect.ignore),
+                  breeding.cancel("test cleanup").pipe(cleanupAfterTest),
                 );
                 fishing = yield* startFishing();
                 yield* Effect.addFinalizer(() =>
-                  fishing.cancel("test cleanup").pipe(Effect.ignore),
+                  fishing.cancel("test cleanup").pipe(cleanupAfterTest),
                 );
               } else {
                 fishing = yield* startFishing();
                 yield* Effect.addFinalizer(() =>
-                  fishing.cancel("test cleanup").pipe(Effect.ignore),
+                  fishing.cancel("test cleanup").pipe(cleanupAfterTest),
                 );
                 if (completes) {
                   yield* rcon(`item replace entity ${BOT_NAME} hotbar.1 with fishing_rod`);
@@ -139,7 +149,7 @@ export default {
                 }
                 breeding = yield* startBreeding(BotTaskConflictPolicy.QUEUE);
                 yield* Effect.addFinalizer(() =>
-                  breeding.cancel("test cleanup").pipe(Effect.ignore),
+                  breeding.cancel("test cleanup").pipe(cleanupAfterTest),
                 );
               }
               yield* check(

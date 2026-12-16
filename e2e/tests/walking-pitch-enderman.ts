@@ -4,7 +4,7 @@
 // looking down then stands looking down, and the enderman stays calm.
 import { goals } from "@soulfiremc/sdk";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
+import { cleanupAfterTest, BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
 
 const Y = 64;
 
@@ -48,17 +48,17 @@ export default {
         const difficulty = /is (\w+)\s*$/u.exec(difficultyText)?.[1]?.toLowerCase();
         yield* check(difficulty !== undefined, "The difficulty could not be read");
         yield* Effect.addFinalizer(() =>
-          rcon(`difficulty ${difficulty}`, { check: false }).pipe(Effect.ignore),
+          rcon(`difficulty ${difficulty}`, { check: false }).pipe(cleanupAfterTest),
         );
         yield* rcon("difficulty easy");
         yield* rcon("forceload add 4224 -64 4415 64");
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             yield* rcon("kill @e[type=minecraft:enderman,tag=pitch_probe]", { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 4228 61 -3 4405 70 3 air", { check: false });
             yield* rcon("forceload remove 4224 -64 4415 64", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon(`gamemode survival ${BOT_NAME}`);
 

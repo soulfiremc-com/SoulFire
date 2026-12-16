@@ -2,6 +2,7 @@ import { BotService, DialogType } from "@soulfiremc/sdk/generated/soulfire/bot_p
 import { Code } from "@connectrpc/connect";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -146,6 +147,6 @@ export default {
       );
       yield* returned();
     }).pipe(
-      Effect.ensuring(rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(Effect.ignore)),
+      Effect.ensuring(rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(cleanupAfterTest)),
     ),
 } satisfies E2ETest;

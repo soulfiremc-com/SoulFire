@@ -3,6 +3,7 @@ import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { PovInputEvent_Kind as Kind, PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   encodeJson,
   BOT_NAME,
@@ -142,9 +143,11 @@ export default {
     }).pipe(
       Effect.ensuring(
         rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(
-          Effect.ignore,
+          cleanupAfterTest,
           Effect.andThen(
-            rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(Effect.ignore),
+            rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(
+              cleanupAfterTest,
+            ),
           ),
         ),
       ),

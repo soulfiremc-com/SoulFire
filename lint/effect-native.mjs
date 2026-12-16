@@ -15,6 +15,27 @@ const rule = (description, message) => ({
   },
 });
 
+/**
+ * Check references as well as calls, including operators passed to pipe.
+ * @param {string[]} owners
+ * @param {string[]} methods
+ * @param {string} message
+ */
+const restrictedMember = (owners, methods, message) => ({
+  ...rule(message, message),
+  /** @param {RuleContext} context */
+  create: (context) => ({
+    /** @param {{ computed: boolean, object: {name?: string}, property: {name?: string, value?: unknown} }} node */
+    MemberExpression: (node) => {
+      const owner = node.object.name;
+      const key = node.computed ? node.property.value : node.property.name;
+      if (owner && owners.includes(owner) && typeof key === "string" && methods.includes(key)) {
+        context.report({ node, messageId: "forbidden" });
+      }
+    },
+  }),
+});
+
 const plugin = {
   meta: { name: "effect-native" },
   rules: {
@@ -73,6 +94,56 @@ const plugin = {
           )
             return;
           context.report({ node, messageId: "forbidden" });
+        },
+      }),
+    },
+    "no-get-or-throw": restrictedMember(
+      ["Result", "Option", "Either", "Exit"],
+      ["getOrThrow", "getOrThrowWith"],
+      "Match the result or propagate the typed failure.",
+    ),
+    "no-detached-fork": restrictedMember(
+      ["Effect"],
+      ["forkDetach"],
+      "Tie background work to a parent fiber or an explicit scope.",
+    ),
+    "no-effect-ignore": restrictedMember(
+      ["Effect"],
+      ["ignore"],
+      "Handle the failure explicitly or propagate it to the caller.",
+    ),
+    "no-effect-or-die": restrictedMember(
+      ["Effect"],
+      ["orDie"],
+      "Keep expected failures in the error channel.",
+    ),
+    "no-promise-race": restrictedMember(
+      ["Promise"],
+      ["race"],
+      "Race scoped effects so losing work can be interrupted.",
+    ),
+    "no-promise-all-settled": restrictedMember(
+      ["Promise"],
+      ["allSettled"],
+      "Collect Effect outcomes with explicit concurrency.",
+    ),
+    "no-throw-on-error": {
+      ...rule(
+        "Disallow throwOnError options",
+        "Handle the returned error instead of requesting a rejection.",
+      ),
+      /** @param {RuleContext} context */
+      create: (context) => ({
+        /** @param {{computed: boolean, key: {name?: string, value?: unknown}, value: {value?: unknown, expression?: {value?: unknown}, type: string}}} node */
+        Property: (node) => {
+          const key = node.computed ? node.key.value : (node.key.name ?? node.key.value);
+          if (key !== "throwOnError") return;
+          const value = node.value;
+          const literal =
+            value.type === "TSAsExpression" || value.type === "TSSatisfiesExpression"
+              ? value.expression
+              : value;
+          if (literal?.value === true) context.report({ node, messageId: "forbidden" });
         },
       }),
     },

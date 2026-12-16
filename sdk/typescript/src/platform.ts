@@ -43,9 +43,8 @@ export function makeEffectHttpClientFetch(client: HttpClient.HttpClient): typeof
     // something reads it, so a consumer that stops reading would otherwise keep the request open.
     const requestScope = yield* Scope.make();
     const abortWatcher = yield* aborted.pipe(
-      Effect.ignore,
-      Effect.andThen(Scope.close(requestScope, Exit.void)),
-      Effect.forkDetach,
+      Effect.catchTag("FetchRejection", () => Scope.close(requestScope, Exit.void)),
+      Effect.forkIn(requestScope),
     );
     const endRequest = Fiber.interrupt(abortWatcher).pipe(
       Effect.andThen(Scope.close(requestScope, Exit.void)),

@@ -1,6 +1,7 @@
 import { AttackEntityCompletionReason } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -23,10 +24,10 @@ export default {
           Effect.gen(function* () {
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 3360 63 0 3391 63 15 air", { check: false });
             yield* rcon("forceload remove 3360 0 3391 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3360 63 0 3391 63 15 stone");
         const health = rcon(`data get entity @e[tag=${TAG},type=cow,limit=1] Health`).pipe(
@@ -99,7 +100,7 @@ export default {
                 ? { weapon: { itemIds: ["minecraft:wooden_spear"] } }
                 : {}),
             });
-            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
             const result = yield* task.result({ call: { timeoutMs: 10_000 } });
             yield* check(
               result.attacks === 1 &&

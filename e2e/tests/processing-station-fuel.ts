@@ -1,6 +1,6 @@
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
+import { cleanupAfterTest, BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
 
 export default {
   name: "processing-station-fuel",
@@ -10,12 +10,12 @@ export default {
         yield* rcon("forceload add 3920 0 3935 15");
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 3920 63 0 3935 66 15 air", { check: false });
             yield* rcon("forceload remove 3920 0 3935 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3920 63 0 3935 63 15 stone");
         for (const kind of ["smelt", "brew"]) {
@@ -25,7 +25,7 @@ export default {
           for (const mode of brewing
             ? ["closed", "open", "missing", "occupied"]
             : ["closed", "open", "residual", "missing", "occupied"]) {
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`);
             yield* placeBot(bot, { x: 3928.5, y: 64, z: 8.5 }, -90);
             if (mode !== "residual") {
@@ -72,7 +72,7 @@ export default {
                   station,
                   fuel: { itemIds: ["minecraft:coal"] },
                 });
-            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
             const status = yield* task.wait({ call: { timeoutMs: 30_000 } });
             if (mode === "missing" || mode === "occupied") {
               yield* check(

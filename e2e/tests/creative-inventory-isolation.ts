@@ -1,6 +1,14 @@
 import type { SoulFireBot } from "@soulfiremc/sdk";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
+import {
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+} from "../harness.ts";
 import { nativeInput } from "../native-input.ts";
 
 const OTHER = "E2ECreative2";
@@ -28,7 +36,7 @@ export default {
       yield* Effect.addFinalizer(() =>
         cleanup.otherId === undefined
           ? Effect.void
-          : instance.removeAccounts([cleanup.otherId]).pipe(Effect.ignore),
+          : instance.removeAccounts([cleanup.otherId]).pipe(cleanupAfterTest),
       );
       const other = yield* instance.getOrCreateBot(OTHER, { readyTimeoutMs: 30_000 });
       cleanup.otherId = other.id;
@@ -98,8 +106,8 @@ export default {
         "5 seconds",
       );
     }).pipe(
-      Effect.ensuring(bot.closeContainer().pipe(Effect.ignore)),
-      Effect.ensuring(rcon(`gamemode survival ${BOT_NAME}`).pipe(Effect.ignore)),
+      Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest)),
+      Effect.ensuring(rcon(`gamemode survival ${BOT_NAME}`).pipe(cleanupAfterTest)),
       Effect.scoped,
     ),
 } satisfies E2ETest;

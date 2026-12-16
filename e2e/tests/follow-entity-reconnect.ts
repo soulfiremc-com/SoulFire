@@ -6,6 +6,8 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   encodeJson,
   BOT_NAME,
   CheckFailed,
@@ -50,7 +52,7 @@ export default {
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 4260 63 4 4278 63 12 air");
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272, 4496]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -83,7 +85,7 @@ export default {
           targetUnavailableTimeoutSeconds: 5,
           reconnectPolicy: BotTaskReconnectPolicy.PAUSE_AND_RESUME,
         });
-        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
         yield* near(4275.5);
         let epoch = (yield* bot.world.player()).connectionEpoch;
         for (let cycle = 0; cycle < 3; cycle++) {

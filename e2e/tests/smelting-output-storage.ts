@@ -1,5 +1,5 @@
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
+import { cleanupAfterTest, BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
 
 export default {
   name: "smelting-output-storage",
@@ -9,13 +9,13 @@ export default {
         yield* rcon("forceload add 3920 0 3935 15");
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("data modify block 3927 64 8 Items set value []", { check: false });
             yield* rcon("fill 3926 63 7 3930 66 9 air", { check: false });
             yield* rcon("forceload remove 3920 0 3935 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon(`gamemode creative ${BOT_NAME}`);
         yield* rcon("fill 3926 63 7 3930 63 9 stone");
@@ -35,7 +35,7 @@ export default {
           station: { x: 3927, y: 64, z: 8 },
           fuel: { itemIds: ["minecraft:coal"] },
         });
-        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
         const result = yield* task.result({ call: { timeoutMs: 30_000 } });
         yield* check(
           result.outputs.length === 1 && result.outputs[0]?.count === 2,

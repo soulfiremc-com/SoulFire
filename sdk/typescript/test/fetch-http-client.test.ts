@@ -15,7 +15,7 @@ describe("provideFetchHttpClient", () => {
         return Promise.resolve(new Response("ok", { status: 200 }));
       };
       const body = yield* HttpClient.get("https://soulfire.example.com/health").pipe(
-        Effect.flatMap((response) => Effect.orDie(response.text)),
+        Effect.flatMap((response) => response.text),
         provideFetchHttpClient,
         Effect.provideService(FetchHttpClient.Fetch, fetch),
       );

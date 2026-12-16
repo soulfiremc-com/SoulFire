@@ -4835,7 +4835,7 @@ describe("beat-game behavior programs", () => {
           driver.paths.push({ position, radius, policy });
         }).pipe(Effect.andThen(Effect.never));
 
-      yield* enterPortal(driver, { portal }).pipe(Effect.timeout("500 millis"), Effect.ignore);
+      yield* enterPortal(driver, { portal }).pipe(Effect.timeoutOption("500 millis"));
 
       const approach = driver.paths[0]?.position;
       expect(approach).toBeDefined();
@@ -9451,12 +9451,13 @@ describe("beat-game behavior programs", () => {
           return Effect.void;
         });
 
-      yield* fightEnderDragon(driver, {
+      const outcome = yield* fightEnderDragon(driver, {
         maximumCrystalPasses: 1,
         defeatConfirmationAttempts: 1,
         defeatConfirmationDelayMs: 0,
         bedPerchTimeoutMs: 0,
-      }).pipe(Effect.ignore);
+      }).pipe(Effect.result);
+      expect(outcome._tag).toBe("Failure");
 
       expect(driver.paths).toContainEqual(
         objectContaining({

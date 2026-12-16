@@ -1,8 +1,10 @@
 import { fromBinary } from "@bufbuild/protobuf";
 import { BrewTaskResultSchema } from "@soulfiremc/sdk/generated/soulfire/recipe_pb";
 import { BotTaskStatus, BotTaskStatusSchema } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { Config, Effect } from "effect";
+import { Effect } from "effect";
 import {
+  minecraftPort,
+  cleanupAfterTest,
   encodeJson,
   enumName,
   CheckFailed,
@@ -21,15 +23,12 @@ export default {
   run: ({ client }) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const port = yield* Config.String("SOULFIRE_E2E_MINECRAFT_PORT").pipe(
-          Config.withDefault("25566"),
-          Effect.orDie,
-        );
+        const port = yield* minecraftPort;
         const instance = yield* Effect.acquireRelease(
           client.getOrCreateInstance("e2e-shared-brewing", {
             server: `127.0.0.1:${port}`,
           }),
-          (owned) => owned.delete().pipe(Effect.ignore),
+          (owned) => owned.delete().pipe(cleanupAfterTest),
         );
         for (const namespace of [
           "auto-eat",
@@ -55,7 +54,7 @@ export default {
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             for (const [i, bot] of bots.entries()) {
-              yield* bot.closeContainer().pipe(Effect.ignore);
+              yield* bot.closeContainer().pipe(cleanupAfterTest);
               yield* rcon(`gamemode creative ${NAMES[i]}`, { check: false });
               yield* rcon(`clear ${NAMES[i]}`, { check: false });
               yield* rcon(`tp ${NAMES[i]} 0.5 64 0.5`, { check: false });
@@ -65,7 +64,7 @@ export default {
             }
             yield* rcon("fill 3925 63 6 3932 66 10 air", { check: false });
             yield* rcon("forceload remove 3920 0 3935 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3925 63 6 3932 63 10 stone");
 
@@ -73,7 +72,7 @@ export default {
         // rounds exercise competing vanilla clicks, which local prediction hides.
         for (let round = 0; round < 5; round++) {
           for (const [i, bot] of bots.entries()) {
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${NAMES[i]}`);
             yield* rcon(`clear ${NAMES[i]}`, { check: false });
             const x = i ? 3929.5 : 3926.5;
@@ -130,9 +129,13 @@ export default {
                 { concurrency: 2 },
               );
               yield* Effect.addFinalizer(() =>
-                Effect.forEach(tasks, (task) => task.cancel("test cleanup").pipe(Effect.ignore), {
-                  concurrency: 1,
-                }),
+                Effect.forEach(
+                  tasks,
+                  (task) => task.cancel("test cleanup").pipe(cleanupAfterTest),
+                  {
+                    concurrency: 1,
+                  },
+                ),
               );
               const states = yield* Effect.forEach(
                 tasks,

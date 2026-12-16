@@ -1,3 +1,4 @@
+import { attemptRecovery } from "./recovery.js";
 import {
   BlockFace,
   BotLifecycleKind,
@@ -614,7 +615,7 @@ export function makeSoulFireBeatGameDriver(
               }
             }),
           ),
-          Effect.ignore,
+          attemptRecovery("Release control lease failed"),
         );
       }),
     );
@@ -762,7 +763,11 @@ export function makeSoulFireBeatGameDriver(
           });
           yield* Effect.sleep(BLOCK_CENTER_STEP_POLL_MS);
         }
-      }).pipe(Effect.ensuring(actPrimitive({ type: "reset-movement" }).pipe(Effect.ignore))),
+      }).pipe(
+        Effect.ensuring(
+          actPrimitive({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+        ),
+      ),
     );
     return true;
   });
@@ -797,7 +802,9 @@ export function makeSoulFireBeatGameDriver(
             .result()
             .pipe(
               Effect.onInterrupt(() =>
-                handle.cancel("Beat-game pathfinding was interrupted").pipe(Effect.ignore),
+                handle
+                  .cancel("Beat-game pathfinding was interrupted")
+                  .pipe(attemptRecovery("Cancel interrupted task failed")),
               ),
             ),
         ),
@@ -1143,7 +1150,9 @@ export function makeSoulFireBeatGameDriver(
           .result()
           .pipe(
             Effect.onInterrupt(() =>
-              handle.cancel("Beat-game action was interrupted").pipe(Effect.ignore),
+              handle
+                .cancel("Beat-game action was interrupted")
+                .pipe(attemptRecovery("Cancel interrupted task failed")),
             ),
           ),
       ),

@@ -398,7 +398,15 @@ export class SoulFireInventory extends GeneratedSoulFireInventory {
     ...args: Parameters<SoulFireInventory["open"]>
   ): Effect.Effect<SoulFireContainer, SoulFireOperationError, Scope.Scope> {
     return Effect.acquireRelease(this.open(...args), (container) =>
-      container.close().pipe(Effect.orDie),
+      container
+        .close()
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logError("Failed to close the inventory container").pipe(
+              Effect.andThen(Effect.die(cause)),
+            ),
+          ),
+        ),
     );
   }
 }

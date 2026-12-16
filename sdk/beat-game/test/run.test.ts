@@ -1971,7 +1971,7 @@ describe("beat-game run lifecycle", () => {
             while (driver.paths.length === 0) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -2052,7 +2052,7 @@ describe("beat-game run lifecycle", () => {
               while (watch.onPillarQueries < 20) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -2137,7 +2137,7 @@ describe("beat-game run lifecycle", () => {
               while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -2233,7 +2233,7 @@ describe("beat-game run lifecycle", () => {
               while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
                 yield* Effect.sleep(5);
               }
-            }).pipe(Effect.timeout("12 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("12 seconds"));
             yield* run.stop;
           }),
         );
@@ -2301,7 +2301,7 @@ describe("beat-game run lifecycle", () => {
             while (driver.xzPaths.length + driver.paths.length < 3) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -2453,7 +2453,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.paths.some(isSpawnerApproach)) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -2564,7 +2564,7 @@ describe("beat-game run lifecycle", () => {
               while (fireState.lit) {
                 yield* Effect.sleep(5);
               }
-            }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("3 seconds"));
             yield* run.stop;
           }),
         );
@@ -2758,7 +2758,7 @@ describe("beat-game run lifecycle", () => {
               while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
                 yield* Effect.sleep(5);
               }
-            }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("3 seconds"));
             yield* run.stop;
           }),
         );
@@ -2957,7 +2957,7 @@ describe("beat-game run lifecycle", () => {
             ) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -3039,7 +3039,7 @@ describe("beat-game run lifecycle", () => {
             while (driver.tasks.length === 0) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -3252,7 +3252,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -3344,12 +3344,12 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* Effect.gen(function* () {
             while (!fight.interrupted) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("2 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("2 seconds"));
           interruptedBeforeStop = fight.interrupted;
           yield* run.stop;
         }),
@@ -3441,7 +3441,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -3565,7 +3565,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("2 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("2 seconds"));
           yield* run.stop;
         }),
       );
@@ -3669,7 +3669,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -3759,7 +3759,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -3876,7 +3876,7 @@ describe("beat-game run lifecycle", () => {
               while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("6 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("6 seconds"));
             yield* run.stop;
           }),
         );
@@ -3971,7 +3971,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -4081,7 +4081,7 @@ describe("beat-game run lifecycle", () => {
               while (!attacked() && flees.count < 40) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("8 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("8 seconds"));
             yield* run.stop;
           }),
         );
@@ -4182,7 +4182,7 @@ describe("beat-game run lifecycle", () => {
               while (!attacked() && flees.count < 40) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("8 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("8 seconds"));
             yield* run.stop;
           }),
         );
@@ -4258,7 +4258,7 @@ describe("beat-game run lifecycle", () => {
             while (trades.length === 0) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -4335,7 +4335,7 @@ describe("beat-game run lifecycle", () => {
             while (trades.length === 0) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -4428,7 +4428,7 @@ describe("beat-game run lifecycle", () => {
               while (approaches.length < 4) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("8 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("8 seconds"));
             yield* run.stop;
           }),
         );
@@ -4519,7 +4519,7 @@ describe("beat-game run lifecycle", () => {
               while (trades.length < 2) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("15 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("15 seconds"));
             yield* run.stop;
           }),
         );
@@ -4618,7 +4618,7 @@ describe("beat-game run lifecycle", () => {
               while (trades.length < 2) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("3 seconds"));
             yield* run.stop;
           }),
         );
@@ -4690,7 +4690,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity" || type === "flee")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -4757,8 +4757,7 @@ describe("beat-game run lifecycle", () => {
             strategy: { observationPollMs: 1 },
           });
           yield* sleepWhile(() => !driver.tasks.some(({ type }) => type === "flee")).pipe(
-            Effect.timeout("4 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("4 seconds"),
           );
           yield* run.stop;
         }),
@@ -4813,7 +4812,7 @@ describe("beat-game run lifecycle", () => {
             ) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -4872,7 +4871,7 @@ describe("beat-game run lifecycle", () => {
             while (driver.xzPaths.length === 0 && driver.paths.length === 0) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -4948,7 +4947,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.paths.some(({ policy }) => policy.allowMining)) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -5022,7 +5021,7 @@ describe("beat-game run lifecycle", () => {
             while (driver.xzPaths.length === 0 && driver.paths.length === 0) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -5078,7 +5077,7 @@ describe("beat-game run lifecycle", () => {
             while (driver.xzPaths.length === 0 && driver.paths.length === 0) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -5134,7 +5133,7 @@ describe("beat-game run lifecycle", () => {
             while (driver.xzPaths.length === 0 && driver.paths.length === 0) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -5217,7 +5216,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* Effect.sleep(50);
           const current = yield* run.snapshot;
           yield* run.stop;
@@ -5311,7 +5310,7 @@ describe("beat-game run lifecycle", () => {
             ) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -5379,7 +5378,7 @@ describe("beat-game run lifecycle", () => {
             ) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -5648,10 +5647,7 @@ describe("beat-game run lifecycle", () => {
             const run = yield* beatGameWithDriver(driver, {
               strategy: { observationPollMs: 1 },
             });
-            yield* sleepWhile(() => routes.length < 70).pipe(
-              Effect.timeout("25 seconds"),
-              Effect.ignore,
-            );
+            yield* sleepWhile(() => routes.length < 70).pipe(Effect.timeoutOption("25 seconds"));
             yield* run.stop;
           }),
         );
@@ -5739,7 +5735,7 @@ describe("beat-game run lifecycle", () => {
               checkpointStore: store,
               strategy: { observationPollMs: 1 },
             });
-            yield* sleepWhile(() => routes === 0).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+            yield* sleepWhile(() => routes === 0).pipe(Effect.timeoutOption("4 seconds"));
             yield* run.stop;
           }),
         );
@@ -6780,7 +6776,7 @@ describe("beat-game run lifecycle", () => {
               while ((counts["minecraft:stone_pickaxe"] ?? 0) === 0) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -6934,8 +6930,7 @@ describe("beat-game run lifecycle", () => {
               },
             });
             yield* sleepWhile(() => placed.size === 0 && !dug.includes("0:63:0")).pipe(
-              Effect.timeout("5 seconds"),
-              Effect.ignore,
+              Effect.timeoutOption("5 seconds"),
             );
             yield* run.stop;
           }),
@@ -7077,10 +7072,7 @@ describe("beat-game run lifecycle", () => {
                   }).pipe(Effect.andThen(Effect.never)),
               },
             });
-            yield* sleepWhile(() => !placed.has("0:63:0")).pipe(
-              Effect.timeout("5 seconds"),
-              Effect.ignore,
-            );
+            yield* sleepWhile(() => !placed.has("0:63:0")).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -7221,10 +7213,7 @@ describe("beat-game run lifecycle", () => {
                   }).pipe(Effect.andThen(Effect.never)),
               },
             });
-            yield* sleepWhile(() => placed.size === 0).pipe(
-              Effect.timeout("5 seconds"),
-              Effect.ignore,
-            );
+            yield* sleepWhile(() => placed.size === 0).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -7352,8 +7341,7 @@ describe("beat-game run lifecycle", () => {
               },
             });
             yield* sleepWhile(() => placedBeforeEating === undefined).pipe(
-              Effect.timeout("5 seconds"),
-              Effect.ignore,
+              Effect.timeoutOption("5 seconds"),
             );
             yield* run.stop;
           }),
@@ -7423,7 +7411,7 @@ describe("beat-game run lifecycle", () => {
               ) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("3 seconds"));
             yield* run.stop;
           }),
         );
@@ -8011,8 +7999,7 @@ describe("beat-game run lifecycle", () => {
             strategy: { observationPollMs: 1 },
           });
           yield* sleepWhile(() => Math.hypot(position.x - 55, position.z) > 8).pipe(
-            Effect.timeout("5 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("5 seconds"),
           );
           yield* run.stop;
         }),
@@ -8942,7 +8929,7 @@ describe("beat-game run lifecycle", () => {
               ),
               Effect.forkScoped,
             );
-            yield* sleepWhile(() => !work.resumed).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+            yield* sleepWhile(() => !work.resumed).pipe(Effect.timeoutOption("4 seconds"));
             yield* run.stop;
             yield* run.awaitCompletion.pipe(Effect.result);
           }),
@@ -9000,8 +8987,7 @@ describe("beat-game run lifecycle", () => {
               Effect.forkScoped,
             );
             yield* sleepWhile(() => shelterStarts === 0 && !work.resumed).pipe(
-              Effect.timeout("4 seconds"),
-              Effect.ignore,
+              Effect.timeoutOption("4 seconds"),
             );
             yield* run.stop;
             yield* run.awaitCompletion.pipe(Effect.result);
@@ -9130,8 +9116,7 @@ describe("beat-game run lifecycle", () => {
             Effect.forkScoped,
           );
           yield* sleepWhile(() => !failed.includes("survive:night-shelter")).pipe(
-            Effect.timeout("3 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("3 seconds"),
           );
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
@@ -9799,7 +9784,7 @@ describe("beat-game run lifecycle", () => {
           });
           yield* sleepWhile(
             () => !sheared() && !driver.tasks.some((task) => task.type === "collect-blocks"),
-          ).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          ).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }),
@@ -9888,7 +9873,7 @@ describe("beat-game run lifecycle", () => {
             checkpointStore: store,
             strategy: { ...fastBeatGameStrategy, observationPollMs: 1 },
           });
-          yield* sleepWhile(() => !sheared()).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* sleepWhile(() => !sheared()).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }),
@@ -9964,7 +9949,7 @@ describe("beat-game run lifecycle", () => {
             checkpointStore: store,
             strategy: { ...fastBeatGameStrategy, observationPollMs: 1 },
           });
-          yield* sleepWhile(() => !sheared()).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* sleepWhile(() => !sheared()).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }),
@@ -10022,7 +10007,7 @@ describe("beat-game run lifecycle", () => {
           const run = yield* beatGameWithDriver(driver, {
             strategy: { observationPollMs: 1 },
           });
-          yield* sleepWhile(() => !attacksSheep()).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* sleepWhile(() => !attacksSheep()).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }),
@@ -12516,7 +12501,7 @@ describe("beat-game run lifecycle", () => {
               !diagnostics.includes(
                 "Took cover from a ranged attacker after the escape route failed",
               ),
-          ).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          ).pipe(Effect.timeoutOption("4 seconds"));
           yield* Effect.sleep("300 millis");
           yield* run.stop;
         }),
@@ -13331,7 +13316,7 @@ describe("beat-game run lifecycle", () => {
             while (fire.lit) {
               yield* Effect.sleep(5);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }).pipe(
@@ -13517,7 +13502,7 @@ describe("beat-game run lifecycle", () => {
             while (fire.lit) {
               yield* Effect.sleep(5);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }).pipe(
@@ -14023,10 +14008,7 @@ describe("beat-game run lifecycle", () => {
             const run = yield* beatGameWithDriver(driver, {
               strategy: { observationPollMs: 1 },
             });
-            yield* sleepWhile(() => !placed.has("0:65:0")).pipe(
-              Effect.timeout("4 seconds"),
-              Effect.ignore,
-            );
+            yield* sleepWhile(() => !placed.has("0:65:0")).pipe(Effect.timeoutOption("4 seconds"));
             yield* run.stop;
             yield* run.awaitCompletion.pipe(Effect.result);
           }),
@@ -14631,13 +14613,12 @@ describe("beat-game run lifecycle", () => {
               Effect.forkScoped,
             );
             yield* sleepWhile(() => !diagnostics.includes("survive:night-shelter")).pipe(
-              Effect.timeout("3 seconds"),
-              Effect.ignore,
+              Effect.timeoutOption("3 seconds"),
             );
             driver.currentObservation = observation({ counts, food: 20, air: 40 });
             yield* sleepWhile(
               () => !diagnostics.includes("Air ran low during the night shelter"),
-            ).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+            ).pipe(Effect.timeoutOption("3 seconds"));
             yield* run.stop;
             expect(diagnostics).toContain("survive:night-shelter");
             expect(diagnostics).toContain("Air ran low during the night shelter");
@@ -16897,7 +16878,17 @@ describe("beat-game run lifecycle", () => {
                     type: "bot-died",
                     observedAt: secondDeathObservedAt,
                   });
-                  yield* recordedDeaths(2).pipe(Effect.orDie);
+                  yield* recordedDeaths(2).pipe(
+                    Effect.mapError(
+                      (cause) =>
+                        new BeatGameDriverError({
+                          operation: "recordDeaths",
+                          retryable: false,
+                          message: "Expected two recorded deaths",
+                          cause,
+                        }),
+                    ),
+                  );
                 });
           const run = yield* beatGameWithDriver(driver, {
             runId,
@@ -16917,7 +16908,17 @@ describe("beat-game run lifecycle", () => {
             type: "bot-died",
             observedAt: firstDeathObservedAt,
           });
-          yield* recordedDeaths(2);
+          yield* recordedDeaths(2).pipe(
+            Effect.mapError(
+              (cause) =>
+                new BeatGameDriverError({
+                  operation: "recordDeaths",
+                  retryable: false,
+                  message: "Expected two recorded deaths",
+                  cause,
+                }),
+            ),
+          );
           yield* run.stop;
           yield* run.awaitCompletion.pipe(Effect.result);
         }),
@@ -18137,7 +18138,7 @@ describe("beat-game run lifecycle", () => {
             ) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("4 seconds"));
           yield* run.stop;
         }),
       );
@@ -18223,7 +18224,7 @@ describe("beat-game run lifecycle", () => {
               ) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("4 seconds"));
             yield* run.stop;
           }),
         );
@@ -18322,8 +18323,7 @@ describe("beat-game run lifecycle", () => {
             },
           });
           yield* sleepWhile(() => !timeline.includes("flee")).pipe(
-            Effect.timeout("4 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("4 seconds"),
           );
           yield* run.stop;
         }),
@@ -18399,7 +18399,7 @@ describe("beat-game run lifecycle", () => {
               while (!answered()) {
                 yield* Effect.sleep(5);
               }
-            }).pipe(Effect.timeout("6 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("6 seconds"));
             yield* run.stop;
           }),
         );
@@ -18484,7 +18484,7 @@ describe("beat-game run lifecycle", () => {
               while (!answered()) {
                 yield* Effect.sleep(5);
               }
-            }).pipe(Effect.timeout("6 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("6 seconds"));
             yield* run.stop;
           }),
         );
@@ -18572,7 +18572,7 @@ describe("beat-game run lifecycle", () => {
               while (!answered()) {
                 yield* Effect.sleep(5);
               }
-            }).pipe(Effect.timeout("6 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("6 seconds"));
             yield* run.stop;
           }),
         );
@@ -18695,7 +18695,7 @@ describe("beat-game run lifecycle", () => {
                 (task) =>
                   task.type === "attack-entity" && task.target.networkId === blaze.networkId,
               ),
-          ).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+          ).pipe(Effect.timeoutOption("5 seconds"));
           yield* run.stop;
         }),
       );
@@ -18756,7 +18756,7 @@ describe("beat-game run lifecycle", () => {
             ),
             Effect.forkScoped,
           );
-          yield* sleepWhile(() => health === 20).pipe(Effect.timeout("2 seconds"), Effect.ignore);
+          yield* sleepWhile(() => health === 20).pipe(Effect.timeoutOption("2 seconds"));
           yield* Effect.sleep("500 millis");
           yield* run.stop;
         }),
@@ -18814,7 +18814,7 @@ describe("beat-game run lifecycle", () => {
             ),
             Effect.forkScoped,
           );
-          yield* sleepWhile(() => health === 12).pipe(Effect.timeout("2 seconds"), Effect.ignore);
+          yield* sleepWhile(() => health === 12).pipe(Effect.timeoutOption("2 seconds"));
           yield* Effect.sleep("500 millis");
           yield* run.stop;
         }),
@@ -22122,7 +22122,7 @@ describe("beat-game run lifecycle", () => {
               while (!crafts.some(({ count }) => count > 1)) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -22306,7 +22306,7 @@ describe("beat-game run lifecycle", () => {
               while (!crafts.some(({ count }) => count > 1)) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -27762,7 +27762,7 @@ describe("beat-game run lifecycle", () => {
               while (!pickup.interrupted) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("4 seconds"));
             const interrupted = pickup.interrupted;
             yield* run.stop;
             return interrupted;
@@ -27895,7 +27895,7 @@ describe("beat-game run lifecycle", () => {
               while (!climb.interrupted) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("2 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("2 seconds"));
             const interrupted = climb.interrupted;
             yield* run.stop;
             return interrupted;
@@ -29149,7 +29149,7 @@ describe("beat-game run lifecycle", () => {
                 ) {
                   yield* Effect.sleep(1);
                 }
-              }).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+              }).pipe(Effect.timeoutOption("5 seconds"));
               yield* run.stop;
               yield* run.awaitCompletion.pipe(Effect.result);
             }),
@@ -29936,7 +29936,7 @@ describe("beat-game run lifecycle", () => {
                 while (!driver.actions.some((action) => action.type === "attack-entity")) {
                   yield* Effect.sleep(1);
                 }
-              }).pipe(Effect.timeout(2000), Effect.ignore);
+              }).pipe(Effect.timeoutOption(2000));
               yield* run.stop;
               yield* run.awaitCompletion.pipe(Effect.result);
             }),
@@ -36808,10 +36808,7 @@ describe("beat-game run lifecycle", () => {
                 position: { x: 0.5, y: 24, z: 0.5 },
                 velocity: { y: -1.9 },
               });
-              yield* sleepWhile(() => !fall.refilled).pipe(
-                Effect.timeout("2 seconds"),
-                Effect.ignore,
-              );
+              yield* sleepWhile(() => !fall.refilled).pipe(Effect.timeoutOption("2 seconds"));
               yield* run.stop;
               yield* run.awaitCompletion.pipe(Effect.result);
             }),
@@ -38763,8 +38760,7 @@ describe("beat-game run lifecycle", () => {
             position: { x: 0.5, y: 59, z: 0.5 },
           });
           yield* sleepWhile(() => !lookedToward.some(({ pitch }) => pitch === -20)).pipe(
-            Effect.timeout("4 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("4 seconds"),
           );
           yield* run.stop;
         }),
@@ -38830,8 +38826,7 @@ describe("beat-game run lifecycle", () => {
             position: { x: 0.5, y: 60, z: 0.5 },
           });
           yield* sleepWhile(() => !lookedToward.some(({ pitch }) => pitch === -20)).pipe(
-            Effect.timeout("4 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("4 seconds"),
           );
           yield* run.stop;
         }),
@@ -38900,8 +38895,7 @@ describe("beat-game run lifecycle", () => {
             position: { x: 0.5, y: 60, z: 0.5 },
           });
           yield* sleepWhile(() => !lookedToward.some(({ pitch }) => pitch === -20)).pipe(
-            Effect.timeout("4 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("4 seconds"),
           );
           yield* run.stop;
         }),
@@ -39605,7 +39599,7 @@ describe("beat-game run lifecycle", () => {
               ) {
                 yield* Effect.sleep(1);
               }
-            }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("4 seconds"));
             yield* run.stop;
             yield* run.awaitCompletion.pipe(Effect.result);
           }),
@@ -43554,7 +43548,7 @@ describe("beat-game run lifecycle", () => {
               while (reasons.length === 0) {
                 yield* Effect.sleep(5);
               }
-            }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("4 seconds"));
             yield* run.stop;
           }),
         );
@@ -43823,7 +43817,7 @@ describe("beat-game run lifecycle", () => {
               while (reasons.length === 0) {
                 yield* Effect.sleep(5);
               }
-            }).pipe(Effect.timeout("4 seconds"), Effect.ignore);
+            }).pipe(Effect.timeoutOption("4 seconds"));
             yield* run.stop;
           }),
         );
@@ -44820,7 +44814,7 @@ describe("beat-game run lifecycle", () => {
               }),
               Effect.forkScoped,
             );
-            yield* sleepWhile(() => attempts < 6).pipe(Effect.timeout("10 seconds"), Effect.ignore);
+            yield* sleepWhile(() => attempts < 6).pipe(Effect.timeoutOption("10 seconds"));
             yield* run.stop;
             yield* run.awaitCompletion.pipe(Effect.result);
           }),
@@ -44937,7 +44931,7 @@ describe("beat-game run lifecycle", () => {
                   ),
               },
             });
-            yield* sleepWhile(() => attempts < 6).pipe(Effect.timeout("10 seconds"), Effect.ignore);
+            yield* sleepWhile(() => attempts < 6).pipe(Effect.timeoutOption("10 seconds"));
             yield* run.stop;
             yield* run.awaitCompletion.pipe(Effect.result);
           }),
@@ -45041,7 +45035,7 @@ describe("beat-game run lifecycle", () => {
             );
             yield* sleepWhile(
               () => !diagnostics.includes("Left a distant half-cast portal frame for a new one"),
-            ).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+            ).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -45148,7 +45142,7 @@ describe("beat-game run lifecycle", () => {
                 !diagnostics.includes(
                   "Passed over a distant cast portal frame recorded as complete",
                 ),
-            ).pipe(Effect.timeout("5 seconds"), Effect.ignore);
+            ).pipe(Effect.timeoutOption("5 seconds"));
             yield* run.stop;
           }),
         );
@@ -45614,10 +45608,7 @@ describe("beat-game run lifecycle", () => {
                 portalStrategy: "CAST",
               },
             });
-            yield* Deferred.await(replacementCrafted).pipe(
-              Effect.timeout("8 seconds"),
-              Effect.ignore,
-            );
+            yield* Deferred.await(replacementCrafted).pipe(Effect.timeoutOption("8 seconds"));
             yield* run.stop;
             yield* run.awaitCompletion.pipe(Effect.result);
           }),
@@ -46694,8 +46685,7 @@ describe("beat-game run lifecycle", () => {
             Effect.flatMap((run) =>
               Effect.gen(function* () {
                 yield* sleepWhile(() => routes.length === 0).pipe(
-                  Effect.timeout("4 seconds"),
-                  Effect.ignore,
+                  Effect.timeoutOption("4 seconds"),
                 );
                 yield* Effect.sleep("1500 millis");
                 yield* run.stop;
@@ -46769,10 +46759,7 @@ describe("beat-game run lifecycle", () => {
           }).pipe(
             Effect.flatMap((run) =>
               Effect.gen(function* () {
-                yield* sleepWhile(() => routes < 4).pipe(
-                  Effect.timeout("6 seconds"),
-                  Effect.ignore,
-                );
+                yield* sleepWhile(() => routes < 4).pipe(Effect.timeoutOption("6 seconds"));
                 yield* run.stop;
               }),
             ),
@@ -47815,8 +47802,7 @@ describe("beat-game run lifecycle", () => {
             strategy: { observationPollMs: 1 },
           });
           yield* sleepWhile(() => !driver.tasks.some((task) => task.type === "attack-entity")).pipe(
-            Effect.timeout("4 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("4 seconds"),
           );
           yield* run.stop;
         }),
@@ -51083,6 +51069,7 @@ describe("beat-game run lifecycle", () => {
         alive: true,
         observedAt: "2026-01-01T00:00:00.000Z",
       } as const;
+      const pickupScope = yield* Effect.scope;
       let collectingDrop = false;
       driver.taskResolver = (task) =>
         Effect.sync(() => {
@@ -51097,7 +51084,7 @@ describe("beat-game run lifecycle", () => {
           driver.paths.push({ position, radius, policy });
           if (position.x === droppedLog.position.x && position.z === droppedLog.position.z) {
             collectingDrop = true;
-            yield* Effect.forkDetach(
+            yield* Effect.forkIn(
               Effect.sleep(75).pipe(
                 Effect.tap(() =>
                   Effect.sync(() => {
@@ -51107,6 +51094,7 @@ describe("beat-game run lifecycle", () => {
                   }),
                 ),
               ),
+              pickupScope,
             );
           }
         });
@@ -51192,7 +51180,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.tasks.some(({ type }) => type === "attack-entity")) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -51291,7 +51279,7 @@ describe("beat-game run lifecycle", () => {
             strategy: { observationPollMs: 1 },
           });
 
-          yield* sleepWhile(() => !collectsLogs()).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* sleepWhile(() => !collectsLogs()).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -51384,7 +51372,7 @@ describe("beat-game run lifecycle", () => {
             strategy: { observationPollMs: 1 },
           });
 
-          yield* sleepWhile(() => logTrips() < 2).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* sleepWhile(() => logTrips() < 2).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -51468,7 +51456,7 @@ describe("beat-game run lifecycle", () => {
             checkpointStore: store,
             strategy: { observationPollMs: 1 },
           });
-          yield* sleepWhile(() => !collectsLogs()).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* sleepWhile(() => !collectsLogs()).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -51527,8 +51515,7 @@ describe("beat-game run lifecycle", () => {
             strategy: { observationPollMs: 1 },
           });
           yield* sleepWhile(() => !builds.includes("minecraft:furnace")).pipe(
-            Effect.timeout("3 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("3 seconds"),
           );
           yield* run.stop;
         }),
@@ -51753,10 +51740,7 @@ describe("beat-game run lifecycle", () => {
               ),
               Effect.forkScoped,
             );
-            yield* sleepWhile(() => pickaxeFailures < 3).pipe(
-              Effect.timeout("4 seconds"),
-              Effect.ignore,
-            );
+            yield* sleepWhile(() => pickaxeFailures < 3).pipe(Effect.timeoutOption("4 seconds"));
             yield* run.stop;
           }),
         );
@@ -51804,7 +51788,7 @@ describe("beat-game run lifecycle", () => {
             checkpointStore: store,
             strategy: { observationPollMs: 1 },
           });
-          yield* sleepWhile(() => !collectsLogs()).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* sleepWhile(() => !collectsLogs()).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -51869,7 +51853,7 @@ describe("beat-game run lifecycle", () => {
             checkpointStore: store,
             strategy: { observationPollMs: 1 },
           });
-          yield* sleepWhile(() => !collectsLogs()).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          yield* sleepWhile(() => !collectsLogs()).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -51933,10 +51917,7 @@ describe("beat-game run lifecycle", () => {
                 }).pipe(Effect.andThen(Effect.never)),
             },
           });
-          yield* sleepWhile(() => throws.count === 0).pipe(
-            Effect.timeout("3 seconds"),
-            Effect.ignore,
-          );
+          yield* sleepWhile(() => throws.count === 0).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -51987,7 +51968,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.paths.some(({ position }) => position.y <= 32)) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -52063,7 +52044,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.paths.some(({ radius }) => radius === 0.5)) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -52137,8 +52118,7 @@ describe("beat-game run lifecycle", () => {
             strategy: { observationPollMs: 1 },
           });
           yield* sleepWhile(() => !driver.paths.some(({ position }) => position.y <= 32)).pipe(
-            Effect.timeout("3 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("3 seconds"),
           );
           yield* Effect.sleep(200);
           yield* run.stop;
@@ -52245,8 +52225,7 @@ describe("beat-game run lifecycle", () => {
             Effect.forkScoped,
           );
           yield* sleepWhile(() => !started.includes("satisfy:pickaxe")).pipe(
-            Effect.timeout("3 seconds"),
-            Effect.ignore,
+            Effect.timeoutOption("3 seconds"),
           );
           yield* run.stop;
         }),
@@ -52317,7 +52296,7 @@ describe("beat-game run lifecycle", () => {
             while (!driver.paths.some(({ position }) => position.y <= 32)) {
               yield* Effect.sleep(1);
             }
-          }).pipe(Effect.timeout("3 seconds"), Effect.ignore);
+          }).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -52383,10 +52362,7 @@ describe("beat-game run lifecycle", () => {
                 }).pipe(Effect.andThen(Effect.never)),
             },
           });
-          yield* sleepWhile(() => throws.pathsBefore < 0).pipe(
-            Effect.timeout("3 seconds"),
-            Effect.ignore,
-          );
+          yield* sleepWhile(() => throws.pathsBefore < 0).pipe(Effect.timeoutOption("3 seconds"));
           yield* run.stop;
         }),
       );
@@ -57998,8 +57974,7 @@ describe("beat-game run lifecycle", () => {
               strategy: { observationPollMs: 1 },
             });
             yield* sleepWhile(() => !timeline.some((step) => step.startsWith("smelt"))).pipe(
-              Effect.timeout("5 seconds"),
-              Effect.ignore,
+              Effect.timeoutOption("5 seconds"),
             );
             yield* run.stop;
           }),

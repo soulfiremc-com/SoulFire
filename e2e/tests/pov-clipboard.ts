@@ -8,6 +8,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   encodeJson,
   BOT_NAME,
@@ -188,5 +189,5 @@ export default {
         "5 seconds",
       );
       return undefined;
-    }).pipe(Effect.ensuring(bot.closeContainer().pipe(Effect.ignore))),
+    }).pipe(Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest))),
 } satisfies E2ETest;

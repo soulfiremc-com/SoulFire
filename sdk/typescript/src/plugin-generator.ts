@@ -282,7 +282,10 @@ const generatePluginSdkEffect = Effect.fn("generatePluginSdk")(function* (
     return outputDirectory;
   }).pipe(
     Effect.onError(() =>
-      attemptPromise(() => rm(staging, { recursive: true, force: true })).pipe(Effect.ignore),
+      attemptPromise(() => rm(staging, { recursive: true, force: true })).pipe(
+        Effect.asVoid,
+        Effect.catch(() => Effect.logDebug("Could not remove the plugin staging directory")),
+      ),
     ),
   );
 });

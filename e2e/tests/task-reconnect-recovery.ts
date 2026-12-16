@@ -7,6 +7,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   check,
@@ -37,11 +38,11 @@ export default {
         const startGuard = () =>
           bot.tasks.guard({ x: 0, y: 64, z: 0 }, { entityTypes: ["minecraft:zombie"] }, options);
         const guard = yield* startGuard();
-        yield* Effect.addFinalizer(() => guard.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => guard.cancel("test cleanup").pipe(cleanupAfterTest));
         const monitor = yield* bot.tasks.autoEat([], {
           reconnectPolicy: BotTaskReconnectPolicy.FAIL,
         });
-        yield* Effect.addFinalizer(() => monitor.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => monitor.cancel("test cleanup").pipe(cleanupAfterTest));
         const expectRunning = () =>
           eventually(
             guard
@@ -115,7 +116,7 @@ export default {
           { entityTypes: ["minecraft:zombie"] },
           { ...options, idempotencyKey: `${key}-cancel-before-recovery` },
         );
-        yield* Effect.addFinalizer(() => paused.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => paused.cancel("test cleanup").pipe(cleanupAfterTest));
         yield* bot.stop();
         yield* eventually(
           paused

@@ -1164,7 +1164,11 @@ export class SoulFireBot extends GeneratedSoulFireBot {
                   ownership.release();
                 }),
               ),
-              Effect.orDie,
+              Effect.catch((cause) =>
+                Effect.logError("Failed to stop the owned bot").pipe(
+                  Effect.andThen(Effect.die(cause)),
+                ),
+              ),
             ),
         );
         const info = yield* this.info(options.call);
@@ -1258,10 +1262,10 @@ export class SoulFireBot extends GeneratedSoulFireBot {
     target: string | readonly string[],
     options: CollectBlocksTaskOptions = {},
   ): Effect.Effect<CollectBlocksTaskResult, SoulFireOperationError> {
-    return Effect.scoped(
-      Effect.acquireRelease(this.tasks.collectBlocks(target, options), (task) =>
-        task.terminal ? Effect.void : task.cancel().pipe(Effect.asVoid, Effect.orDie),
-      ).pipe(Effect.flatMap((task) => task.result())),
+    return Effect.acquireUseRelease(
+      this.tasks.collectBlocks(target, options),
+      (task) => task.result(),
+      (task) => (task.terminal ? Effect.void : task.cancel().pipe(Effect.asVoid)),
     );
   }
 
@@ -1630,7 +1634,15 @@ export class SoulFireBot extends GeneratedSoulFireBot {
     options?: CallOptions,
   ): Effect.Effect<SoulFireBotControlLease, SoulFireOperationError, Scope.Scope> {
     return Effect.acquireRelease(this.acquireControl(ttlSeconds, options), (lease) =>
-      lease.release().pipe(Effect.orDie),
+      lease
+        .release()
+        .pipe(
+          Effect.catch((cause) =>
+            Effect.logError("Failed to release the bot control lease").pipe(
+              Effect.andThen(Effect.die(cause)),
+            ),
+          ),
+        ),
     );
   }
 

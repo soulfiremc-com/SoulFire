@@ -4,6 +4,7 @@ import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { PovInputEvent_Kind as Kind, PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -129,13 +130,13 @@ export default {
     }).pipe(
       Effect.ensuring(
         eventually(bot.closeContainer(), "5 seconds").pipe(
-          Effect.ignore,
+          cleanupAfterTest,
           Effect.andThen(
-            rcon(`clear ${BOT_NAME} minecraft:emerald 3`, { check: false }).pipe(Effect.ignore),
+            rcon(`clear ${BOT_NAME} minecraft:emerald 3`, { check: false }).pipe(cleanupAfterTest),
           ),
           Effect.andThen(
             rcon(`kill @e[type=minecraft:villager,tag=${TAG}]`, { check: false }).pipe(
-              Effect.ignore,
+              cleanupAfterTest,
             ),
           ),
         ),

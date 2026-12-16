@@ -3,6 +3,8 @@ import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { BotTaskService, BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect, Stream } from "effect";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -200,8 +202,8 @@ export default {
               rcon("fill 864 63 0 868 63 4 air"),
               rcon("forceload remove 864 0"),
             ])
-              yield* cleanup.pipe(Effect.ignore);
-            yield* rcon(`difficulty ${previousDifficulty}`).pipe(Effect.orDie);
+              yield* cleanup.pipe(cleanupAfterTest);
+            yield* rcon(`difficulty ${previousDifficulty}`).pipe(requireWorldReset);
           }),
         ),
       );

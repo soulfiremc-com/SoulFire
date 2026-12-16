@@ -1,6 +1,14 @@
 import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
+import {
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+} from "../harness.ts";
 
 const TAG = "sf_e2e_use_item_shield";
 const REGEN = "natural_health_regeneration";
@@ -16,22 +24,24 @@ export default {
         const ruleText = yield* rcon(`gamerule ${REGEN}`);
         const original = /\b(true|false)\s*$/u.exec(ruleText)?.[1];
         yield* check(original !== undefined, "The regeneration rule could not be read");
-        yield* Effect.addFinalizer(() => rcon(`gamerule ${REGEN} ${original}`).pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() =>
+          rcon(`gamerule ${REGEN} ${original}`).pipe(cleanupAfterTest),
+        );
         yield* rcon(`gamerule ${REGEN} false`);
         yield* rcon("forceload add 3648 0 3679 31");
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
-            yield* bot.releaseItem().pipe(Effect.ignore);
+            yield* bot.releaseItem().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
             yield* rcon(`effect give ${BOT_NAME} instant_health 1 10 true`, { check: false });
             yield* rcon(`item replace entity ${BOT_NAME} weapon.offhand with air`, {
               check: false,
             });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 3648 63 0 3679 66 31 air", { check: false });
             yield* rcon("forceload remove 3648 0 3679 31", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3648 63 0 3679 63 31 stone");
         yield* rcon(`gamemode creative ${BOT_NAME}`);

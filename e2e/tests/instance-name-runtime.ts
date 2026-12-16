@@ -1,6 +1,6 @@
 import { CommandService } from "@soulfiremc/sdk/generated/soulfire/command_pb";
 import { Effect } from "effect";
-import { randomUuid, CheckFailed, check, type E2ETest } from "../harness.ts";
+import { cleanupAfterTest, randomUuid, CheckFailed, check, type E2ETest } from "../harness.ts";
 
 export default {
   name: "instance-name-runtime",
@@ -46,7 +46,7 @@ export default {
         Effect.ensuring(
           instance
             .updateMetadata({ meta: { case: "friendlyName", value: originalName } })
-            .pipe(Effect.ignore),
+            .pipe(cleanupAfterTest),
         ),
       );
     }),

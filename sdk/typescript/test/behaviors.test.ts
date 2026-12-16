@@ -71,6 +71,18 @@ describe("Effect behavior combinators", () => {
     }),
   );
 
+  effectTest("reports a failed finalizer through the behavior error channel", () =>
+    Effect.gen(function* () {
+      const error = new SoulFireBehaviorError({ behavior: "cleanup", message: "failed" });
+      const behavior = cleanup(
+        defineBehavior(() => Effect.succeed(1)),
+        defineBehavior(() => Effect.fail(error)),
+      );
+      const failure = yield* Effect.flip(behavior.run(effectBot));
+      expect(failure).toBe(error);
+    }),
+  );
+
   effectTest("runs cleanup when the primary behavior fails", () =>
     Effect.gen(function* () {
       let cleaned = false;

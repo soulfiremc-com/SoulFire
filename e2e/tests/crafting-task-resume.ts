@@ -6,6 +6,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -37,13 +38,13 @@ export default {
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             yield* rcon(`clear ${BOT_NAME}`, { check: false });
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
             yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 });
             yield* rcon("data modify block 4039 64 10 Items set value []", { check: false });
             yield* rcon("fill 4038 63 7 4055 66 11 air", { check: false });
             for (const x of forced) yield* rcon(`forceload remove ${x} 0 ${x + 15} 15`);
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4038 63 7 4055 63 11 stone");
         yield* rcon("setblock 4039 64 8 crafting_table");
@@ -74,7 +75,7 @@ export default {
                 4,
                 table ? { station: TABLE } : {},
               );
-              yield* Effect.addFinalizer(() => craft.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() => craft.cancel("test cleanup").pipe(cleanupAfterTest));
               yield* eventually(
                 bot
                   .inventoryState()
@@ -95,7 +96,7 @@ export default {
                 fuel: { itemIds: ["minecraft:coal"] },
                 ...URGENT,
               });
-              yield* Effect.addFinalizer(() => smelt.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() => smelt.cancel("test cleanup").pipe(cleanupAfterTest));
               yield* eventually(
                 craft
                   .refresh()
@@ -132,7 +133,7 @@ export default {
                 URGENT,
               );
               yield* Effect.addFinalizer(() =>
-                diversion.cancel("test cleanup").pipe(Effect.ignore),
+                diversion.cancel("test cleanup").pipe(cleanupAfterTest),
               );
               yield* eventually(
                 craft

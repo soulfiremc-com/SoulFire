@@ -1,6 +1,6 @@
 import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
+import { cleanupAfterTest, BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
 
 // The beat-game bot pours water at its feet against an enderman: it selects
 // the bucket, looks straight down, and uses it with tick retries. This checks
@@ -16,7 +16,7 @@ export default {
         const difficulty = /is (\w+)\s*$/u.exec(difficultyText)?.[1]?.toLowerCase();
         yield* check(difficulty !== undefined, "The difficulty could not be read");
         yield* Effect.addFinalizer(() =>
-          rcon(`difficulty ${difficulty}`, { check: false }).pipe(Effect.ignore),
+          rcon(`difficulty ${difficulty}`, { check: false }).pipe(cleanupAfterTest),
         );
         yield* rcon("difficulty easy");
         yield* rcon("forceload add 4096 0 4127 31");
@@ -26,10 +26,10 @@ export default {
               check: false,
             });
             yield* rcon(`clear ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 4096 63 0 4127 70 31 air", { check: false });
             yield* rcon("forceload remove 4096 0 4127 31", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4096 63 0 4127 70 31 air");
         yield* rcon("fill 4096 63 0 4127 63 31 end_stone");

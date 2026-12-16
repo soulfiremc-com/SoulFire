@@ -2,6 +2,7 @@ import { Code } from "@connectrpc/connect";
 import { Effect, Result, Schedule } from "effect";
 import { BotService, ClickType } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -274,13 +275,13 @@ export default {
       yield* bot.closeContainer();
       return undefined;
     }).pipe(
-      Effect.ensuring(bot.closeContainer().pipe(Effect.ignore)),
-      Effect.ensuring(rcon(`gamemode survival ${BOT_NAME}`).pipe(Effect.ignore)),
+      Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest)),
+      Effect.ensuring(rcon(`gamemode survival ${BOT_NAME}`).pipe(cleanupAfterTest)),
       Effect.ensuring(
         rcon(
           'kill @e[type=item,x=1776,y=62,z=-8,dx=32,dy=8,dz=16,nbt={Item:{id:"minecraft:nether_star"}}]',
           { check: false },
-        ).pipe(Effect.ignore),
+        ).pipe(cleanupAfterTest),
       ),
     ),
 } satisfies E2ETest;

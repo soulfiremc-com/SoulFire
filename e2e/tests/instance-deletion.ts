@@ -5,6 +5,7 @@ import { rpcStream, type SoulFireClient, type SoulFireInstance } from "@soulfire
 import { ScriptService } from "@soulfiremc/sdk/generated/soulfire/script_pb";
 import { Cause, Effect, FileSystem, Path, Queue, Stream } from "effect";
 import {
+  cleanupAfterTest,
   call,
   randomUuid,
   CheckFailed,
@@ -90,7 +91,7 @@ export default {
             const name = `Delete_${suffix}`;
             const instance = yield* Effect.acquireRelease(
               client.getOrCreateInstance(`e2e-delete-${suffix}`),
-              (created) => created.delete().pipe(Effect.ignore),
+              (created) => created.delete().pipe(cleanupAfterTest),
             );
             for (const namespace of settings) {
               for (const entry of namespace.entries) {

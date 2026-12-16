@@ -7,6 +7,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -27,12 +28,12 @@ export default {
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 3664 63 0 3711 63 15 air", { check: false });
             yield* rcon("forceload remove 3664 0 3711 15", { check: false });
             yield* rcon("forceload remove 3900 8", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("forceload add 3900 8");
         yield* rcon("fill 3664 63 0 3711 63 15 stone");
@@ -81,7 +82,7 @@ export default {
           const before = yield* health;
           yield* check((yield* arrows) === 8, "The arrow fixture was not ready");
           const task = yield* bot.tasks.rangedAttack(target, { maximumShots: 1, strafe: false });
-          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
           yield* eventually(
             bot.world
               .player()
@@ -103,7 +104,7 @@ export default {
             });
             const activeDiversion = diversion;
             yield* Effect.addFinalizer(() =>
-              activeDiversion.cancel("test cleanup").pipe(Effect.ignore),
+              activeDiversion.cancel("test cleanup").pipe(cleanupAfterTest),
             );
             yield* eventually(
               task

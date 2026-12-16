@@ -4,7 +4,17 @@ import {
   BotTaskStatus,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon, required } from "../harness.ts";
+import {
+  requireWorldReset,
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+  required,
+} from "../harness.ts";
 
 export default {
   name: "provider-cleanup-handoff",
@@ -24,7 +34,7 @@ export default {
             yield* bot.selectHotbar(0);
             yield* rcon("fill 4260 63 4 4278 64 12 air");
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -102,15 +112,17 @@ export default {
                 let fishing: Effect.Success<ReturnType<typeof startFishing>>;
                 if (suspended) {
                   task = yield* startProvider(BotTaskConflictPolicy.REJECT);
-                  yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+                  yield* Effect.addFinalizer(() =>
+                    task.cancel("test cleanup").pipe(cleanupAfterTest),
+                  );
                   fishing = yield* startFishing();
                   yield* Effect.addFinalizer(() =>
-                    fishing.cancel("test cleanup").pipe(Effect.ignore),
+                    fishing.cancel("test cleanup").pipe(cleanupAfterTest),
                   );
                 } else {
                   fishing = yield* startFishing();
                   yield* Effect.addFinalizer(() =>
-                    fishing.cancel("test cleanup").pipe(Effect.ignore),
+                    fishing.cancel("test cleanup").pipe(cleanupAfterTest),
                   );
                   // A queued task should capture selection after its owner restores slot 0.
                   if (completes) {
@@ -118,7 +130,9 @@ export default {
                     yield* observeHook;
                   }
                   task = yield* startProvider(BotTaskConflictPolicy.QUEUE);
-                  yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+                  yield* Effect.addFinalizer(() =>
+                    task.cancel("test cleanup").pipe(cleanupAfterTest),
+                  );
                 }
                 yield* check(
                   (yield* task.refresh()).status ===

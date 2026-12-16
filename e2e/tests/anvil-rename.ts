@@ -3,6 +3,7 @@ import { PovService, PovInputEvent_Kind } from "@soulfiremc/sdk/generated/soulfi
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -215,5 +216,5 @@ export default {
         ),
         "5 seconds",
       );
-    }).pipe(Effect.ensuring(bot.closeContainer().pipe(Effect.ignore))),
+    }).pipe(Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest))),
 } satisfies E2ETest;

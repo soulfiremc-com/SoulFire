@@ -11,6 +11,8 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect, Stream } from "effect";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -35,7 +37,7 @@ export default {
             yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 });
             yield* rcon("fill 4260 63 4 4278 63 12 air");
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -165,7 +167,9 @@ export default {
               goals.block({ x: Math.floor(later.x), y: 64, z: Math.floor(later.z) }),
               { conflictPolicy: BotTaskConflictPolicy.REJECT },
             );
-            yield* Effect.addFinalizer(() => sentinel.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() =>
+              sentinel.cancel("test cleanup").pipe(cleanupAfterTest),
+            );
             const terminal = yield* sentinel.wait({ call: { timeoutMs: 5000 } });
             yield* check(
               terminal.status === BotTaskStatus.COMPLETED,

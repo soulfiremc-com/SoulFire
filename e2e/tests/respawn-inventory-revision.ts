@@ -1,7 +1,16 @@
 import { Code } from "@connectrpc/connect";
 import { InventoryService } from "@soulfiremc/sdk/generated/soulfire/inventory_pb";
-import { Config, Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, rcon, expectRejected } from "../harness.ts";
+import { Effect } from "effect";
+import {
+  minecraftPort,
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  rcon,
+  expectRejected,
+} from "../harness.ts";
 import { nativeInput } from "../native-input.ts";
 
 const NAME = "FleetE2EA";
@@ -15,15 +24,12 @@ export default {
           !(yield* rcon("list")).includes(NAME),
           "The respawn fixture bot is already online",
         );
-        const port = yield* Config.String("SOULFIRE_E2E_MINECRAFT_PORT").pipe(
-          Config.withDefault("25566"),
-          Effect.orDie,
-        );
+        const port = yield* minecraftPort;
         const instance = yield* Effect.acquireRelease(
           client.getOrCreateInstance("e2e-respawn-revision", {
             server: `127.0.0.1:${port}`,
           }),
-          (owned) => owned.delete().pipe(Effect.ignore),
+          (owned) => owned.delete().pipe(cleanupAfterTest),
         );
         for (const namespace of [
           "auto-eat",
@@ -49,13 +55,13 @@ export default {
           Effect.gen(function* () {
             yield* eventually(
               Effect.gen(function* () {
-                if ((yield* bot.world.player()).dead) yield* bot.respawn().pipe(Effect.ignore);
+                if ((yield* bot.world.player()).dead) yield* bot.respawn().pipe(cleanupAfterTest);
                 yield* check(!(yield* bot.world.player()).dead, "Cleanup respawn did not complete");
               }),
               "15 seconds",
               "100 millis",
             );
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${NAME}`);
             yield* rcon(`clear ${NAME}`, { check: false });
             yield* rcon(`effect clear ${NAME}`, { check: false });
@@ -80,7 +86,7 @@ export default {
             yield* bot.stop();
             yield* rcon("fill 4260 63 4 4268 63 12 air");
             if (forced) yield* rcon("forceload remove 4256 0");
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         const initial = yield* bot.world.player();
         yield* check(

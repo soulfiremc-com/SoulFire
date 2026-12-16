@@ -1,6 +1,7 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -68,7 +69,7 @@ export default {
             yield* rcon("setblock 4263 64 8 air", { check: false });
             yield* rcon("fill 4262 63 7 4266 63 9 air");
             if (forced) yield* rcon("forceload remove 4256 0");
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4262 63 7 4266 63 9 stone");
         yield* rcon(`gamemode creative ${BOT_NAME}`);

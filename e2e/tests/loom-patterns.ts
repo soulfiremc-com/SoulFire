@@ -1,6 +1,7 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -23,7 +24,7 @@ export default {
         client
           .instance(bot.instanceId)
           .getOrCreateBot("E2ERegistryPeer", { readyTimeoutMs: 30_000 }),
-        (peer) => peer.stop().pipe(Effect.ignore),
+        (peer) => peer.stop().pipe(cleanupAfterTest),
       );
       yield* bot.inventory.open({ x: 721, y: 64, z: 0 });
       yield* check(
@@ -81,5 +82,5 @@ export default {
         ),
         "5 seconds",
       );
-    }).pipe(Effect.scoped, Effect.ensuring(bot.closeContainer().pipe(Effect.ignore))),
+    }).pipe(Effect.scoped, Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest))),
 } satisfies E2ETest;

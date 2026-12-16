@@ -7,6 +7,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect, Number as EffectNumber } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -99,7 +100,7 @@ export default {
           Effect.gen(function* () {
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
             yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         for (const logs of [16, 64]) {
           yield* Effect.scoped(
@@ -112,7 +113,7 @@ export default {
                 idempotencyKey: randomUuid(),
               };
               const craft = yield* bot.tasks.craft(recipe.recipeId, 16, options);
-              yield* Effect.addFinalizer(() => craft.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() => craft.cancel("test cleanup").pipe(cleanupAfterTest));
               for (const completed of logs === 16 ? [3, 8] : [3]) {
                 yield* eventually(
                   craft
@@ -129,7 +130,9 @@ export default {
                   "10 millis",
                 );
                 const guard = yield* guardAt({ x: 0, y: 64, z: 0 });
-                yield* Effect.addFinalizer(() => guard.cancel("test cleanup").pipe(Effect.ignore));
+                yield* Effect.addFinalizer(() =>
+                  guard.cancel("test cleanup").pipe(cleanupAfterTest),
+                );
                 yield* waitStatus(craft, BotTaskStatus.SUSPENDED);
                 const menu = yield* bot.inventoryState();
                 yield* check(
@@ -173,7 +176,7 @@ export default {
             yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 });
             yield* rcon("fill 4208 63 0 4239 66 15 air", { check: false });
             for (const x of forced) yield* rcon(`forceload remove ${x} 0 ${x + 15} 15`);
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4208 63 0 4239 63 15 stone");
         yield* rcon("setblock 4215 64 8 crafting_table");
@@ -187,7 +190,7 @@ export default {
                 station: TABLE,
                 reconnectPolicy: BotTaskReconnectPolicy.PAUSE_AND_RESUME,
               });
-              yield* Effect.addFinalizer(() => craft.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() => craft.cancel("test cleanup").pipe(cleanupAfterTest));
               yield* eventually(
                 bot
                   .inventoryState()
@@ -207,7 +210,7 @@ export default {
                 URGENT,
               );
               yield* Effect.addFinalizer(() =>
-                diversion.cancel("test cleanup").pipe(Effect.ignore),
+                diversion.cancel("test cleanup").pipe(cleanupAfterTest),
               );
               yield* eventually(
                 bot
@@ -235,7 +238,7 @@ export default {
                 },
                 true,
               );
-              yield* Effect.addFinalizer(() => guard.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() => guard.cancel("test cleanup").pipe(cleanupAfterTest));
               yield* waitStatus(craft, BotTaskStatus.SUSPENDED);
               yield* check(
                 Number((yield* craft.refresh()).progress?.current ?? 0) === 0,

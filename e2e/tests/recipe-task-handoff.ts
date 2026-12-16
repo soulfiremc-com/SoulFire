@@ -5,6 +5,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -25,12 +26,12 @@ export default {
         yield* rcon("forceload add 3808 0 3855 15");
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 3808 63 0 3855 66 15 air", { check: false });
             yield* rcon("forceload remove 3808 0 3855 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3808 63 0 3855 63 15 stone");
         yield* rcon(`gamemode creative ${BOT_NAME}`);
@@ -63,7 +64,7 @@ export default {
           1,
           { station: STAND, priority: BotTaskPriority.HIGH },
         );
-        yield* Effect.addFinalizer(() => owner.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => owner.cancel("test cleanup").pipe(cleanupAfterTest));
         yield* eventually(
           rcon("data get block 3819 64 8 BrewTime").pipe(
             Effect.flatMap((text) =>
@@ -97,7 +98,7 @@ export default {
                     1,
                     { ...options, station: STAND },
                   );
-          yield* Effect.addFinalizer(() => queued.cancel("test cleanup").pipe(Effect.ignore));
+          yield* Effect.addFinalizer(() => queued.cancel("test cleanup").pipe(cleanupAfterTest));
           yield* eventually(
             queued
               .refresh()
@@ -139,7 +140,7 @@ export default {
           "Vanilla did not deliver the brewed potion",
         );
         const craft = yield* bot.tasks.craft(recipe.recipeId);
-        yield* Effect.addFinalizer(() => craft.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => craft.cancel("test cleanup").pipe(cleanupAfterTest));
         const crafted = yield* craft.result({ call: { timeoutMs: 10_000 } });
         yield* check(
           crafted.crafted === 1 && crafted.result?.itemId === "minecraft:oak_planks",
@@ -149,7 +150,7 @@ export default {
           station: FURNACE,
           fuel: { itemIds: ["minecraft:coal"] },
         });
-        yield* Effect.addFinalizer(() => smelt.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => smelt.cancel("test cleanup").pipe(cleanupAfterTest));
         const smelted = yield* smelt.result({ call: { timeoutMs: 20_000 } });
         yield* check(
           smelted.outputs.some(

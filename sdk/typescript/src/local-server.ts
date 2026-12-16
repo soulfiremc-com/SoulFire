@@ -313,7 +313,7 @@ function stopChild(child: ChildProcessWithoutNullStreams): Effect.Effect<void> {
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
-function createRootApiToken(secretKey: Buffer): Effect.Effect<string> {
+function createRootApiToken(secretKey: Buffer): Effect.Effect<string, SoulFireOperationError> {
   return Effect.gen(function* () {
     // The local server validates token timestamps against its wall clock.
     const issuedAt = Math.floor(DateTime.toEpochMillis(DateTime.nowUnsafe()) / 1000);
@@ -328,10 +328,7 @@ function createRootApiToken(secretKey: Buffer): Effect.Effect<string> {
     const unsignedToken = `${header}.${claims}`;
     const signature = createHmac("sha256", secretKey).update(unsignedToken).digest("base64url");
     return `${unsignedToken}.${signature}`;
-  }).pipe(
-    // Plain JSON values always encode; a failure here is a defect, as the sync encoder threw before.
-    Effect.orDie,
-  );
+  }).pipe(Effect.mapError((cause) => operationError("install.token", cause)));
 }
 
 function installIO<A>(

@@ -1,5 +1,13 @@
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
+import {
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+} from "../harness.ts";
 
 export default {
   name: "auto-totem",
@@ -68,7 +76,7 @@ export default {
           ((yield* bot.info()).liveState?.health ?? 0) > 0,
           "The totem did not save the bot",
         );
-      }).pipe(Effect.ensuring(task.cancel().pipe(Effect.ignore)));
+      }).pipe(Effect.ensuring(task.cancel().pipe(cleanupAfterTest)));
     }).pipe(
       Effect.ensuring(
         Effect.gen(function* () {
@@ -80,7 +88,7 @@ export default {
             rcon("fill 864 63 0 868 63 4 air"),
             rcon("forceload remove 864 0"),
           ])
-            yield* cleanup.pipe(Effect.ignore);
+            yield* cleanup.pipe(cleanupAfterTest);
         }),
       ),
     ),

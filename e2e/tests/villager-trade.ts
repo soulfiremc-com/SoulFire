@@ -2,6 +2,7 @@ import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -218,15 +219,15 @@ export default {
         bot
           .closeContainer()
           .pipe(
-            Effect.ignore,
+            cleanupAfterTest,
             Effect.andThen(
               rcon(`effect clear ${BOT_NAME} minecraft:hero_of_the_village`, { check: false }).pipe(
-                Effect.ignore,
+                cleanupAfterTest,
               ),
             ),
             Effect.andThen(
               rcon(`kill @e[type=minecraft:villager,tag=${TAG}]`, { check: false }).pipe(
-                Effect.ignore,
+                cleanupAfterTest,
               ),
             ),
           ),

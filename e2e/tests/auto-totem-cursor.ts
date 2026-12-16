@@ -1,6 +1,14 @@
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
+import {
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+} from "../harness.ts";
 
 const nativeItem = (slot: string, item: string) =>
   rcon(`execute if items entity ${BOT_NAME} ${slot} minecraft:${item}`, {
@@ -115,7 +123,7 @@ export default {
               if (task) yield* task.cancel();
               yield* plugin(false);
               yield* bot.closeContainer();
-            }).pipe(Effect.ignore),
+            }).pipe(cleanupAfterTest),
           ),
         );
       }
@@ -129,7 +137,7 @@ export default {
             rcon("fill 864 63 0 868 63 4 air"),
             rcon("forceload remove 864 0"),
           ])
-            yield* cleanup.pipe(Effect.ignore);
+            yield* cleanup.pipe(cleanupAfterTest);
         }),
       ),
     );

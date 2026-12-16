@@ -1,6 +1,8 @@
 import { FarmCompletionReason } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   encodeJson,
   BOT_NAME,
   check,
@@ -23,7 +25,7 @@ export default {
             yield* bot.selectHotbar(0);
             yield* rcon("fill 4260 63 4 4278 64 12 air");
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -75,7 +77,7 @@ export default {
                 maximumHarvests,
                 replant: name !== "no-replant",
               });
-              yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
               const result = yield* task.result({ call: { timeoutMs: 15_000 } });
               yield* check(
                 result.reason ===

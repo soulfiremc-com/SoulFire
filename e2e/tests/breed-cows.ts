@@ -3,7 +3,16 @@
 // on the server. Before #1019 the task looked for age 0, found no pair, and this test failed.
 import { BreedCompletionReasonSchema } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, enumName, eventually, placeBot, rcon } from "../harness.ts";
+import {
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  enumName,
+  eventually,
+  placeBot,
+  rcon,
+} from "../harness.ts";
 
 /** The pen's centre, where the bot stands (feet). */
 const CENTER = { x: 200, y: 64, z: 0 };
@@ -20,7 +29,7 @@ export default {
     const pen = `x=${x - HALF},y=${y - 1},z=${z - HALF},dx=${2 * HALF},dy=3,dz=${2 * HALF}`;
     const removeCows = rcon(`kill @e[type=minecraft:cow,${pen}]`, { check: false });
     const cleanUp = Effect.andThen(removeCows, rcon(`clear ${BOT_NAME}`, { check: false })).pipe(
-      Effect.ignore,
+      cleanupAfterTest,
     );
 
     return Effect.gen(function* () {

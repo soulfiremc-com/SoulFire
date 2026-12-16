@@ -2,6 +2,7 @@ import { rpcStream } from "@soulfiremc/sdk";
 import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -172,5 +173,5 @@ export default {
         ),
         "5 seconds",
       );
-    }).pipe(Effect.ensuring(eventually(bot.closeContainer(), "5 seconds").pipe(Effect.ignore))),
+    }).pipe(Effect.ensuring(eventually(bot.closeContainer(), "5 seconds").pipe(cleanupAfterTest))),
 } satisfies E2ETest;

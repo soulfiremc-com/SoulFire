@@ -11,7 +11,7 @@ import {
   overworldDayTime,
   type BeatGameBlockSelector,
   type BeatGameDriver,
-  type BeatGameDriverError,
+  BeatGameDriverError,
   type BeatGameEntitySelector,
   type BeatGameError,
   type BeatGameEvent,
@@ -275,6 +275,21 @@ interface SmokePathOutcome {
   readonly cause?: string;
 }
 
+const diagnosticError = (operation: string) => (cause: unknown) =>
+  new BeatGameDriverError({
+    operation,
+    retryable: false,
+    message: "Smoke driver diagnostics failed",
+    cause,
+  });
+
+function reportCleanup<E, R>(operation: Effect.Effect<unknown, E, R>) {
+  return operation.pipe(
+    Effect.asVoid,
+    Effect.catch((cause) => Effect.logDebug("Smoke cleanup failed", cause)),
+  );
+}
+
 const program = Effect.scoped(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -420,8 +435,8 @@ const program = Effect.scoped(
         soulfire
           .stopLocalServer()
           .pipe(
-            Effect.ignore,
-            Effect.andThen(fs.remove(soulfireProcessFile, { force: true }).pipe(Effect.ignore)),
+            reportCleanup,
+            Effect.andThen(fs.remove(soulfireProcessFile, { force: true }).pipe(reportCleanup)),
           ),
       );
       return { dedicatedJar, javaPath, soulfire };
@@ -569,7 +584,7 @@ const program = Effect.scoped(
       Stream.tapError((cause) =>
         record("task-progress-watch-failed", {
           cause: String(cause),
-        }).pipe(Effect.ignore),
+        }).pipe(reportCleanup),
       ),
       Stream.retry(Schedule.spaced(Duration.seconds(1))),
       Stream.runForEach((event) => {
@@ -735,7 +750,10 @@ const program = Effect.scoped(
     // their records with the services of this run.
     const smokeServices = yield* Effect.context<SmokeServices>();
     const recordDriverEvent = (kind: string, value: Readonly<Record<string, unknown>>) =>
-      record(kind, value).pipe(Effect.provide(smokeServices));
+      record(kind, value).pipe(
+        Effect.provide(smokeServices),
+        Effect.mapError(diagnosticError(kind)),
+      );
     if (joinedPlayer.dead) {
       yield* record("bot-chunks-deferred", {
         radiusChunks: 4,
@@ -746,7 +764,7 @@ const program = Effect.scoped(
       yield* record("bot-chunks-ready", { radiusChunks: 4 });
     }
     yield* Fiber.interrupt(startupAirGuard);
-    yield* bot.resetMovement().pipe(Effect.ignore);
+    yield* bot.resetMovement().pipe(reportCleanup);
     if (fixture.mode === "controlled") {
       const corridorSample = yield* Effect.forEach(
         [-1, 0, 1, 8, 15, 16, 31, 32, 47, 48, 63, 64].map((offset) => ({
@@ -865,9 +883,11 @@ const program = Effect.scoped(
                 origin: trace.origin,
                 ...details,
                 policy,
-              }).pipe(Effect.orDie);
+              });
               yield* execute();
-              const player = yield* bot.world.player().pipe(Effect.orDie);
+              const player = yield* bot.world
+                .player()
+                .pipe(Effect.mapError(diagnosticError("player")));
               const completedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
               lastPathOutcome = {
                 pathId,
@@ -889,7 +909,7 @@ const program = Effect.scoped(
                 ...details,
                 playerPosition: player.position,
                 playerVelocity: player.velocity,
-              }).pipe(Effect.orDie);
+              });
             }).pipe(
               Effect.onExit((exit) => {
                 if (Exit.isSuccess(exit)) {
@@ -922,7 +942,7 @@ const program = Effect.scoped(
                   owner,
                   ...details,
                   ...failure,
-                }).pipe(Effect.orDie);
+                });
               }),
               Effect.ensuring(
                 Effect.sync(() => {
@@ -947,7 +967,7 @@ const program = Effect.scoped(
               recordDriverEvent("inventory-observed", {
                 revision: observation.inventory.revision,
                 counts: observation.inventory.counts,
-              }).pipe(Effect.orDie),
+              }),
             );
           }
           const vitals = {
@@ -968,7 +988,7 @@ const program = Effect.scoped(
               recordDriverEvent("player-vitals-observed", {
                 ...vitals,
                 position: observation.player.position,
-              }).pipe(Effect.orDie),
+              }),
             );
           }
           return Effect.all(effects, {
@@ -983,7 +1003,7 @@ const program = Effect.scoped(
             recordDriverEvent("recipes-observed", {
               resultItemId,
               recipes,
-            }).pipe(Effect.orDie),
+            }),
           ),
         ),
       canCraft: (recipeId: string, count: number) =>
@@ -993,7 +1013,7 @@ const program = Effect.scoped(
               recipeId,
               count,
               craftability,
-            }).pipe(Effect.orDie),
+            }),
           ),
         ),
       queryBlocks: (query: Parameters<typeof baseDriver.queryBlocks>[0]) =>
@@ -1006,7 +1026,7 @@ const program = Effect.scoped(
                   resultCount: blocks.length,
                   resultsTruncated: blocks.length > debugBlockQueryResultLimit,
                   blocks: blocks.slice(0, debugBlockQueryResultLimit),
-                }).pipe(Effect.orDie)
+                })
               : Effect.void,
           ),
         ),
@@ -1014,7 +1034,7 @@ const program = Effect.scoped(
         baseDriver.queryEntities(query).pipe(
           Effect.tap((entities) =>
             json(query.selector).pipe(
-              Effect.orDie,
+              Effect.mapError(diagnosticError("selector")),
               Effect.flatMap((selectorKey) => {
                 const fingerprint = [...entities]
                   .toSorted((left, right) => left.networkId - right.networkId)
@@ -1034,7 +1054,7 @@ const program = Effect.scoped(
                   return Effect.void;
                 }
                 observedEntityFingerprints.set(selectorKey, fingerprint);
-                return recordDriverEvent("entity-query", { query, entities }).pipe(Effect.orDie);
+                return recordDriverEvent("entity-query", { query, entities });
               }),
             ),
           ),
@@ -1051,7 +1071,7 @@ const program = Effect.scoped(
             },
             query,
             result,
-          }).pipe(Effect.orDie);
+          });
           return result;
         }),
       pathfind: (
@@ -1100,7 +1120,7 @@ const program = Effect.scoped(
               task,
               policy,
               execution,
-            }).pipe(Effect.orDie);
+            });
             return yield* baseDriver.runTask(task, policy, execution).pipe(
               Effect.onExit((exit) => {
                 const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
@@ -1113,7 +1133,7 @@ const program = Effect.scoped(
                     owner,
                     task,
                     result: exit.value,
-                  }).pipe(Effect.orDie);
+                  });
                 }
                 const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
                 return recordDriverEvent(`task-${status}`, {
@@ -1124,7 +1144,7 @@ const program = Effect.scoped(
                   owner,
                   task,
                   ...debugExitFailure(exit),
-                }).pipe(Effect.orDie);
+                });
               }),
             );
           });
@@ -1143,7 +1163,7 @@ const program = Effect.scoped(
               fiberId,
               owner,
               action,
-            }).pipe(Effect.orDie);
+            });
             return yield* baseDriver.act(action).pipe(
               Effect.onExit((exit) => {
                 const completedAt = DateTime.formatIso(DateTime.nowUnsafe());
@@ -1155,7 +1175,7 @@ const program = Effect.scoped(
                     durationMs: elapsedMilliseconds(startedAt, completedAt),
                     owner,
                     action,
-                  }).pipe(Effect.orDie);
+                  });
                 }
                 const status = Exit.hasInterrupts(exit) ? "interrupted" : "failed";
                 return recordDriverEvent(`primitive-${status}`, {
@@ -1166,7 +1186,7 @@ const program = Effect.scoped(
                   owner,
                   action,
                   ...debugExitFailure(exit),
-                }).pipe(Effect.orDie);
+                });
               }),
             );
           });
@@ -1774,7 +1794,7 @@ const program = Effect.scoped(
         Effect.timeout(run, Duration.millis(timeoutMs + 5 * 60_000)),
       ),
     Effect.tapCause((cause) =>
-      record("smoke-failed", { cause: String(cause) }).pipe(Effect.ignore),
+      record("smoke-failed", { cause: String(cause) }).pipe(reportCleanup),
     ),
   ),
 );
@@ -2067,12 +2087,12 @@ const startMinecraftFixture = Effect.gen(function* () {
         ? Effect.void
         : Effect.all(
             [
-              docker(["rm", "--force", managedContainerName]).pipe(Effect.ignore),
+              docker(["rm", "--force", managedContainerName]).pipe(reportCleanup),
               FileSystem.FileSystem.pipe(
                 Effect.flatMap((fs) =>
                   fs.remove(managedDataDirectory, { recursive: true, force: true }),
                 ),
-                Effect.ignore,
+                reportCleanup,
               ),
             ],
             { discard: true, concurrency: 1 },
@@ -2093,13 +2113,13 @@ function stopMinecraftFixture(
     if (logs._tag === "Success") {
       yield* minecraftLog
         .append(`${logs.success.stdout}${logs.success.stderr}`)
-        .pipe(Effect.ignore);
+        .pipe(reportCleanup);
     }
     if (fixture.managed && !fixtureConfiguration.keepContainer) {
-      yield* docker(["rm", "--force", fixture.containerName]).pipe(Effect.ignore);
+      yield* docker(["rm", "--force", fixture.containerName]).pipe(reportCleanup);
       if (fixture.dataDirectory !== undefined) {
         const dataDirectory = fixture.dataDirectory;
-        yield* fs.remove(dataDirectory, { recursive: true, force: true }).pipe(Effect.ignore);
+        yield* fs.remove(dataDirectory, { recursive: true, force: true }).pipe(reportCleanup);
       }
     }
   });
@@ -2471,7 +2491,7 @@ function controlEndEncounter(
           }
         });
       }),
-      Effect.ignore,
+      Effect.catch((error) => Effect.logDebug("End encounter monitor failed", error)),
       Effect.andThen(Effect.sleep(1000)),
     );
     return yield* Effect.forever(tick);
@@ -2604,7 +2624,7 @@ function guardStartupAir(bot: SoulFireBot): Effect.Effect<never> {
         ? bot.setMovement({ jump: true })
         : bot.resetMovement(),
     ),
-    Effect.ignore,
+    reportCleanup,
     Effect.andThen(Effect.sleep(100)),
   );
   return tick.pipe(Effect.forever);

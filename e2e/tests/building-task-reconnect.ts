@@ -8,6 +8,8 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Console, Effect } from "effect";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   randomUuid,
   encodeJson,
   BOT_NAME,
@@ -35,7 +37,7 @@ export default {
             yield* rcon("fill 4260 63 4 4278 64 12 air");
             yield* rcon("kill @e[type=item,x=4260,y=-200,z=4,dx=18,dy=300,dz=8]", { check: false });
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -92,7 +94,7 @@ export default {
                 idempotencyKey: randomUuid(),
               };
               const build = yield* bot.tasks.build(origin, blocks, options);
-              yield* Effect.addFinalizer(() => build.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() => build.cancel("test cleanup").pipe(cleanupAfterTest));
               const milestone = mixed ? 3 : 1;
               yield* eventually(
                 build
@@ -123,7 +125,7 @@ export default {
                   reconnectPolicy: BotTaskReconnectPolicy.PAUSE_AND_RESUME,
                 },
               );
-              yield* Effect.addFinalizer(() => guard.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() => guard.cancel("test cleanup").pipe(cleanupAfterTest));
               yield* eventually(
                 build
                   .refresh()

@@ -309,7 +309,7 @@ export class BotSession {
         yield* Effect.sleep(delay);
         if (Exit.isFailure(exit)) delay = Math.min(delay * 2, MAX_RECONNECT_DELAY_MS);
       }
-    }).pipe(Effect.orDie);
+    });
   }
 }
 

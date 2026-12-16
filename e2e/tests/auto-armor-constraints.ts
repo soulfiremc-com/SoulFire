@@ -1,6 +1,14 @@
 import { GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect, Number as EffectNumber } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
+import {
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+} from "../harness.ts";
 
 export default {
   name: "auto-armor-constraints",
@@ -156,7 +164,7 @@ export default {
           Effect.andThen(rcon(`gamemode creative ${BOT_NAME}`)),
           Effect.andThen(rcon("fill 864 63 0 868 63 4 air")),
           Effect.andThen(rcon("forceload remove 864 0")),
-          Effect.ignore,
+          cleanupAfterTest,
         ),
       ),
     ),

@@ -1,6 +1,7 @@
 import { BotService, SlotRegionType } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -107,5 +108,5 @@ export default {
       );
       yield* check(!(yield* toggle()).success, "An occupied crafter slot could be disabled");
       return undefined;
-    }).pipe(Effect.ensuring(bot.closeContainer().pipe(Effect.ignore))),
+    }).pipe(Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest))),
 } satisfies E2ETest;

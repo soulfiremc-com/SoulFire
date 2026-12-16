@@ -1,6 +1,8 @@
 import { SleepCompletionReason } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   BOT_NAME,
   check,
   type E2ETest,
@@ -29,7 +31,7 @@ export default {
             // Clearing one bed half breaks the other, which drops a bed into the shared fixture area.
             yield* rcon("kill @e[type=item,x=4260,y=-200,z=4,dx=18,dy=300,dz=8]", { check: false });
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -41,7 +43,7 @@ export default {
         yield* rcon(`gamemode creative ${BOT_NAME}`);
         yield* placeBot(bot, { x: 4262.5, y: 64, z: 8.5 }, -90);
         const missing = yield* bot.tasks.sleep({ searchRadius: 24 });
-        yield* Effect.addFinalizer(() => missing.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => missing.cancel("test cleanup").pipe(cleanupAfterTest));
         const noBed = yield* missing.result({ call: { timeoutMs: 5000 } });
         yield* check(
           noBed.reason === SleepCompletionReason.NO_BED_FOUND,
@@ -52,7 +54,7 @@ export default {
           waitUntilPossible: true,
           retryIntervalTicks: 100,
         });
-        yield* Effect.addFinalizer(() => waiting.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => waiting.cancel("test cleanup").pipe(cleanupAfterTest));
         yield* eventually(
           waiting
             .refresh()

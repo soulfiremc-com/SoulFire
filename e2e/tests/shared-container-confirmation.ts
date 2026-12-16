@@ -7,8 +7,10 @@ import {
   ContainerTransferTaskResultSchema,
   MaintainLoadoutTaskResultSchema,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { Config, Effect, Result } from "effect";
+import { Effect, Result } from "effect";
 import {
+  minecraftPort,
+  cleanupAfterTest,
   CheckFailed,
   check,
   type E2ETest,
@@ -46,15 +48,12 @@ export default {
           NAMES.every((name) => !online.includes(name)),
           "Fixture bots already online",
         );
-        const port = yield* Config.String("SOULFIRE_E2E_MINECRAFT_PORT").pipe(
-          Config.withDefault("25566"),
-          Effect.orDie,
-        );
+        const port = yield* minecraftPort;
         const instance = yield* Effect.acquireRelease(
           client.getOrCreateInstance("e2e-shared-container-confirm", {
             server: `127.0.0.1:${port}`,
           }),
-          (owned) => owned.delete().pipe(Effect.ignore),
+          (owned) => owned.delete().pipe(cleanupAfterTest),
         );
         for (const namespace of [
           "auto-eat",
@@ -84,7 +83,7 @@ export default {
           Effect.gen(function* () {
             for (const [index, bot] of bots.entries()) {
               const name = required(NAMES[index], "the bot name");
-              yield* bot.closeContainer().pipe(Effect.ignore);
+              yield* bot.closeContainer().pipe(cleanupAfterTest);
               yield* Effect.sleep("200 millis");
               yield* rcon(`gamemode creative ${name}`);
               yield* rcon(`clear ${name}`, { check: false });
@@ -113,7 +112,7 @@ export default {
             yield* rcon("setblock 4263 64 8 air", { check: false });
             yield* rcon("fill 4260 63 4 4268 63 12 air");
             if (forced) yield* rcon("forceload remove 4256 0");
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4260 63 4 4268 63 12 stone");
         yield* rcon("setblock 4263 64 8 chest");

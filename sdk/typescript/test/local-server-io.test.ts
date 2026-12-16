@@ -12,7 +12,7 @@ const services = { layer: Layer.merge(NodeServices.layer, Digest.layerWebCrypto)
 const temporaryDirectory = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   return yield* fs.makeTempDirectoryScoped({ prefix: "soulfire-io-" });
-}).pipe(Effect.orDie);
+});
 
 const onError = (cause: unknown) => operationError("install.download", cause);
 

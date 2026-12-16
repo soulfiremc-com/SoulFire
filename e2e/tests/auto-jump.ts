@@ -4,6 +4,7 @@ import { rpcStream } from "@soulfiremc/sdk";
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   check,
@@ -134,8 +135,8 @@ export default {
         ),
         Effect.ensuring(
           Effect.gen(function* () {
-            yield* enabled(false).pipe(Effect.ignore);
-            if (token) yield* input(false).pipe(Effect.ignore);
+            yield* enabled(false).pipe(cleanupAfterTest);
+            if (token) yield* input(false).pipe(cleanupAfterTest);
           }),
         ),
       );
@@ -153,7 +154,7 @@ export default {
             rcon("fill 2016 63 0 2020 63 4 air"),
             rcon("forceload remove 2016 0"),
           ])
-            yield* cleanup.pipe(Effect.ignore);
+            yield* cleanup.pipe(cleanupAfterTest);
         }),
       ),
     );

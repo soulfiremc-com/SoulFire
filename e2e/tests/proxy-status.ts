@@ -4,9 +4,16 @@ import { ValueSchema } from "@bufbuild/protobuf/wkt";
 import { rpcStream } from "@soulfiremc/sdk";
 import { ProxyProtoSchema, ProxyProto_Type } from "@soulfiremc/sdk/generated/soulfire/common_pb";
 import { ProxyCheckService } from "@soulfiremc/sdk/generated/soulfire/proxy-check_pb";
-import { Config, Effect, Record as EffectRecord, Stream } from "effect";
+import { Effect, Record as EffectRecord, Stream } from "effect";
 import { Socket } from "effect/socket";
-import { randomUuid, CheckFailed, check, type E2ETest } from "../harness.ts";
+import {
+  minecraftPort,
+  requireWorldReset,
+  randomUuid,
+  CheckFailed,
+  check,
+  type E2ETest,
+} from "../harness.ts";
 
 interface ProxyState {
   requests: number;
@@ -46,7 +53,12 @@ const relayConnect = Effect.fn("relayConnect")(
     });
     return yield* Effect.raceFirst(clientToUpstream, upstreamToClient);
   },
-  (effect) => effect.pipe(Effect.scoped, Effect.ignore),
+  (effect) =>
+    effect.pipe(
+      Effect.scoped,
+      Effect.asVoid,
+      Effect.catch((error) => Effect.logDebug("Proxy connection closed", error)),
+    ),
 );
 
 // Starts a local HTTP CONNECT proxy to the Minecraft server and returns its port.
@@ -67,18 +79,14 @@ export default {
   name: "proxy-status",
   run: ({ bot, client }) =>
     Effect.gen(function* () {
-      const result = yield* Config.String("SOULFIRE_E2E_MINECRAFT_PORT").pipe(
-        Config.withDefault("25566"),
-        Effect.orDie,
-      );
-      const targetPort = Number(result);
+      const targetPort = yield* minecraftPort;
       const state: ProxyState = { requests: 0, rejectConnection: false };
       const port = yield* startConnectProxy(targetPort, state);
       const instance = yield* Effect.acquireRelease(
         client.getOrCreateInstance(`Proxy status ${randomUuid().slice(0, 8)}`, {
           server: `127.0.0.1:${targetPort}`,
         }),
-        (created) => created.delete().pipe(Effect.orDie),
+        (created) => created.delete().pipe(requireWorldReset),
       );
       for (const [key, value] of EffectRecord.toEntries({
         "proxy-check-address": `127.0.0.1:${targetPort}`,

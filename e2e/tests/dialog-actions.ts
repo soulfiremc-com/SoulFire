@@ -1,6 +1,7 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect, Result } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   encodeJson,
   BOT_NAME,
@@ -236,9 +237,11 @@ export default {
     }).pipe(
       Effect.ensuring(
         rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(
-          Effect.ignore,
+          cleanupAfterTest,
           Effect.andThen(
-            rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(Effect.ignore),
+            rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(
+              cleanupAfterTest,
+            ),
           ),
         ),
       ),

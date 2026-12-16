@@ -67,6 +67,21 @@ export class CheckFailed extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
+/** Cleanup also runs when a bot has disconnected or a task has already finished. */
+export function cleanupAfterTest<R>(operation: Effect.Effect<unknown, TestError, R>) {
+  return operation.pipe(
+    Effect.asVoid,
+    Effect.catch((error) => Effect.logDebug("Optional test cleanup failed", error)),
+  );
+}
+
+/** A broken reset invalidates later tests. Finalizers cannot return a typed failure. */
+export function requireWorldReset<A, E, R>(operation: Effect.Effect<A, E, R>) {
+  return operation.pipe(
+    Effect.catch((cause) => Effect.die(new Error("Could not restore the test world", { cause }))),
+  );
+}
+
 export type TestError = CommandFailed | CheckFailed | SoulFireOperationError;
 
 /** The platform services tests may use: commands (`rcon`) and the file system. */
@@ -226,7 +241,10 @@ const IMAGE = "itzg/minecraft-server:2026.3.2-java25";
 export const MINECRAFT_VERSION = "26.3";
 
 /** Not 25565, so a server someone runs for play keeps its port. */
-const minecraftPort = Config.Port("SOULFIRE_E2E_MINECRAFT_PORT").pipe(Config.withDefault(25_566));
+export const minecraftPort = Config.Port("SOULFIRE_E2E_MINECRAFT_PORT").pipe(
+  Config.withDefault(25_566),
+  Effect.mapError((error) => CheckFailed.make({ message: error.message })),
+);
 /** A flat world of one air layer: nothing exists that a test didn't build. */
 const VOID_WORLD = '{"layers":[{"block":"minecraft:air","height":1}],"biome":"minecraft:the_void"}';
 /** First start downloads the server jar and generates the world. */
@@ -275,14 +293,14 @@ const publishedAddress = run("docker", ["port", CONTAINER, "25565/tcp"]).pipe(
   Effect.orElseSucceed(() => undefined),
 );
 
-export const stopMinecraft = run("docker", ["rm", "--force", CONTAINER]).pipe(Effect.ignore);
+export const stopMinecraft = run("docker", ["rm", "--force", CONTAINER]).pipe(cleanupAfterTest);
 
 export const saveMinecraftLog = (file: string) =>
   run("docker", ["logs", CONTAINER]).pipe(
     Effect.flatMap(({ stdout, stderr }) =>
       FileSystem.FileSystem.use((fs) => fs.writeFileString(file, stdout + stderr, { flag: "a" })),
     ),
-    Effect.ignore,
+    Effect.catch((error) => Effect.logDebug("Cannot save Minecraft log", error)),
   );
 
 /** Starts the server, or reuses the one left running by an earlier run (on the same port). */
@@ -476,7 +494,7 @@ export const startSoulFire = Effect.fn("startSoulFire")(function* (
   });
   const instance = yield* Effect.acquireRelease(
     soulfire.getOrCreateInstance(INSTANCE_NAME, { server: `${minecraft.host}:${minecraft.port}` }),
-    (i) => i.delete().pipe(Effect.ignore),
+    (i) => i.delete().pipe(cleanupAfterTest),
   );
   for (const [namespace, entries] of EffectRecord.toEntries(BOT_SETTINGS)) {
     for (const [key, v] of EffectRecord.toEntries(entries)) {

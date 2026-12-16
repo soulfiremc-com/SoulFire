@@ -44,6 +44,13 @@
     // Effect replaces throw, try/catch/finally and Promise chains. Allowed boundaries carry a
     // line exception with a reason.
     "effect-native/no-throw": "error",
+    "effect-native/no-get-or-throw": "error",
+    "effect-native/no-detached-fork": "error",
+    "effect-native/no-effect-ignore": "error",
+    "effect-native/no-effect-or-die": "error",
+    "effect-native/no-promise-race": "error",
+    "effect-native/no-promise-all-settled": "error",
+    "effect-native/no-throw-on-error": "error",
     "effect-native/no-throw-option": "error",
     "effect-native/no-try": "error",
     "effect-native/no-promise-chain": "error",

@@ -1,6 +1,7 @@
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   encodeJson,
   BOT_NAME,
   CheckFailed,
@@ -25,11 +26,11 @@ export default {
           Effect.gen(function* () {
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 3200 63 0 3263 63 15 air", { check: false });
             yield* rcon("forceload remove 3200 0 3263 15", { check: false });
             yield* rcon("forceload remove 3600 0", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3200 63 0 3263 63 15 stone");
         yield* placeBot(bot, { x: 3201.5, y: 64, z: 8.5 }, -90);
@@ -55,7 +56,7 @@ export default {
           restoreSelectedSlot: false,
           targetUnavailableTimeoutSeconds: 10,
         });
-        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
         yield* eventually(
           serverPosition.pipe(
             Effect.flatMap((p) => check(p.x > 3202.3, "The bot never began chasing the cow")),

@@ -2,6 +2,8 @@ import { goals } from "@soulfiremc/sdk";
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -29,7 +31,7 @@ export default {
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 4260 63 4 4278 63 12 air");
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272, 4496]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -95,7 +97,7 @@ export default {
               ).pipe(Effect.mapError((error) => CheckFailed.make({ message: error.message })))
             : entityGoal;
           const task = yield* bot.tasks.goTo(goal);
-          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
           const unavailable = name.includes("unobservable");
           if (name !== "stationary") {
             yield* eventually(

@@ -38,7 +38,10 @@ export function rpcStream<A>(
             yield* Effect.tryPromise({
               try: () => close(),
               catch: (cause) => rpcError(operation, cause),
-            }).pipe(Effect.ignore);
+            }).pipe(
+              Effect.asVoid,
+              Effect.catch(() => Effect.logDebug("RPC stream iterator close failed")),
+            );
           }
         }),
     ).pipe(

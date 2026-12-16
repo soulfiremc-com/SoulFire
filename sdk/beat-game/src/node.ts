@@ -259,11 +259,15 @@ function fileOperation<A>(evaluate: () => Promise<A>): Effect.Effect<A, Checkpoi
 
 /// Cleanup after a write. A failure here does not hide the result of the write.
 function closeFile(handle: FileHandle): Effect.Effect<void> {
-  return fileOperation(() => handle.close()).pipe(Effect.ignore);
+  return fileOperation(() => handle.close()).pipe(
+    Effect.catch((error) => Effect.logDebug("Checkpoint file close failed", error)),
+  );
 }
 
 function removeFile(path: string): Effect.Effect<void> {
-  return fileOperation(() => rm(path, { force: true })).pipe(Effect.ignore);
+  return fileOperation(() => rm(path, { force: true })).pipe(
+    Effect.catch((error) => Effect.logDebug("Checkpoint file removal failed", error)),
+  );
 }
 
 function errorCode(error: CheckpointFileError): string | undefined {

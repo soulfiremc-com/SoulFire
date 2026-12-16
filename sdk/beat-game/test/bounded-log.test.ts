@@ -109,5 +109,5 @@ function readEntries(filename: string) {
     return yield* Effect.forEach(source.trim().split("\n"), (line) => decodeEntry(line), {
       concurrency: "unbounded",
     });
-  }).pipe(Effect.orDie);
+  });
 }

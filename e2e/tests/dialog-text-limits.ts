@@ -8,6 +8,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Cause, Effect, Queue, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   encodeJson,
   BOT_NAME,
@@ -227,6 +228,6 @@ export default {
         ),
       );
     }).pipe(
-      Effect.ensuring(rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(Effect.ignore)),
+      Effect.ensuring(rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(cleanupAfterTest)),
     ),
 } satisfies E2ETest;

@@ -1,6 +1,7 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -83,7 +84,7 @@ export default {
           Effect.andThen(placeBot(bot, { x: 0.5, y: 64, z: 0.5 })),
           Effect.andThen(rcon("fill 864 63 0 868 63 4 air")),
           Effect.andThen(rcon("forceload remove 864 0")),
-          Effect.ignore,
+          cleanupAfterTest,
         ),
       ),
     );

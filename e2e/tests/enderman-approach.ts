@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -23,7 +24,7 @@ export default {
         const difficulty = /is (\w+)\s*$/u.exec(difficultyText)?.[1]?.toLowerCase();
         yield* check(difficulty !== undefined, "The difficulty could not be read");
         yield* Effect.addFinalizer(() =>
-          rcon(`difficulty ${difficulty}`, { check: false }).pipe(Effect.ignore),
+          rcon(`difficulty ${difficulty}`, { check: false }).pipe(cleanupAfterTest),
         );
         yield* rcon("difficulty easy");
         yield* rcon("forceload add 3776 0 3807 31");
@@ -32,10 +33,10 @@ export default {
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
             yield* rcon(`clear ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 3776 63 0 3807 68 31 air", { check: false });
             yield* rcon("forceload remove 3776 0 3807 31", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3776 63 0 3807 68 31 air");
         yield* rcon("fill 3776 63 0 3807 63 31 stone");
@@ -69,7 +70,7 @@ export default {
           restoreSelectedSlot: false,
           sprinting: false,
         });
-        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
         let angeredAt: number | undefined;
         for (let tick = 0; tick < 50 && angeredAt === undefined; tick += 1) {
           yield* Effect.sleep("100 millis");

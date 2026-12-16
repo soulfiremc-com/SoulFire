@@ -1,7 +1,15 @@
 import { GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
+import {
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+} from "../harness.ts";
 
 export default {
   name: "equipment-game-mode",
@@ -138,7 +146,7 @@ export default {
               sword.includes("Found 1 ") && diamonds.includes("Found 5 "),
               "Vanilla did not retain the unrelated inventory items",
             );
-          }).pipe(Effect.ensuring(task.cancel().pipe(Effect.ignore)));
+          }).pipe(Effect.ensuring(task.cancel().pipe(cleanupAfterTest)));
         }
       }
       yield* changeMode("survival");
@@ -196,7 +204,7 @@ export default {
           `data get entity ${BOT_NAME} equipment.head.components."minecraft:damage"`,
         );
         yield* check(damage.endsWith(" 1"), "Vanilla did not damage the equipped helmet");
-      }).pipe(Effect.ensuring(wearing.cancel().pipe(Effect.ignore)));
+      }).pipe(Effect.ensuring(wearing.cancel().pipe(cleanupAfterTest)));
     }).pipe(
       Effect.ensuring(
         Effect.gen(function* () {
@@ -208,7 +216,7 @@ export default {
             rcon("fill 864 63 0 868 63 4 air"),
             rcon("forceload remove 864 0"),
           ])
-            yield* cleanup.pipe(Effect.ignore);
+            yield* cleanup.pipe(cleanupAfterTest);
         }),
       ),
     );

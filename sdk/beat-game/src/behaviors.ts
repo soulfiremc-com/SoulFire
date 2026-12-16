@@ -1,3 +1,4 @@
+import { attemptRecovery } from "./recovery.js";
 import { Clock, Effect, Number as EffectNumber, Option, Result, Stream } from "effect";
 
 import { BeatGameDriverError } from "./errors.js";
@@ -508,7 +509,11 @@ function tryDirectDropPickup(
       }
     }
     return false;
-  }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)));
+  }).pipe(
+    Effect.ensuring(
+      driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+    ),
+  );
 }
 
 function steerTowardDrop(
@@ -728,7 +733,11 @@ export function excavateStaircase(
         yield* driver.pathfind(options.to, 2, mergePathPolicy(options.path));
       }
       return undefined;
-    }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+    }).pipe(
+      Effect.ensuring(
+        driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+      ),
+    ),
   );
 }
 
@@ -1575,7 +1584,11 @@ function placeNetherPortalFrame(
     for (const placement of placements) {
       yield* ensurePortalFrameBlock(driver, frame, placement, path);
     }
-  }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)));
+  }).pipe(
+    Effect.ensuring(
+      driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+    ),
+  );
   return driver.withControl(program);
 }
 
@@ -1890,7 +1903,11 @@ export function castNetherPortal(
         yield* ignitePortal(driver, frame, false, options.path);
       }
       return frame;
-    }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+    }).pipe(
+      Effect.ensuring(
+        driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+      ),
+    ),
   );
 }
 
@@ -2062,7 +2079,11 @@ export function enterPortal(
           );
         }),
       )
-      .pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)));
+      .pipe(
+        Effect.ensuring(
+          driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+        ),
+      );
     const enteredObservation = yield* driver.observe;
     if (enteredObservation.player.position.dimension === observation.player.position.dimension) {
       return yield* behaviorError(
@@ -2322,7 +2343,9 @@ export function enterEndPortal(
               behaviorError(driver, "The End portal did not change dimensions after entry"),
             ),
         }),
-        Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+        Effect.ensuring(
+          driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+        ),
       );
       yield* driver.waitForChunks(0, 60_000);
       return undefined;
@@ -2367,7 +2390,9 @@ function climbEndPortalRim(
       duration: 5000,
       orElse: () => Effect.fail(behaviorError(driver, "Could not climb onto the End portal rim")),
     }),
-    Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+    Effect.ensuring(
+      driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+    ),
   );
 }
 
@@ -2563,7 +2588,7 @@ function approachEndPortalRimFront(
     }
     yield* driver
       .pathfind(front, 0.5, { ...mergePathPolicy(path), allowMining: true, allowPlacing: true })
-      .pipe(Effect.ignore);
+      .pipe(attemptRecovery("Approach obstruction failed"));
   });
 }
 
@@ -2590,7 +2615,9 @@ function clearEndPortalRim(
     const nearest = nearestEndPortalRim(position, portals);
     for (const cell of [nearest, { ...nearest, y: nearest.y + 1 }]) {
       if (!(yield* isOpen(driver, cell))) {
-        yield* driver.act({ type: "dig-block", position: cell }).pipe(Effect.ignore);
+        yield* driver
+          .act({ type: "dig-block", position: cell })
+          .pipe(attemptRecovery("Clear obstruction failed"));
       }
     }
     return nearest;
@@ -2758,7 +2785,7 @@ export function fightEnderDragon(
                   ...(options.path === undefined ? {} : { path: options.path }),
                 }),
               ),
-              Effect.ignore,
+              attemptRecovery("Climb beside crystal failed"),
             );
           }
         }
@@ -3257,7 +3284,9 @@ function placeShelterBlock(
       return;
     }
     yield* driver.act({ type: "select-item", selector: { itemIds: BED_BOMB_WALL_ITEM_IDS } });
-    yield* driver.act({ type: "place-block", against, face, hand: "main" }).pipe(Effect.ignore);
+    yield* driver
+      .act({ type: "place-block", against, face, hand: "main" })
+      .pipe(attemptRecovery("Place support block failed"));
   });
 }
 
@@ -3353,7 +3382,7 @@ function recoverInShelter(
       maximumMeals: 2,
       completeWhenNoFood: true,
       ...(path === undefined ? {} : { path }),
-    }).pipe(Effect.ignore);
+    }).pipe(attemptRecovery("Eat during recovery failed"));
     for (let waited = 0; waited < BED_BOMB_RECOVERY_WAIT_MS; waited += BED_BOMB_RECOVERY_POLL_MS) {
       if ((yield* driver.observe).player.health >= BED_BOMB_MINIMUM_HEALTH) {
         return;
@@ -3396,14 +3425,14 @@ function recoverAwayFromPerch(
           duration: DRAGON_PERCH_WATCH_TIMEOUT_MS,
           orElse: () => Effect.void,
         }),
-        Effect.ignore,
+        attemptRecovery("Retreat from bed explosion failed"),
       );
     yield* eatWhenNeeded(driver, {
       foodLevel: 20,
       maximumMeals: 2,
       completeWhenNoFood: true,
       ...(path === undefined ? {} : { path }),
-    }).pipe(Effect.ignore);
+    }).pipe(attemptRecovery("Eat during recovery failed"));
     for (let waited = 0; waited < BED_BOMB_RECOVERY_WAIT_MS; waited += BED_BOMB_RECOVERY_POLL_MS) {
       if ((yield* driver.observe).player.health >= BED_BOMB_MINIMUM_HEALTH) {
         return;
@@ -3523,7 +3552,7 @@ function lobAtCrystal(
           duration: DRAGON_PERCH_WATCH_TIMEOUT_MS,
           orElse: () => Effect.void,
         }),
-        Effect.ignore,
+        attemptRecovery("Approach crystal failed"),
       );
     const shot = yield* rangedAttack(driver, {
       target: crystal,
@@ -3711,7 +3740,7 @@ function explodeBedUnderDragonHead(
           face: "up",
           hand: "main",
         })
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Place cover block failed"));
     }
     yield* driver.act({ type: "interact-block", position: bed, face: "up", hand: "main" });
     return true;
@@ -3885,7 +3914,7 @@ export function collectDragonEgg(
           type: "dig-block",
           position: initialEgg.position,
         })
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Move dragon egg failed"));
 
       const movedEgg = yield* waitForMovedDragonEgg(
         driver,
@@ -3933,7 +3962,7 @@ export function collectDragonEgg(
       yield* Effect.sleep(delayMs);
       yield* driver
         .pathfind(movedEgg.position, 1, mergePathPolicy(options.path))
-        .pipe(Effect.ignore);
+        .pipe(attemptRecovery("Approach dragon egg failed"));
 
       const collected = yield* waitForInventoryItem(
         driver,
@@ -4172,7 +4201,11 @@ export function exitEnd(
             );
           }),
         );
-      }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)));
+      }).pipe(
+        Effect.ensuring(
+          driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+        ),
+      );
       if (entryTransition === "dimension") {
         return undefined;
       }
@@ -4506,7 +4539,9 @@ function leavePortalForReentry(
           });
           return yield* waitForPortalExit(driver, passage, position.dimension, 60, 50);
         }).pipe(
-          Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)),
+          Effect.ensuring(
+            driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+          ),
           Effect.result,
         ),
       );
@@ -5413,7 +5448,11 @@ function walkStaircaseStep(
     yield* Effect.sleep(150);
     yield* settleOnStaircaseTread(driver, target);
     yield* driver.act({ type: "reset-movement" });
-  }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)));
+  }).pipe(
+    Effect.ensuring(
+      driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+    ),
+  );
 }
 
 function walkPreparedStaircaseStepDirectly(
@@ -5452,7 +5491,11 @@ function walkPreparedStaircaseStepDirectly(
     });
     yield* settleOnStaircaseTread(driver, target);
     return undefined;
-  }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore)));
+  }).pipe(
+    Effect.ensuring(
+      driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+    ),
+  );
 }
 
 function settleOnStaircaseTread(
@@ -5747,7 +5790,11 @@ function runControlledResult(
   return driver.withControl(
     driver
       .runTask(task, mergePathPolicy(path))
-      .pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+      .pipe(
+        Effect.ensuring(
+          driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+        ),
+      ),
   );
 }
 
@@ -5901,14 +5948,18 @@ function sealPortalInteriorLava(
     // still beat it, and ignition reports any lava left behind.
     for (const cell of [...frame.interior].toSorted((left, right) => left.y - right.y)) {
       if (lava.has(positionKey(cell))) {
-        yield* placeSealBlock(driver, material, cell, path).pipe(Effect.ignore);
+        yield* placeSealBlock(driver, material, cell, path).pipe(
+          attemptRecovery("Seal exposed cell failed"),
+        );
       }
     }
     // Walking toward lava outside the frame led a live run into it, and it
     // burned to death. Those seals are tried from where the bot stands.
     for (const { position } of neighbors) {
       if (lava.has(positionKey(position))) {
-        yield* placeSealBlock(driver, material, position, path, false).pipe(Effect.ignore);
+        yield* placeSealBlock(driver, material, position, path, false).pipe(
+          attemptRecovery("Place secondary seal failed"),
+        );
       }
     }
     return undefined;
@@ -5949,7 +6000,7 @@ function placeSealBlock(
       if (approached._tag === "Failure") {
         yield* driver
           .pathfind(target, SEAL_FALLBACK_APPROACH_RADIUS, mergePathPolicy(path))
-          .pipe(Effect.ignore);
+          .pipe(attemptRecovery("Approach seal failed"));
       }
     }
     let lastFailure: BeatGameDriverError | undefined;
@@ -6228,7 +6279,7 @@ function castNetherPortalFromLavaPool(
                 type: "dig-block",
                 position: support,
               })
-              .pipe(Effect.ignore);
+              .pipe(attemptRecovery("Remove support block failed"));
           }
         }
         if (options.ignite ?? true) {
@@ -6236,7 +6287,11 @@ function castNetherPortalFromLavaPool(
           // Ignition clears any bridge block which landed inside the frame.
           yield* ignitePortal(driver, frame, false, options.path);
         }
-      }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+      }).pipe(
+        Effect.ensuring(
+          driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+        ),
+      ),
     );
     return frame;
   });
@@ -7110,7 +7165,11 @@ function takeBackPortalCastingLava(
           yield* collectApproachedPortalCastingLavaSource(driver, block);
         }),
       { discard: true, concurrency: 1 },
-    ).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+    ).pipe(
+      Effect.ensuring(
+        driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+      ),
+    ),
   );
 }
 
@@ -7157,7 +7216,11 @@ function clearPortalCastingCells(
         }
       }
       return undefined;
-    }).pipe(Effect.ensuring(driver.act({ type: "reset-movement" }).pipe(Effect.ignore))),
+    }).pipe(
+      Effect.ensuring(
+        driver.act({ type: "reset-movement" }).pipe(attemptRecovery("Reset movement failed")),
+      ),
+    ),
   );
 }
 

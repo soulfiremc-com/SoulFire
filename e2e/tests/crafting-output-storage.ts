@@ -1,6 +1,7 @@
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -44,12 +45,12 @@ export default {
           Effect.gen(function* () {
             // Clear the owned cursor before closing a full inventory can drop it.
             yield* rcon(`clear ${BOT_NAME}`, { check: false });
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
             yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 });
             yield* rcon("fill 4006 63 7 4010 66 9 air", { check: false });
             if (!wasForced) yield* rcon("forceload remove 4000 0 4015 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon(`gamemode creative ${BOT_NAME}`);
         yield* rcon("fill 4006 63 7 4010 63 9 stone");
@@ -101,7 +102,7 @@ export default {
           );
           if (mode === "exhausted") {
             const task = yield* bot.tasks.craft(recipe.recipeId, 1);
-            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
             const terminal = yield* task.wait({ call: { timeoutMs: 10_000 } });
             yield* check(
               terminal.status === BotTaskStatus.FAILED &&
@@ -130,7 +131,7 @@ export default {
             );
           }
           const task = yield* bot.tasks.craft(recipe.recipeId, 1);
-          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
           const result = yield* task.result({ call: { timeoutMs: 10_000 } });
           yield* check(
             result.crafted === 1 &&

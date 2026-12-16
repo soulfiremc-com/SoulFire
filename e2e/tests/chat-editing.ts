@@ -7,6 +7,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -113,7 +114,7 @@ export default {
       );
     }).pipe(
       Effect.ensuring(
-        rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(Effect.ignore),
+        rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(cleanupAfterTest),
       ),
     ),
 } satisfies E2ETest;

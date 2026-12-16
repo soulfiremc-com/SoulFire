@@ -2,6 +2,7 @@ import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Code } from "@connectrpc/connect";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   encodeJson,
   BOT_NAME,
   CheckFailed,
@@ -121,9 +122,11 @@ export default {
     }).pipe(
       Effect.ensuring(
         rcon(`dialog clear ${BOT_NAME}`, { check: false }).pipe(
-          Effect.ignore,
+          cleanupAfterTest,
           Effect.andThen(
-            rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(Effect.ignore),
+            rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(
+              cleanupAfterTest,
+            ),
           ),
         ),
       ),

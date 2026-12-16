@@ -1,6 +1,7 @@
 import { BotService } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -96,5 +97,5 @@ export default {
         "5 seconds",
       );
       return undefined;
-    }).pipe(Effect.ensuring(bot.closeContainer().pipe(Effect.ignore))),
+    }).pipe(Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest))),
 } satisfies E2ETest;

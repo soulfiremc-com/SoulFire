@@ -4,6 +4,7 @@ import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { rpcStream } from "@soulfiremc/sdk";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   call,
@@ -114,11 +115,11 @@ export default {
         ),
         Effect.ensuring(
           Effect.gen(function* () {
-            yield* setting("enabled", false).pipe(Effect.ignore);
+            yield* setting("enabled", false).pipe(cleanupAfterTest);
             if (token) {
               // Reclaim control if the plugin stole it, so cleanup also stops its path.
-              yield* input().pipe(Effect.ignore);
-              yield* input(false).pipe(Effect.ignore);
+              yield* input().pipe(cleanupAfterTest);
+              yield* input(false).pipe(cleanupAfterTest);
             }
           }),
         ),
@@ -134,7 +135,7 @@ export default {
             rcon("fill 2080 63 0 2110 63 30 air"),
             rcon("forceload remove 2080 0 2111 31"),
           ])
-            yield* cleanup.pipe(Effect.ignore);
+            yield* cleanup.pipe(cleanupAfterTest);
         }),
       ),
     );

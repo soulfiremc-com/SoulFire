@@ -1,6 +1,7 @@
 import { BotTaskConflictPolicy, BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -23,7 +24,7 @@ export default {
           .exec(difficultyText)?.[1]
           ?.toLowerCase();
         yield* check(!!difficulty, "Cannot determine the difficulty to restore");
-        yield* Effect.addFinalizer(() => rcon(`difficulty ${difficulty}`).pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => rcon(`difficulty ${difficulty}`).pipe(cleanupAfterTest));
         yield* rcon("difficulty hard");
         yield* rcon("forceload add 3728 0 3775 15");
         yield* Effect.addFinalizer(() =>
@@ -33,11 +34,11 @@ export default {
             yield* rcon(`effect give ${BOT_NAME} instant_health 1 10 true`, { check: false });
             yield* rcon(`effect give ${BOT_NAME} saturation 1 255 true`, { check: false });
             yield* Effect.sleep("1100 millis");
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 3728 63 0 3775 63 15 air", { check: false });
             yield* rcon("forceload remove 3728 0 3775 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3728 63 0 3775 63 15 stone");
         for (const mode of [
@@ -103,7 +104,9 @@ export default {
                 });
           const suspended = queued ? undefined : yield* startCombat();
           if (suspended) {
-            yield* Effect.addFinalizer(() => suspended.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() =>
+              suspended.cancel("test cleanup").pipe(cleanupAfterTest),
+            );
             yield* eventually(
               bot.world
                 .player()
@@ -123,7 +126,7 @@ export default {
             checkIntervalTicks: 1,
             maximumMeals: 1,
           });
-          yield* Effect.addFinalizer(() => meal.cancel("test cleanup").pipe(Effect.ignore));
+          yield* Effect.addFinalizer(() => meal.cancel("test cleanup").pipe(cleanupAfterTest));
           yield* eventually(
             bot.world
               .player()
@@ -140,7 +143,7 @@ export default {
           );
           const combat = suspended ?? (yield* startCombat());
           if (queued)
-            yield* Effect.addFinalizer(() => combat.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() => combat.cancel("test cleanup").pipe(cleanupAfterTest));
           yield* eventually(
             combat
               .refresh()

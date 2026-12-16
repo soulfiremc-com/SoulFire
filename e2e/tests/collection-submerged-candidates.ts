@@ -1,6 +1,8 @@
 import { Console, Effect, Number as EffectNumber } from "effect";
 import { CollectBlocksCompletionReason } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   encodeJson,
   BOT_NAME,
   check,
@@ -29,7 +31,7 @@ export default {
             yield* rcon("fill 4260 63 4 4278 64 12 air");
             yield* rcon("kill @e[type=item,x=4260,y=-200,z=4,dx=18,dy=300,dz=8]", { check: false });
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -113,7 +115,7 @@ export default {
           avoidSubmergedTargets: true,
           targetYRange: { minimum: 64, maximum: 64 },
         });
-        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
         const result = yield* task.result({ call: { timeoutMs: 30_000 } });
         const dry = yield* rcon("execute if block 4278 64 4 air", { check: false });
         const remaining = yield* bot.world.queryBlocks({

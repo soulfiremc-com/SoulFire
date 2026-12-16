@@ -4,7 +4,17 @@ import {
   BotTaskStatus,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon, required } from "../harness.ts";
+import {
+  requireWorldReset,
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+  required,
+} from "../harness.ts";
 
 export default {
   name: "fishing-task-handoff",
@@ -24,7 +34,7 @@ export default {
             yield* bot.selectHotbar(0);
             yield* rcon("fill 4260 63 4 4278 63 12 air");
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -72,7 +82,9 @@ export default {
                 "50 millis",
               );
               const active = yield* bot.tasks.fish({ maximumCatches: 0, castTimeoutTicks: 20 });
-              yield* Effect.addFinalizer(() => active.cancel("test cleanup").pipe(Effect.ignore));
+              yield* Effect.addFinalizer(() =>
+                active.cancel("test cleanup").pipe(cleanupAfterTest),
+              );
               const originalHook = yield* observeHook();
               const preempt = name === "suspended" || name === "resumed";
               const contender = yield* bot.tasks.fish({
@@ -86,7 +98,7 @@ export default {
                 priority: preempt ? BotTaskPriority.HIGH : BotTaskPriority.NORMAL,
               });
               yield* Effect.addFinalizer(() =>
-                contender.cancel("test cleanup").pipe(Effect.ignore),
+                contender.cancel("test cleanup").pipe(cleanupAfterTest),
               );
               yield* check(
                 contender.snapshot.status ===

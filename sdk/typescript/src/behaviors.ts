@@ -235,9 +235,9 @@ export function fallback<A, E, R>(
 export function cleanup<A, E, R, E2, R2>(
   behavior: BotBehavior<A, E, R>,
   finalizer: BotBehavior<unknown, E2, R2>,
-): BotBehavior<A, E, R | R2> {
+): BotBehavior<A, E | E2, R | R2> {
   return defineBehavior((bot) =>
-    behavior.run(bot).pipe(Effect.ensuring(finalizer.run(bot).pipe(Effect.orDie))),
+    behavior.run(bot).pipe(Effect.onExit(() => finalizer.run(bot).pipe(Effect.asVoid))),
   );
 }
 export function scopedLease<A, E, R>(

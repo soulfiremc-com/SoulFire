@@ -8,6 +8,8 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Console, Effect } from "effect";
 import {
+  requireWorldReset,
+  cleanupAfterTest,
   enumName,
   randomUuid,
   encodeJson,
@@ -33,7 +35,7 @@ export default {
           Effect.gen(function* () {
             yield* bot.start();
             yield* eventually(bot.world.player(), "30 seconds", "100 millis");
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`data remove block ${BLOCK} RecipesUsed`, { check: false });
             yield* rcon(`data merge block ${BLOCK} {Items:[]}`, { check: false });
             yield* rcon(`gamemode creative ${BOT_NAME}`);
@@ -42,7 +44,7 @@ export default {
             yield* rcon("fill 4260 63 4 4278 64 12 air");
             yield* rcon("kill @e[type=item,x=4260,y=-200,z=4,dx=18,dy=300,dz=8]", { check: false });
             for (const x of forced) yield* rcon(`forceload remove ${x} 0`);
-          }).pipe(Effect.orDie),
+          }).pipe(requireWorldReset),
         );
         for (const x of [4256, 4272]) {
           if ((yield* rcon(`forceload query ${x} 0`, { check: false })).includes("not marked")) {
@@ -107,7 +109,9 @@ export default {
                         options,
                       );
                 const task = yield* start();
-                yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+                yield* Effect.addFinalizer(() =>
+                  task.cancel("test cleanup").pipe(cleanupAfterTest),
+                );
                 const epochs = [(yield* bot.world.player()).connectionEpoch];
                 const pause = Effect.fn(function* () {
                   const position = required(
@@ -129,7 +133,7 @@ export default {
                     },
                   );
                   yield* Effect.addFinalizer(() =>
-                    guard.cancel("test cleanup").pipe(Effect.ignore),
+                    guard.cancel("test cleanup").pipe(cleanupAfterTest),
                   );
                   yield* eventually(
                     task

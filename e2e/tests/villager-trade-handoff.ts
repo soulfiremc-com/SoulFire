@@ -7,6 +7,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -41,14 +42,14 @@ export default {
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             yield* rcon(`clear ${BOT_NAME}`, { check: false });
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
             yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 });
             yield* rcon(`kill @e[type=villager,tag=${TAG}]`, { check: false });
             yield* rcon("data modify block 4087 64 10 Items set value []", { check: false });
             yield* rcon("fill 4086 63 7 4103 66 11 air", { check: false });
             for (const x of forced) yield* rcon(`forceload remove ${x} 0 ${x + 15} 15`);
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4086 63 7 4103 63 11 stone");
         for (const mode of ["keep-open", "close", "suspended", "queued"] as const) {
@@ -101,7 +102,9 @@ export default {
                 const trade = yield* bot.tasks.villagerTrade(1, 2, {
                   closeWhenDone: mode === "close",
                 });
-                yield* Effect.addFinalizer(() => trade.cancel("test cleanup").pipe(Effect.ignore));
+                yield* Effect.addFinalizer(() =>
+                  trade.cancel("test cleanup").pipe(cleanupAfterTest),
+                );
                 const result = yield* trade.result({ call: { timeoutMs: 10_000 } });
                 yield* check(
                   result.completedTrades === 2 &&
@@ -127,7 +130,9 @@ export default {
                 }
               } else if (mode === "suspended") {
                 const trade = yield* bot.tasks.villagerTrade(1, 4, { closeWhenDone: true });
-                yield* Effect.addFinalizer(() => trade.cancel("test cleanup").pipe(Effect.ignore));
+                yield* Effect.addFinalizer(() =>
+                  trade.cancel("test cleanup").pipe(cleanupAfterTest),
+                );
                 yield* eventually(
                   bot
                     .inventoryState()
@@ -150,7 +155,9 @@ export default {
                   fuel: { itemIds: ["minecraft:coal"] },
                   ...URGENT,
                 });
-                yield* Effect.addFinalizer(() => smelt.cancel("test cleanup").pipe(Effect.ignore));
+                yield* Effect.addFinalizer(() =>
+                  smelt.cancel("test cleanup").pipe(cleanupAfterTest),
+                );
                 yield* eventually(
                   trade
                     .refresh()
@@ -193,7 +200,9 @@ export default {
                 );
               } else {
                 const route = yield* bot.tasks.goTo(goals.block({ x: 4100, y: 64, z: 8 }), URGENT);
-                yield* Effect.addFinalizer(() => route.cancel("test cleanup").pipe(Effect.ignore));
+                yield* Effect.addFinalizer(() =>
+                  route.cancel("test cleanup").pipe(cleanupAfterTest),
+                );
                 yield* eventually(
                   route
                     .refresh()
@@ -212,7 +221,9 @@ export default {
                   closeWhenDone: true,
                   conflictPolicy: BotTaskConflictPolicy.QUEUE,
                 });
-                yield* Effect.addFinalizer(() => trade.cancel("test cleanup").pipe(Effect.ignore));
+                yield* Effect.addFinalizer(() =>
+                  trade.cancel("test cleanup").pipe(cleanupAfterTest),
+                );
                 yield* eventually(
                   trade
                     .refresh()

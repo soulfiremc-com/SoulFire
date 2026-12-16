@@ -1,6 +1,7 @@
 import { RangedAttackCompletionReason } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -21,11 +22,11 @@ export default {
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 3600 63 0 3647 63 15 air", { check: false });
             yield* rcon("forceload remove 3600 0 3647 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3600 63 0 3647 63 15 stone");
         const health = rcon(`data get entity @e[tag=${TAG},type=villager,limit=1] Health`).pipe(
@@ -83,7 +84,7 @@ export default {
           );
           const before = yield* health;
           const task = yield* bot.tasks.rangedAttack(target, { maximumShots: 1, strafe: false });
-          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
           if (mode.startsWith("cancel")) {
             yield* eventually(
               bot.world

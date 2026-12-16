@@ -1,6 +1,7 @@
 import { BlockFace, Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { Console, Effect, Number as EffectNumber } from "effect";
 import {
+  cleanupAfterTest,
   encodeJson,
   BOT_NAME,
   CheckFailed,
@@ -54,7 +55,7 @@ export default {
               check: false,
             });
             yield* rcon(`${END} forceload remove -32 -32 32 32`, { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon(`gamemode creative ${BOT_NAME}`);
         yield* rcon(`clear ${BOT_NAME}`, { check: false });

@@ -400,7 +400,11 @@ export class SoulFireFleet {
         Effect.onError(() =>
           Effect.forEach(
             started,
-            ({ task }) => task.cancel("fleet task start aborted").pipe(Effect.ignore),
+            ({ task }) =>
+              task.cancel("fleet task start aborted").pipe(
+                Effect.asVoid,
+                Effect.catch(() => Effect.logDebug("Could not cancel fleet task during rollback")),
+              ),
             { concurrency, discard: true },
           ),
         ),

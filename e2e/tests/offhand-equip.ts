@@ -3,6 +3,7 @@ import { GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { InventoryService } from "@soulfiremc/sdk/generated/soulfire/inventory_pb";
 import { Effect, Number as EffectNumber } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   check,
   type E2ETest,
@@ -67,7 +68,7 @@ export default {
             yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 });
             yield* rcon("fill 4260 63 4 4268 63 12 air");
             if (forced) yield* rcon("forceload remove 4256 0");
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4260 63 4 4268 63 12 stone");
         yield* placeBot(bot, { x: 4264.5, y: 64, z: 8.5 });

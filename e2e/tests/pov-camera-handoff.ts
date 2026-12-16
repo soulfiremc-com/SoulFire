@@ -3,6 +3,7 @@ import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generate
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   encodeJson,
   BOT_NAME,
@@ -35,11 +36,11 @@ export default {
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 3440 63 0 3487 63 15 air", { check: false });
             yield* rcon("forceload remove 3440 0 3487 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3440 63 0 3487 63 15 stone");
         yield* rcon(`gamemode creative ${BOT_NAME}`);
@@ -79,7 +80,7 @@ export default {
               selectBestWeapon: false,
               restoreSelectedSlot: false,
             });
-            yield* Effect.addFinalizer(() => attack.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() => attack.cancel("test cleanup").pipe(cleanupAfterTest));
             if (mode === "completed-attack") yield* attack.result({ call: { timeoutMs: 10_000 } });
             else {
               yield* eventually(

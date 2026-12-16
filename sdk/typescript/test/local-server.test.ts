@@ -22,7 +22,7 @@ const fixturePath = (url: URL) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     return yield* path.fromFileUrl(url);
-  }).pipe(Effect.orDie);
+  });
 
 const fixture = fixturePath(new URL("fixtures/managed-server.ts", import.meta.url));
 const host = fixturePath(new URL("fixtures/managed-host.ts", import.meta.url));
@@ -35,7 +35,7 @@ function temporaryInstall() {
     const jarPath = path.join(directory, "server.jar");
     yield* fs.writeFileString(jarPath, "fixture");
     return { directory, jarPath, javaPath: process.execPath };
-  }).pipe(Effect.orDie);
+  });
 }
 
 function running(pid: number): boolean {
@@ -87,7 +87,7 @@ const killHost = (
     expect(running(pid)).toBe(true);
     yield* child.kill({ killSignal: signal });
     return pid;
-  }).pipe(Effect.orDie);
+  });
 
 describe("managed process scopes", () => {
   effectTest(

@@ -8,6 +8,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   encodeJson,
   BOT_NAME,
@@ -189,9 +190,9 @@ export default {
     }).pipe(
       Effect.ensuring(
         rcon("fill 2478 64 -2 2483 68 2 air", { check: false }).pipe(
-          Effect.ignore,
+          cleanupAfterTest,
           Effect.andThen(
-            rcon("forceload remove 2464 -16 2496 16", { check: false }).pipe(Effect.ignore),
+            rcon("forceload remove 2464 -16 2496 16", { check: false }).pipe(cleanupAfterTest),
           ),
         ),
       ),

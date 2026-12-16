@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { PNG } from "pngjs";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -88,5 +89,5 @@ export default {
         ),
         "5 seconds",
       );
-    }).pipe(Effect.ensuring(bot.closeContainer().pipe(Effect.ignore))),
+    }).pipe(Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest))),
 } satisfies E2ETest;

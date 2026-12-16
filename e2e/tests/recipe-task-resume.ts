@@ -4,7 +4,15 @@ import {
   BotTaskStatus,
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, placeBot, rcon } from "../harness.ts";
+import {
+  cleanupAfterTest,
+  BOT_NAME,
+  check,
+  type E2ETest,
+  eventually,
+  placeBot,
+  rcon,
+} from "../harness.ts";
 
 const STAND = { x: 3819, y: 64, z: 8 };
 const FURNACE = { x: 3819, y: 64, z: 10 };
@@ -17,12 +25,12 @@ export default {
         yield* rcon("forceload add 3808 0 3855 15");
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 3808 63 0 3855 66 15 air", { check: false });
             yield* rcon("forceload remove 3808 0 3855 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3808 63 0 3855 63 15 stone");
         for (const kind of ["brew", "smelt"] as const) {
@@ -65,7 +73,7 @@ export default {
               ...(preempt ? urgent : {}),
             });
           const low = yield* brewing ? brew() : smelt();
-          yield* Effect.addFinalizer(() => low.cancel("test cleanup").pipe(Effect.ignore));
+          yield* Effect.addFinalizer(() => low.cancel("test cleanup").pipe(cleanupAfterTest));
           yield* eventually(
             rcon(
               brewing
@@ -83,7 +91,7 @@ export default {
           // Smelting finishes on the server while the longer brew owns the menu.
           for (let interruption = 0; interruption < (brewing ? 2 : 1); interruption++) {
             const high = yield* brewing ? smelt(true) : brew(true);
-            yield* Effect.addFinalizer(() => high.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() => high.cancel("test cleanup").pipe(cleanupAfterTest));
             yield* eventually(
               low
                 .refresh()

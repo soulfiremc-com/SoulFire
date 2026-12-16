@@ -2,7 +2,7 @@
 // where killing it drops one. The beat-game bot shears sheep for its beds.
 import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
+import { cleanupAfterTest, BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
 
 export default {
   name: "shear-sheep",
@@ -17,10 +17,10 @@ export default {
               check: false,
             });
             yield* rcon(`clear ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 4416 63 0 4447 70 31 air", { check: false });
             yield* rcon("forceload remove 4416 0 4447 31", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 4416 63 0 4447 70 31 air");
         yield* rcon("fill 4416 63 0 4447 63 31 stone");

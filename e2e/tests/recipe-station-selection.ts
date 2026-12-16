@@ -1,6 +1,6 @@
 import { Effect } from "effect";
 import { BotTaskStatus } from "@soulfiremc/sdk/generated/soulfire/task_pb";
-import { BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
+import { cleanupAfterTest, BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
 
 export default {
   name: "recipe-station-selection",
@@ -10,17 +10,17 @@ export default {
         yield* rcon("forceload add 3904 0 3919 15");
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 3904 63 0 3919 66 15 air", { check: false });
             yield* rcon("forceload remove 3904 0 3919 15", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3904 63 0 3919 63 15 stone");
         for (const kind of ["smelt", "brew"]) {
           for (const explicit of [true, false]) {
-            yield* bot.closeContainer().pipe(Effect.ignore);
+            yield* bot.closeContainer().pipe(cleanupAfterTest);
             yield* rcon(`gamemode creative ${BOT_NAME}`);
             yield* placeBot(bot, { x: 3909.5, y: 64, z: 8.5 }, -90);
             const brewing = kind === "brew";
@@ -80,7 +80,7 @@ export default {
                   ...options,
                   fuel: { itemIds: ["minecraft:coal"] },
                 });
-            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
             yield* task.result({ call: { timeoutMs: 30_000 } });
             const inventory = yield* rcon(`data get entity ${BOT_NAME} Inventory`);
             yield* check(

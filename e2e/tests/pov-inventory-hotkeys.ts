@@ -3,6 +3,7 @@ import { BotService, GameMode } from "@soulfiremc/sdk/generated/soulfire/bot_pb"
 import { PovService, PovInputEvent_Kind as Kind } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -186,8 +187,10 @@ export default {
       );
       return undefined;
     }).pipe(
-      Effect.ensuring(bot.closeContainer().pipe(Effect.ignore)),
-      Effect.ensuring(rcon(`gamemode survival ${BOT_NAME}`).pipe(Effect.ignore)),
-      Effect.ensuring(rcon("kill @e[type=item,x=1928,y=64,z=0,distance=..8]").pipe(Effect.ignore)),
+      Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest)),
+      Effect.ensuring(rcon(`gamemode survival ${BOT_NAME}`).pipe(cleanupAfterTest)),
+      Effect.ensuring(
+        rcon("kill @e[type=item,x=1928,y=64,z=0,distance=..8]").pipe(cleanupAfterTest),
+      ),
     ),
 } satisfies E2ETest;

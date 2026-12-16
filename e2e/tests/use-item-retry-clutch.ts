@@ -1,6 +1,6 @@
 import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { Effect } from "effect";
-import { BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
+import { cleanupAfterTest, BOT_NAME, check, type E2ETest, placeBot, rcon } from "../harness.ts";
 
 const REGEN = "natural_health_regeneration";
 
@@ -15,7 +15,9 @@ export default {
         const ruleText = yield* rcon(`gamerule ${REGEN}`);
         const original = /\b(true|false)\s*$/u.exec(ruleText)?.[1];
         yield* check(original !== undefined, "The regeneration rule could not be read");
-        yield* Effect.addFinalizer(() => rcon(`gamerule ${REGEN} ${original}`).pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() =>
+          rcon(`gamerule ${REGEN} ${original}`).pipe(cleanupAfterTest),
+        );
         yield* rcon(`gamerule ${REGEN} false`);
         yield* rcon("forceload add 3904 0 3935 31");
         yield* Effect.addFinalizer(() =>
@@ -23,10 +25,10 @@ export default {
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
             yield* rcon(`effect give ${BOT_NAME} instant_health 1 10 true`, { check: false });
             yield* rcon(`clear ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon("fill 3904 63 0 3935 82 31 air", { check: false });
             yield* rcon("forceload remove 3904 0 3935 31", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3904 63 0 3935 82 31 air");
         yield* rcon("fill 3904 63 0 3935 63 31 stone");
@@ -50,7 +52,7 @@ export default {
           }
           yield* Effect.sleep("25 millis");
         }
-        yield* bot.useItem({ hand: Hand.MAIN, retryTicks: 40 }).pipe(Effect.ignore);
+        yield* bot.useItem({ hand: Hand.MAIN, retryTicks: 40 }).pipe(cleanupAfterTest);
         yield* Effect.sleep("2 seconds");
 
         const health = yield* rcon(`data get entity ${BOT_NAME} Health`);

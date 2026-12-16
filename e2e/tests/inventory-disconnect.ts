@@ -2,6 +2,7 @@ import { Hand } from "@soulfiremc/sdk/generated/soulfire/bot_live_pb";
 import { BotRuntimeState } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   encodeJson,
   BOT_NAME,
   check,
@@ -105,7 +106,7 @@ export default {
             for (const x of forced) {
               yield* rcon(`forceload remove ${x} 0 ${x + 15} 15`);
             }
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon(`gamemode creative ${BOT_NAME}`);
         yield* rcon("fill 4256 63 0 4287 63 15 stone");

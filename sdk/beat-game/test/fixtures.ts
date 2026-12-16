@@ -49,7 +49,7 @@ const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 /** Encodes `value` as JSON for a failure message. */
 export const jsonText = (value: unknown): Effect.Effect<string> =>
-  encodeJson(value).pipe(Effect.orDie);
+  encodeJson(value).pipe(Effect.orElseSucceed(() => "[unserializable test value]"));
 
 /** Returns `value`, or fails the test when something the test depends on is missing. */
 export function required<T>(value: T | null | undefined, what: string): T {

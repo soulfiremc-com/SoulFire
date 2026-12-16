@@ -1,6 +1,7 @@
 import type { InventorySlot } from "@soulfiremc/sdk/generated/soulfire/bot_pb";
 import { Equal, Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -156,5 +157,5 @@ export default {
           !Equal.equals(books[0]?.tooltipLines, books[1]?.tooltipLines),
         "Enchanted books lost their distinct native enchantment details",
       );
-    }).pipe(Effect.ensuring(bot.closeContainer().pipe(Effect.ignore))),
+    }).pipe(Effect.ensuring(bot.closeContainer().pipe(cleanupAfterTest))),
 } satisfies E2ETest;

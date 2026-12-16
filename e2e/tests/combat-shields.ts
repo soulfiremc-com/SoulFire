@@ -6,6 +6,7 @@ import {
 } from "@soulfiremc/sdk/generated/soulfire/task_pb";
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -30,7 +31,9 @@ export default {
         const ruleText = yield* rcon(`gamerule ${REGEN}`);
         const original = /\b(true|false)\s*$/u.exec(ruleText)?.[1];
         yield* check(original !== undefined, "The regeneration rule could not be read");
-        yield* Effect.addFinalizer(() => rcon(`gamerule ${REGEN} ${original}`).pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() =>
+          rcon(`gamerule ${REGEN} ${original}`).pipe(cleanupAfterTest),
+        );
         yield* rcon(`gamerule ${REGEN} false`);
         yield* rcon("forceload add 3520 0 3583 31");
         yield* Effect.addFinalizer(() =>
@@ -46,12 +49,12 @@ export default {
                   ),
                 ),
               "3 seconds",
-            ).pipe(Effect.ignore);
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            ).pipe(cleanupAfterTest);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("fill 3520 63 0 3583 66 31 air", { check: false });
             yield* rcon("forceload remove 3520 0 3583 31", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3520 63 0 3583 63 31 stone");
         // Keep the arrow and the escaping bot in the same lane.
@@ -131,7 +134,7 @@ export default {
                   restoreSelectedSlot: false,
                   useOffhandShield: true,
                 });
-          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+          yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
           if (mode === "flee")
             yield* eventually(
               serverPosition.pipe(
@@ -197,7 +200,9 @@ export default {
               conflictPolicy: BotTaskConflictPolicy.SUSPEND_LOWER_PRIORITY,
               path: { timeoutSeconds: 10 },
             });
-            yield* Effect.addFinalizer(() => diversion.cancel("test cleanup").pipe(Effect.ignore));
+            yield* Effect.addFinalizer(() =>
+              diversion.cancel("test cleanup").pipe(cleanupAfterTest),
+            );
             yield* eventually(
               task
                 .refresh()

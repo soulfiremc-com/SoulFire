@@ -1,6 +1,6 @@
 import { Code } from "@connectrpc/connect";
 import { Effect, Result } from "effect";
-import { BOT_NAME, check, type E2ETest, eventually, rcon } from "../harness.ts";
+import { cleanupAfterTest, BOT_NAME, check, type E2ETest, eventually, rcon } from "../harness.ts";
 
 const OBJECTIVE = "sf_chat_input";
 
@@ -58,7 +58,7 @@ export default {
       );
     }).pipe(
       Effect.ensuring(
-        rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(Effect.ignore),
+        rcon(`scoreboard objectives remove ${OBJECTIVE}`, { check: false }).pipe(cleanupAfterTest),
       ),
     ),
 } satisfies E2ETest;

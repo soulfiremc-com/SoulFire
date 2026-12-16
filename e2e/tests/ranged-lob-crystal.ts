@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import {
+  cleanupAfterTest,
   BOT_NAME,
   CheckFailed,
   check,
@@ -29,13 +30,13 @@ export default {
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
             yield* rcon(`gamemode creative ${BOT_NAME}`, { check: false });
-            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(Effect.ignore);
+            yield* placeBot(bot, { x: 0.5, y: 64, z: 0.5 }).pipe(cleanupAfterTest);
             yield* rcon(`kill @e[tag=${TAG}]`, { check: false });
             yield* rcon("kill @e[type=arrow]", { check: false });
             yield* rcon(`fill ${TOWER_X - 3} 64 -3 ${TOWER_X + 3} 105 3 air`, { check: false });
             yield* rcon("fill 3690 63 -6 3730 63 6 air", { check: false });
             yield* rcon("forceload remove 3680 -16 3735 16", { check: false });
-          }).pipe(Effect.ignore),
+          }).pipe(cleanupAfterTest),
         );
         yield* rcon("fill 3690 63 -6 3730 63 6 stone");
         yield* rcon(`fill ${TOWER_X - 3} 64 -3 ${TOWER_X + 3} ${TOWER_TOP} 3 obsidian`);
@@ -69,7 +70,7 @@ export default {
           maximumRange: 64,
           strafe: false,
         });
-        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(Effect.ignore));
+        yield* Effect.addFinalizer(() => task.cancel("test cleanup").pipe(cleanupAfterTest));
         yield* task.result({ call: { timeoutMs: 30_000 } });
         // A lob stays in the air for seconds after its release.
         yield* eventually(

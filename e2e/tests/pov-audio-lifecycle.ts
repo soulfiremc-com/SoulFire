@@ -2,6 +2,7 @@ import { rpcStream, type SoulFireBot } from "@soulfiremc/sdk";
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { Effect, Fiber, Schedule, Stream } from "effect";
 import {
+  cleanupAfterTest,
   randomUuid,
   BOT_NAME,
   CheckFailed,
@@ -21,8 +22,8 @@ export default {
         const others: SoulFireBot[] = [];
         yield* Effect.addFinalizer(() =>
           Effect.gen(function* () {
-            for (const other of others) yield* other.stop().pipe(Effect.ignore);
-            yield* instance.removeAccounts(others.map((other) => other.id)).pipe(Effect.ignore);
+            for (const other of others) yield* other.stop().pipe(cleanupAfterTest);
+            yield* instance.removeAccounts(others.map((other) => other.id)).pipe(cleanupAfterTest);
           }),
         );
         const suffix = randomUuid().slice(0, 6);

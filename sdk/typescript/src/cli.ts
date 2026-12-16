@@ -70,6 +70,7 @@ const main = Effect.fn("main")(function* (arguments_: readonly string[]) {
   }
 
   const options = yield* parseGenerateArguments(rest);
+  if (options === undefined) return yield* write(help());
   let source: {
     readonly descriptorSet: Uint8Array;
     readonly metadata: PluginSdkMetadata | undefined;
@@ -140,8 +141,7 @@ const parseGenerateArguments = Effect.fn("parseGenerateArguments")(function* (
   for (let index = 0; index < arguments_.length; index += 1) {
     const key = arguments_[index];
     if (key === "--help" || key === "-h") {
-      yield* write(help());
-      return yield* Effect.sync(() => process.exit(0));
+      return undefined;
     }
     if (key === undefined || !key.startsWith("--")) {
       return yield* SoulFireCliError.make({ message: `Unexpected argument: ${key ?? ""}` });
