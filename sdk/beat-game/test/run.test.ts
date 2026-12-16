@@ -14776,22 +14776,18 @@ describe("beat-game run lifecycle", () => {
         });
         // As in the live run: the shelter's route took long, and a stray shot
         // the bot while it was under way.
-        const routeStarted = Promise.withResolvers<undefined>();
-        driver.pathResolver = () =>
-          Effect.sync(() => {
-            routeStarted.resolve(undefined);
-          }).pipe(Effect.andThen(Effect.never));
-        driver.xzPathResolver = () =>
-          Effect.sync(() => {
-            routeStarted.resolve(undefined);
-          }).pipe(Effect.andThen(Effect.never));
+        const routeStarted = yield* Deferred.make<undefined>();
+        const holdRoute = Deferred.succeed(routeStarted, undefined).pipe(
+          Effect.andThen(Effect.never),
+        );
+        driver.pathResolver = () => holdRoute;
+        driver.xzPathResolver = () => holdRoute;
         driver.taskResolver = (task) =>
-          Effect.sync(() => {
-            driver.tasks.push(task);
-            routeStarted.resolve(undefined);
-          }).pipe(Effect.andThen(Effect.never));
+          Effect.sync(() => driver.tasks.push(task)).pipe(Effect.andThen(holdRoute));
         // The stray keeps shooting while the route runs.
-        driver.events = Stream.fromEffect(Effect.promise(() => routeStarted.promise)).pipe(
+        driver.events = routeStarted.pipe(
+          Deferred.await,
+          Stream.fromEffect,
           Stream.flatMap(() => Stream.tick("200 millis")),
           Stream.mapEffect(() =>
             DateTime.now.pipe(
@@ -14853,16 +14849,17 @@ describe("beat-game run lifecycle", () => {
           (selector.entityTypes === undefined || selector.entityTypes.includes(zombie.entityType))
             ? [zombie]
             : [];
-        const fleeStarted = Promise.withResolvers<undefined>();
+        const fleeStarted = yield* Deferred.make<undefined>();
         driver.taskResolver = (task) =>
-          Effect.sync(() => {
+          Effect.gen(function* () {
             driver.tasks.push(task);
-            if (task.type === "flee") {
-              fleeStarted.resolve(undefined);
-            }
-          }).pipe(Effect.andThen(Effect.never));
+            if (task.type === "flee") yield* Deferred.succeed(fleeStarted, undefined);
+            return yield* Effect.never;
+          });
         // It keeps hitting the bot while the bot runs.
-        driver.events = Stream.fromEffect(Effect.promise(() => fleeStarted.promise)).pipe(
+        driver.events = fleeStarted.pipe(
+          Deferred.await,
+          Stream.fromEffect,
           Stream.flatMap(() => Stream.tick("200 millis")),
           Stream.mapEffect(() =>
             DateTime.now.pipe(
@@ -14894,7 +14891,7 @@ describe("beat-game run lifecycle", () => {
               ),
               Effect.forkScoped,
             );
-            yield* Effect.promise(() => fleeStarted.promise).pipe(Effect.timeout("4 seconds"));
+            yield* Deferred.await(fleeStarted).pipe(Effect.timeout("4 seconds"));
             yield* Effect.sleep("1500 millis");
             yield* run.stop;
           }),
@@ -18598,7 +18595,7 @@ describe("beat-game run lifecycle", () => {
       // The run starts in the Overworld phase, where the hook below holds an
       // action open. The shooter check does not depend on the dimension.
       const dimension = "minecraft:overworld";
-      const actionStarted = Promise.withResolvers<undefined>();
+      const actionStarted = yield* Deferred.make<undefined>();
       let burned = false;
       let health = 18;
       const current = () =>
@@ -18660,7 +18657,9 @@ describe("beat-game run lifecycle", () => {
           damageType: "minecraft:on_fire",
         } as const,
       );
-      driver.events = Stream.fromEffect(Effect.promise(() => actionStarted.promise)).pipe(
+      driver.events = actionStarted.pipe(
+        Deferred.await,
+        Stream.fromEffect,
         Stream.flatMap(() => hits),
         Stream.concat(
           Stream.fromEffect(
@@ -18681,9 +18680,7 @@ describe("beat-game run lifecycle", () => {
             strategy: { observationPollMs: 1, minimumHealth: 12 },
             hooks: {
               satisfyRequirement: () =>
-                Effect.sync(() => {
-                  actionStarted.resolve(undefined);
-                }).pipe(Effect.andThen(Effect.never)),
+                Deferred.succeed(actionStarted, undefined).pipe(Effect.andThen(Effect.never)),
             },
           });
           yield* run.events.pipe(

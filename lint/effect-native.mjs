@@ -32,9 +32,22 @@ const restrictedMember = (owners, methods, message) => ({
         const source = node.source.value;
         for (const specifier of node.specifiers) {
           const imported = specifier.imported?.name;
-          if (source === "effect" && imported && owners.includes(imported)) {
+          if (
+            (source === "effect" ||
+              source === "effect/http" ||
+              source === "effect/unstable/http") &&
+            imported &&
+            owners.includes(imported)
+          ) {
             names.add(specifier.local.name);
-          } else if (owners.some((owner) => source === `effect/${owner}`)) {
+          } else if (
+            owners.some(
+              (owner) =>
+                source === `effect/${owner}` ||
+                source === `effect/http/${owner}` ||
+                source === `effect/unstable/http/${owner}`,
+            )
+          ) {
             if (specifier.type === "ImportNamespaceSpecifier") names.add(specifier.local.name);
             if (imported && methods.includes(imported))
               context.report({ node: specifier, messageId: "forbidden" });
@@ -203,6 +216,43 @@ const plugin = {
       ["Channel"],
       ["ignoreCause"],
       "Handle expected failures and preserve defects and interruption.",
+    ),
+    "no-cause-make-die-reason": restrictedMember(
+      ["Cause"],
+      ["makeDieReason"],
+      "Use a typed failure instead of constructing a defect reason.",
+    ),
+    "no-sink-die": restrictedMember(
+      ["Sink"],
+      ["die"],
+      "Use Sink.fail to propagate a typed sink failure.",
+    ),
+    "no-unsafe-body-json": restrictedMember(
+      ["HttpBody"],
+      ["jsonUnsafe"],
+      "Use HttpBody.json to handle encoding failures.",
+    ),
+    "no-unsafe-cookie-encoding": restrictedMember(
+      ["Cookies", "HttpServerResponse"],
+      [
+        "makeCookieUnsafe",
+        "setUnsafe",
+        "setAllUnsafe",
+        "expireCookieUnsafe",
+        "setCookieUnsafe",
+        "setCookiesUnsafe",
+      ],
+      "Use the checked cookie API to handle invalid cookie values.",
+    ),
+    "no-unsafe-request-json": restrictedMember(
+      ["HttpClientRequest"],
+      ["bodyJsonUnsafe"],
+      "Use HttpClientRequest.bodyJson to handle encoding failures.",
+    ),
+    "no-unsafe-response-json": restrictedMember(
+      ["HttpServerResponse"],
+      ["jsonUnsafe"],
+      "Use HttpServerResponse.json to handle encoding failures.",
     ),
     "no-promise-all": restrictedMember(
       ["Promise"],
