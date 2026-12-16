@@ -1,3 +1,4 @@
+import { reduce } from "effect/Array";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { SecureRandom } from "effect/crypto";
@@ -231,10 +232,10 @@ function percentile(values: readonly number[], fraction: number): number | null 
 }
 
 function sum(values: readonly QualificationMetrics[], key: keyof QualificationMetrics): number {
-  return values.reduce((total, value) => {
+  return reduce(values, 0, (total, value) => {
     const item = value[key];
     return total + (typeof item === "number" ? item : 0);
-  }, 0);
+  });
 }
 
 const runCommand = Effect.fn("runCommand")(function* (

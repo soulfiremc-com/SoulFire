@@ -1,3 +1,4 @@
+import { reduce } from "effect/Array";
 import { Schema, DateTime, Effect, Record as EffectRecord } from "effect";
 
 import { BeatGameCoordinationError } from "./errors.js";
@@ -481,9 +482,8 @@ function assignedRoles(team: InternalTeam): Map<string, BeatGameTeamRole> {
 }
 
 function objectiveFor(members: readonly BeatGameTeamMember[]): BeatGameObjective {
-  const maximum = members.reduce(
-    (current, member) => Math.max(current, PHASE_ORDER[member.phase]),
-    0,
+  const maximum = reduce(members, 0, (current, member) =>
+    Math.max(current, PHASE_ORDER[member.phase]),
   );
   if (maximum >= PHASE_ORDER[BeatGamePhase.COMPLETE]) {
     return BeatGameObjective.COMPLETE;

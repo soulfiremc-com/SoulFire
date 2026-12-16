@@ -1,4 +1,4 @@
-import { Clock, DateTime, Effect, Option, Schema, Stream } from "effect";
+import { DateTime, Effect, Schema, Stream } from "effect";
 import assert from "node:assert/strict";
 
 import {
@@ -36,18 +36,6 @@ export const isoTimestamp = (offsetMillis = 0): Effect.Effect<string> =>
   DateTime.now.pipe(
     Effect.map((now) => now.pipe(DateTime.add({ milliseconds: offsetMillis }), DateTime.formatIso)),
   );
-
-/**
- * Reads ISO timestamps from the Effect clock in fake driver callbacks, which must answer
- * synchronously.
- */
-export const isoTimestamps: Effect.Effect<() => string> = Clock.clockWith((clock) =>
-  Effect.succeed(() => {
-    const instant = DateTime.make(clock.currentTimeMillisUnsafe());
-    assert.ok(Option.isSome(instant));
-    return DateTime.formatIso(instant.value);
-  }),
-);
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
@@ -256,6 +244,7 @@ export class FakeBeatGameDriver implements BeatGameDriver {
   ) => BeatGameDriverError | undefined = () => undefined;
   public entityQueryResolver: (
     query: BeatGameQueryEntities,
+    observedAt: string,
   ) => readonly BeatGameEntityObservation[] = () => this.entityResults;
   public entityQueryFailureResolver: (
     query: BeatGameQueryEntities,
@@ -302,7 +291,9 @@ export class FakeBeatGameDriver implements BeatGameDriver {
       this.entityQueries.push(query);
       const failure = this.entityQueryFailureResolver(query);
       return failure === undefined
-        ? Effect.succeed(this.entityQueryResolver(query))
+        ? isoTimestamp().pipe(
+            Effect.map((observedAt) => this.entityQueryResolver(query, observedAt)),
+          )
         : Effect.fail(failure);
     });
 

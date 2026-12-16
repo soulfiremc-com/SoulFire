@@ -425,9 +425,14 @@ describe("named bot setup", () => {
                 client.instance(instance.id).delete().pipe(Effect.exit),
               );
               yield* Deferred.await(entered);
-              const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
+              const closed = yield* Deferred.make<undefined>();
+              const closing = yield* Scope.close(scope, Exit.void).pipe(
+                Effect.ensuring(Deferred.succeed(closed, undefined)),
+                Effect.forkChild,
+              );
               yield* Effect.sleep("20 millis");
-              expect(closing.pollUnsafe()).toBeUndefined();
+              const finished = yield* Deferred.isDone(closed);
+              expect(finished).toBe(false);
               expect(fixture.states).toStrictEqual([BotDesiredState.RUNNING]);
               yield* Deferred.succeed(proceed, undefined);
               const deleted = yield* Fiber.join(deleting);

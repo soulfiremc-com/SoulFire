@@ -4,7 +4,17 @@
     "./node_modules/@effect/tsgo/oxlint-presets/strict.json",
     "./node_modules/@effect/tsgo/oxlint-presets/antipattern.json"
   ],
-  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "node", "vitest", "effecttsgo"],
+  "plugins": [
+    "react",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import",
+    "promise",
+    "node",
+    "vitest",
+    "effecttsgo"
+  ],
   // The effect-native rules match .oxlint-effect.json, so their line exceptions apply in both passes.
   "jsPlugins": ["./lint/effect-native.mjs"],
   "categories": {
@@ -40,6 +50,10 @@
     "unicorn/no-await-expression-member": "error",
     "unicorn/no-array-method-this-argument": "error",
     "unicorn/no-array-reverse": "error",
+    "unicorn/prefer-dom-node-append": "error",
+    "unicorn/no-array-reduce": "error",
+    "react/no-clone-element": "error",
+    "react/no-react-children": "error",
     "unicorn/no-array-sort": "error",
     "unicorn/prefer-dom-node-text-content": "error",
     "effect-native/no-get-or-throw": "error",
@@ -71,7 +85,7 @@
     "eslint/max-depth": "off",
     "eslint/max-lines": "off",
     "eslint/max-lines-per-function": "off",
-    "eslint/max-nested-callbacks": "off",
+    "eslint/max-nested-callbacks": "error",
     "eslint/no-await-in-loop": "error",
     "eslint/no-inline-comments": "off",
     "eslint/no-negated-condition": "off",

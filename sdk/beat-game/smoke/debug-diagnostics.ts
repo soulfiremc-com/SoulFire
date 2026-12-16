@@ -1,3 +1,4 @@
+import { reduce } from "effect/Array";
 import type { BotEnvironmentState } from "@soulfiremc/sdk";
 
 import { Number as EffectNumber, Option, Record as EffectRecord } from "effect";
@@ -201,17 +202,11 @@ export function buildSmokeSpatialDiagnostics(input: SmokeSpatialDiagnosticsInput
       minimumY:
         surfaceHeights.length === 0
           ? undefined
-          : surfaceHeights.reduce(
-              (lowest, value) => EffectNumber.min(lowest, value),
-              Number.POSITIVE_INFINITY,
-            ),
+          : reduce(surfaceHeights, Number.POSITIVE_INFINITY, EffectNumber.min),
       maximumY:
         surfaceHeights.length === 0
           ? undefined
-          : surfaceHeights.reduce(
-              (highest, value) => EffectNumber.max(highest, value),
-              Number.NEGATIVE_INFINITY,
-            ),
+          : reduce(surfaceHeights, Number.NEGATIVE_INFINITY, EffectNumber.max),
       byBlockId: countsBy(loadedSurface, (column) => column.blockId ?? "unknown"),
       columns: input.surface.map((column) => ({
         ...column,

@@ -8,9 +8,14 @@ describe("aborted", () => {
   effectTest("completes when the signal aborts", () => {
     const controller = new AbortController();
     return Effect.gen(function* () {
-      const fiber = yield* Effect.forkChild(aborted(controller.signal));
+      const completed = yield* Deferred.make<undefined>();
+      const fiber = yield* aborted(controller.signal).pipe(
+        Effect.ensuring(Deferred.succeed(completed, undefined)),
+        Effect.forkChild,
+      );
       yield* Effect.yieldNow;
-      expect(fiber.pollUnsafe()).toBeUndefined();
+      const finished = yield* Deferred.isDone(completed);
+      expect(finished).toBe(false);
       controller.abort();
       yield* Fiber.join(fiber);
     });

@@ -1,3 +1,4 @@
+import { reduce } from "effect/Array";
 import {
   Clock,
   DateTime,
@@ -58,7 +59,6 @@ import {
   installStaircaseMovementSimulation,
   observation,
   isoTimestamp,
-  isoTimestamps,
   jsonText,
   postDragonHooks,
   required,
@@ -15741,8 +15741,7 @@ describe("beat-game run lifecycle", () => {
         undefined,
       );
       driver.currentEnvironment = { gameTime: 16_000n };
-      const now = yield* isoTimestamps;
-      driver.entityQueryResolver = (query) =>
+      driver.entityQueryResolver = (query, queriedAt) =>
         query.selector.categories?.includes(6)
           ? [
               {
@@ -15754,7 +15753,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: now(),
+                observedAt: queriedAt,
               },
             ]
           : [];
@@ -21349,8 +21348,7 @@ describe("beat-game run lifecycle", () => {
         food: 9,
         counts: { "minecraft:wooden_sword": 1 },
       });
-      const now = yield* isoTimestamps;
-      driver.entityQueryResolver = (query) =>
+      driver.entityQueryResolver = (query, queriedAt) =>
         query.selector.categories?.includes(6)
           ? [
               {
@@ -21362,7 +21360,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: now(),
+                observedAt: queriedAt,
               },
             ]
           : [];
@@ -21464,8 +21462,7 @@ describe("beat-game run lifecycle", () => {
           "minecraft:wooden_sword": 1,
         },
       });
-      const now = yield* isoTimestamps;
-      driver.entityQueryResolver = (query) =>
+      driver.entityQueryResolver = (query, queriedAt) =>
         query.selector.categories?.includes(6)
           ? [
               {
@@ -21477,7 +21474,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: now(),
+                observedAt: queriedAt,
               },
             ]
           : [];
@@ -21697,8 +21694,7 @@ describe("beat-game run lifecycle", () => {
         undefined,
       );
       driver.currentObservation = observation({ health: 5, food: 9 });
-      const now = yield* isoTimestamps;
-      driver.entityQueryResolver = (query) =>
+      driver.entityQueryResolver = (query, queriedAt) =>
         query.selector.categories?.includes(6)
           ? [
               {
@@ -21710,7 +21706,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: now(),
+                observedAt: queriedAt,
               },
             ]
           : [];
@@ -23022,8 +23018,7 @@ describe("beat-game run lifecycle", () => {
         food: 8,
         counts: { "minecraft:dirt": 11 },
       });
-      const now = yield* isoTimestamps;
-      driver.entityQueryResolver = (query) =>
+      driver.entityQueryResolver = (query, queriedAt) =>
         query.selector.categories?.includes(6)
           ? [
               {
@@ -23035,7 +23030,7 @@ describe("beat-game run lifecycle", () => {
                 velocity: { x: 0, y: 0, z: 0 },
                 alive: true,
                 health: 5,
-                observedAt: now(),
+                observedAt: queriedAt,
               },
             ]
           : [];
@@ -49669,12 +49664,7 @@ describe("beat-game run lifecycle", () => {
         previous = { x, z };
         return distance;
       });
-      expect(
-        distances.reduce(
-          (highest, value) => EffectNumber.max(highest, value),
-          Number.NEGATIVE_INFINITY,
-        ),
-      ).toBeCloseTo(32);
+      expect(reduce(distances, Number.NEGATIVE_INFINITY, EffectNumber.max)).toBeCloseTo(32);
       expect(distances.every((distance) => distance <= 32.01)).toBe(true);
     }),
   );

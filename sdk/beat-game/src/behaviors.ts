@@ -1,3 +1,4 @@
+import { reduce } from "effect/Array";
 import { attemptRecovery } from "./recovery.js";
 import { Clock, Effect, Number as EffectNumber, Option, Result, Stream } from "effect";
 
@@ -2556,9 +2557,11 @@ function centerOfBlocks(
   return {
     x: blocks.reduce((total, block) => total + block.position.x + 0.5, 0) / blocks.length,
     y:
-      blocks
-        .map(({ position }) => position.y)
-        .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY) + 0.5,
+      reduce(
+        blocks.map(({ position }) => position.y),
+        Number.POSITIVE_INFINITY,
+        EffectNumber.min,
+      ) + 0.5,
     z: blocks.reduce((total, block) => total + block.position.z + 0.5, 0) / blocks.length,
   };
 }
@@ -2628,7 +2631,8 @@ function nearestEndPortalRim(
   position: BeatGamePosition,
   portals: readonly BeatGameBlockObservation[],
 ): BeatGameBlockPosition {
-  return endPortalRimCandidates(position, portals).reduce((nearest, candidate) =>
+  const candidates = endPortalRimCandidates(position, portals);
+  return reduce(candidates.slice(1), candidates[0], (nearest, candidate) =>
     distanceSquared(position, candidate) < distanceSquared(position, nearest) ? candidate : nearest,
   );
 }
@@ -2636,26 +2640,36 @@ function nearestEndPortalRim(
 function endPortalRimCandidates(
   position: BeatGamePosition,
   portals: readonly BeatGameBlockObservation[],
-): readonly BeatGameBlockPosition[] {
+): readonly [BeatGameBlockPosition, ...BeatGameBlockPosition[]] {
   const dimension = portals[0]?.position.dimension ?? position.dimension;
-  const minimumX = portals
-    .map(({ position: portalPosition }) => portalPosition.x)
-    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
-  const maximumX = portals
-    .map(({ position: portalPosition }) => portalPosition.x)
-    .reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY);
-  const minimumY = portals
-    .map(({ position: portalPosition }) => portalPosition.y)
-    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
-  const minimumZ = portals
-    .map(({ position: portalPosition }) => portalPosition.z)
-    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
-  const maximumZ = portals
-    .map(({ position: portalPosition }) => portalPosition.z)
-    .reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY);
+  const minimumX = reduce(
+    portals.map(({ position: portalPosition }) => portalPosition.x),
+    Number.POSITIVE_INFINITY,
+    EffectNumber.min,
+  );
+  const maximumX = reduce(
+    portals.map(({ position: portalPosition }) => portalPosition.x),
+    Number.NEGATIVE_INFINITY,
+    EffectNumber.max,
+  );
+  const minimumY = reduce(
+    portals.map(({ position: portalPosition }) => portalPosition.y),
+    Number.POSITIVE_INFINITY,
+    EffectNumber.min,
+  );
+  const minimumZ = reduce(
+    portals.map(({ position: portalPosition }) => portalPosition.z),
+    Number.POSITIVE_INFINITY,
+    EffectNumber.min,
+  );
+  const maximumZ = reduce(
+    portals.map(({ position: portalPosition }) => portalPosition.z),
+    Number.NEGATIVE_INFINITY,
+    EffectNumber.max,
+  );
   const centerX = Math.floor((minimumX + maximumX) / 2);
   const centerZ = Math.floor((minimumZ + maximumZ) / 2);
-  const candidates: readonly BeatGameBlockPosition[] = [
+  const candidates: readonly [BeatGameBlockPosition, ...BeatGameBlockPosition[]] = [
     {
       x: minimumX - 1,
       y: minimumY + 1,
@@ -4576,14 +4590,15 @@ function completePortalTransition(
       selector: { blockIds: ["minecraft:nether_portal"] },
       maximumResults: 32,
     })).filter(({ position }) => position.dimension === arrival.player.position.dimension);
-    const nearestPortal = observedPortals.reduce<BeatGameBlockObservation | undefined>(
-      (nearest, candidate) =>
+    const nearestPortal = reduce(
+      observedPortals,
+      undefined,
+      (nearest: BeatGameBlockObservation | undefined, candidate) =>
         nearest === undefined ||
         distanceSquared(candidate.position, arrival.player.position) <
           distanceSquared(nearest.position, arrival.player.position)
           ? candidate
           : nearest,
-      undefined,
     );
     if (nearestPortal === undefined) {
       return undefined;
@@ -5063,8 +5078,8 @@ function resolvePortalAxis(
 
 function coordinateSpan(values: readonly number[]): number {
   return (
-    values.reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY) -
-    values.reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY)
+    reduce(values, Number.NEGATIVE_INFINITY, EffectNumber.max) -
+    reduce(values, Number.POSITIVE_INFINITY, EffectNumber.min)
   );
 }
 
@@ -5116,17 +5131,11 @@ function blockSpan(
   const minimum =
     coordinates.length === 0
       ? fallback
-      : coordinates.reduce(
-          (lowest, value) => EffectNumber.min(lowest, value),
-          Number.POSITIVE_INFINITY,
-        );
+      : reduce(coordinates, Number.POSITIVE_INFINITY, EffectNumber.min);
   const maximum =
     coordinates.length === 0
       ? fallback
-      : coordinates.reduce(
-          (highest, value) => EffectNumber.max(highest, value),
-          Number.NEGATIVE_INFINITY,
-        );
+      : reduce(coordinates, Number.NEGATIVE_INFINITY, EffectNumber.max);
   return {
     center: (minimum + maximum + 1) / 2,
     radius: (maximum - minimum + 1) / 2 + 0.25,

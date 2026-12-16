@@ -1,3 +1,4 @@
+import { reduce } from "effect/Array";
 import { attemptRecovery } from "./recovery.js";
 import type { SoulFireBot } from "@soulfiremc/sdk";
 import {
@@ -4128,12 +4129,13 @@ function executeDecision(
               yield* Ref.set(state.pendingDeaths, []);
               return {
                 checkpoint: (checkpoint) => {
-                  const forgotten = [
-                    ...forgottenDeaths,
-                    ...checkpoint.memory.deathPositions.map(({ observedAt }) => observedAt),
-                  ].reduce(
-                    (current, observedAt) => forgetDeathPosition(current, observedAt),
+                  const forgotten = reduce(
+                    [
+                      ...forgottenDeaths,
+                      ...checkpoint.memory.deathPositions.map(({ observedAt }) => observedAt),
+                    ],
                     checkpoint,
+                    (current, observedAt) => forgetDeathPosition(current, observedAt),
                   );
                   return {
                     ...forgotten,
@@ -8462,10 +8464,11 @@ export function selectSafeDirectEscapeDirection(
       x: player.x + direction.x * distance,
       z: player.z + direction.z * distance,
     };
-    const minimumThreatDistanceSquared = threats.reduce(
+    const minimumThreatDistanceSquared = reduce(
+      threats,
+      Number.POSITIVE_INFINITY,
       (lowest, candidate) =>
         EffectNumber.min(lowest, distanceSquared(endpoint, candidate.position)),
-      Number.POSITIVE_INFINITY,
     );
     if (
       best === undefined ||
@@ -16080,8 +16083,10 @@ function huntOrExplore(
       aquaticRetryTargetId = undefined;
       const target =
         retryTarget ??
-        rankedCandidates.reduce<BeatGameEntityObservation | undefined>(
-          (nearest, candidate) =>
+        reduce(
+          rankedCandidates,
+          undefined,
+          (nearest: BeatGameEntityObservation | undefined, candidate) =>
             nearest === undefined ||
             huntingTargetRouteCost(
               candidate,
@@ -16095,7 +16100,6 @@ function huntOrExplore(
               )
               ? candidate
               : nearest,
-          undefined,
         );
       aquaticPursuitActive =
         target !== undefined && AQUATIC_FOOD_ENTITY_TYPES.has(target.entityType);
@@ -17067,9 +17071,8 @@ function prepareSurfaceEscapePickaxe(
   targets: readonly BeatGamePosition[],
 ): Effect.Effect<void, BeatGameDriverError> {
   return Effect.gen(function* () {
-    const verticalRise = targets.reduce(
-      (maximum, target) => Math.max(maximum, target.y - position.y),
-      0,
+    const verticalRise = reduce(targets, 0, (maximum, target) =>
+      Math.max(maximum, target.y - position.y),
     );
     if (verticalRise <= 2) {
       return;
@@ -22082,14 +22085,11 @@ function descendToPortalRoom(
 }
 
 function portalFrameCenter(frames: readonly BeatGameBlockObservation[]): BeatGamePosition {
-  const total = frames.reduce(
-    (sum, { position }) => ({
-      x: sum.x + position.x,
-      y: sum.y + position.y,
-      z: sum.z + position.z,
-    }),
-    { x: 0, y: 0, z: 0 },
-  );
+  const total = reduce(frames, { x: 0, y: 0, z: 0 }, (sum, { position }) => ({
+    x: sum.x + position.x,
+    y: sum.y + position.y,
+    z: sum.z + position.z,
+  }));
   return {
     x: total.x / frames.length + 0.5,
     y: total.y / frames.length + 1,
@@ -22111,25 +22111,35 @@ function strongholdEntryPosition(
   frames: readonly BeatGameBlockObservation[],
   origin: BeatGamePosition,
 ): BeatGameBlockPosition {
-  const minimumX = frames
-    .map(({ position }) => position.x)
-    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
-  const maximumX = frames
-    .map(({ position }) => position.x)
-    .reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY);
-  const minimumY = frames
-    .map(({ position }) => position.y)
-    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
-  const minimumZ = frames
-    .map(({ position }) => position.z)
-    .reduce((lowest, value) => EffectNumber.min(lowest, value), Number.POSITIVE_INFINITY);
-  const maximumZ = frames
-    .map(({ position }) => position.z)
-    .reduce((highest, value) => EffectNumber.max(highest, value), Number.NEGATIVE_INFINITY);
+  const minimumX = reduce(
+    frames.map(({ position }) => position.x),
+    Number.POSITIVE_INFINITY,
+    EffectNumber.min,
+  );
+  const maximumX = reduce(
+    frames.map(({ position }) => position.x),
+    Number.NEGATIVE_INFINITY,
+    EffectNumber.max,
+  );
+  const minimumY = reduce(
+    frames.map(({ position }) => position.y),
+    Number.POSITIVE_INFINITY,
+    EffectNumber.min,
+  );
+  const minimumZ = reduce(
+    frames.map(({ position }) => position.z),
+    Number.POSITIVE_INFINITY,
+    EffectNumber.min,
+  );
+  const maximumZ = reduce(
+    frames.map(({ position }) => position.z),
+    Number.NEGATIVE_INFINITY,
+    EffectNumber.max,
+  );
   const centerX = Math.round((minimumX + maximumX) / 2);
   const centerZ = Math.round((minimumZ + maximumZ) / 2);
   const dimension = frames[0]?.position.dimension ?? origin.dimension;
-  const candidates: readonly BeatGameBlockPosition[] = [
+  const candidates: readonly [BeatGameBlockPosition, ...BeatGameBlockPosition[]] = [
     {
       x: centerX,
       y: minimumY + 1,
@@ -22155,7 +22165,7 @@ function strongholdEntryPosition(
       dimension,
     },
   ];
-  return candidates.reduce((nearest, candidate) =>
+  return reduce(candidates.slice(1), candidates[0], (nearest, candidate) =>
     horizontalDistanceSquared(candidate, origin) < horizontalDistanceSquared(nearest, origin)
       ? candidate
       : nearest,
@@ -23706,10 +23716,8 @@ function classifyDeathRecoveryInventory(
   if (entries.some(([itemId]) => !RENEWABLE_DEATH_RECOVERY_ITEM_IDS.has(itemId))) {
     return "valuable";
   }
-  const usefulRenewableItems = entries.reduce(
-    (total, [itemId, count]) =>
-      LOW_VALUE_DEATH_RECOVERY_ITEM_IDS.has(itemId) ? total : total + count,
-    0,
+  const usefulRenewableItems = reduce(entries, 0, (total, [itemId, count]) =>
+    LOW_VALUE_DEATH_RECOVERY_ITEM_IDS.has(itemId) ? total : total + count,
   );
   if (usefulRenewableItems === 0) {
     return "trivial";

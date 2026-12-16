@@ -1,3 +1,4 @@
+import { reduce } from "effect/Array";
 import { Data, Duration, Effect, Option, Schedule, Stream, type Cause } from "effect";
 
 import type { SoulFireBot } from "./client.js";
@@ -224,12 +225,10 @@ export function fallback<A, E, R>(
   ...alternatives: readonly BotBehavior<A, E, R>[]
 ): BotBehavior<A, E, R> {
   return defineBehavior((bot) =>
-    alternatives.reduce(
-      (current, alternative) =>
-        current.pipe(
-          Effect.matchEffect({ onFailure: () => alternative.run(bot), onSuccess: Effect.succeed }),
-        ),
-      primary.run(bot),
+    reduce(alternatives, primary.run(bot), (current, alternative) =>
+      current.pipe(
+        Effect.matchEffect({ onFailure: () => alternative.run(bot), onSuccess: Effect.succeed }),
+      ),
     ),
   );
 }

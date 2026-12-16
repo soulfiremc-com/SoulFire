@@ -20,8 +20,9 @@ const rule = (description, message) => ({
  * @param {string[]} owners
  * @param {string[]} methods
  * @param {string} message
+ * @param {boolean} [instanceMethod] Match service and fiber methods on arbitrary receivers.
  */
-const restrictedMember = (owners, methods, message) => ({
+const restrictedMember = (owners, methods, message, instanceMethod = false) => ({
   ...rule(message, message),
   /** @param {RuleContext} context */
   create: (context) => {
@@ -70,7 +71,7 @@ const restrictedMember = (owners, methods, message) => ({
           node.parent.callee === node &&
           node.parent.arguments?.length === 0;
         if (
-          (instance || (owner && names.has(owner))) &&
+          (instanceMethod || instance || (owner && names.has(owner))) &&
           typeof key === "string" &&
           methods.includes(key)
         ) {
@@ -368,6 +369,96 @@ const plugin = {
       ["Semaphore"],
       ["makeUnsafe"],
       "Allocate the semaphore with Semaphore.make.",
+    ),
+    "no-fiber-handle-get-unsafe": restrictedMember(
+      ["FiberHandle"],
+      ["getUnsafe"],
+      "Use FiberHandle.get and handle the result.",
+    ),
+    "no-fiber-handle-set-unsafe": restrictedMember(
+      ["FiberHandle"],
+      ["setUnsafe"],
+      "Use FiberHandle.set and handle the result.",
+    ),
+    "no-fiber-set-add-unsafe": restrictedMember(
+      ["FiberSet"],
+      ["addUnsafe"],
+      "Use FiberSet.add and handle the result.",
+    ),
+    "no-fiber-map-set-unsafe": restrictedMember(
+      ["FiberMap"],
+      ["setUnsafe"],
+      "Use FiberMap.set and handle the result.",
+    ),
+    "no-pub-sub-end-unsafe": restrictedMember(
+      ["PubSub"],
+      ["endUnsafe"],
+      "Use PubSub.end and handle the result.",
+    ),
+    "no-pub-sub-is-shutdown-unsafe": restrictedMember(
+      ["PubSub"],
+      ["isShutdownUnsafe"],
+      "Use PubSub.isShutdown and handle the result.",
+    ),
+    "no-pub-sub-remaining-unsafe": restrictedMember(
+      ["PubSub"],
+      ["remainingUnsafe"],
+      "Use PubSub.remaining and handle the result.",
+    ),
+    "no-subscription-ref-get-unsafe": restrictedMember(
+      ["SubscriptionRef"],
+      ["getUnsafe"],
+      "Use SubscriptionRef.get and handle the result.",
+    ),
+    "no-layer-make-memo-map-unsafe": restrictedMember(
+      ["Layer"],
+      ["makeMemoMapUnsafe"],
+      "Use Layer.makeMemoMap and handle the result.",
+    ),
+    "no-layer-fork-memo-map-unsafe": restrictedMember(
+      ["Layer"],
+      ["forkMemoMapUnsafe"],
+      "Use Layer.forkMemoMap and handle the result.",
+    ),
+    "no-metric-snapshot-unsafe": restrictedMember(
+      ["Metric"],
+      ["snapshotUnsafe"],
+      "Use Metric.snapshot and handle the result.",
+    ),
+    "no-effect-request-unsafe": restrictedMember(
+      ["Effect"],
+      ["requestUnsafe"],
+      "Use Effect.request and handle the result.",
+    ),
+    "no-fiber-poll-unsafe": restrictedMember(
+      ["Fiber"],
+      ["pollUnsafe"],
+      "Observe completion with Fiber.await or addObserver.",
+      true,
+    ),
+    "no-fiber-interrupt-unsafe": restrictedMember(
+      ["Fiber"],
+      ["interruptUnsafe"],
+      "Interrupt fibers with Fiber.interrupt or a scoped cancellation signal.",
+      true,
+    ),
+    "no-clock-current-time-millis-unsafe": restrictedMember(
+      ["Clock"],
+      ["currentTimeMillisUnsafe"],
+      "Read Clock.currentTimeMillis in an Effect.",
+      true,
+    ),
+    "no-random-next-double-unsafe": restrictedMember(
+      ["Random"],
+      ["nextDoubleUnsafe"],
+      "Use Random.next in an Effect.",
+      true,
+    ),
+    "no-reactivity-register-unsafe": restrictedMember(
+      ["Reactivity"],
+      ["registerUnsafe"],
+      "Use a scoped Reactivity query or stream.",
+      true,
     ),
     "no-latch-make-unsafe": restrictedMember(
       ["Latch"],

@@ -1,3 +1,4 @@
+import { reduce } from "effect/Array";
 import { PovService } from "@soulfiremc/sdk/generated/soulfire/pov_pb";
 import { rpcStream } from "@soulfiremc/sdk";
 import { Effect, Number as EffectNumber, Stream } from "effect";
@@ -106,10 +107,7 @@ export default {
           timestamps.length - rateStart >= 35,
           `POV audio stalled at a 15 FPS video target (${timestamps.length - rateStart} packets/s)`,
         );
-        const silentPeak = sizes.reduce(
-          (highest, value) => EffectNumber.max(highest, value),
-          Number.NEGATIVE_INFINITY,
-        );
+        const silentPeak = reduce(sizes, Number.NEGATIVE_INFINITY, EffectNumber.max);
         sizes.length = 0;
         for (let note = 0; note < 5; note++) {
           yield* rcon(
