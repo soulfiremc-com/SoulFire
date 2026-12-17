@@ -20,7 +20,6 @@ package com.soulfiremc.server.util.netty;
 import com.soulfiremc.server.proxy.ProxyType;
 import com.soulfiremc.server.proxy.SFProxy;
 import io.netty.bootstrap.Bootstrap;
-import io.netty.bootstrap.ServerBootstrap;
 import io.netty.buffer.ByteBufHolder;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
@@ -31,18 +30,12 @@ import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.channel.nio.NioIoHandler;
 import io.netty.channel.socket.nio.NioDatagramChannel;
-import org.cloudburstmc.netty.channel.raknet.RakChannelFactory;
-import org.cloudburstmc.netty.channel.raknet.RakChildChannel;
-import org.cloudburstmc.netty.channel.raknet.RakClientChannel;
-import org.cloudburstmc.netty.channel.raknet.config.RakChannelOption;
-import org.cloudburstmc.netty.channel.raknet.packet.RakMessage;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
@@ -53,9 +46,6 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.net.SocketAddress;
-import java.net.SocketException;
-import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -63,8 +53,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -162,114 +150,6 @@ final class Socks5UdpRelayHandlerIT {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void establishesRakNetSessionAndExchangesReliableDataThroughRelay(boolean malformedReplies) throws Exception {
-    var group = new MultiThreadIoEventLoopGroup(1, NioIoHandler.newFactory());
-    var request = new byte[]{(byte) 0xfe, 7, 13, 29};
-    var response = new byte[]{(byte) 0xfe, 31, 17, 11};
-    var received = new CompletableFuture<byte[]>();
-    try {
-      var server = new ServerBootstrap().group(group)
-        .channelFactory(RakChannelFactory.server(NioDatagramChannel.class))
-        .childHandler(new ChannelInitializer<RakChildChannel>() {
-          @Override
-          protected void initChannel(RakChildChannel channel) {
-            channel.pipeline().addLast(new SimpleChannelInboundHandler<RakMessage>() {
-              @Override
-              protected void channelRead0(ChannelHandlerContext ctx, RakMessage message) {
-                var bytes = new byte[message.content().readableBytes()];
-                message.content().readBytes(bytes);
-                received.complete(bytes);
-                ctx.writeAndFlush(new RakMessage(Unpooled.wrappedBuffer(response)));
-              }
-            });
-          }
-        }).bind("127.0.0.1", 0).sync().channel();
-      try (var session = new ProxySession("proxy-user", null, (InetSocketAddress) server.localAddress());
-           var upstream = new DatagramSocket(new InetSocketAddress("127.0.0.1", 0))) {
-        session.readAssociationRequest("proxy-user", null);
-        var running = new AtomicBoolean(true);
-        var client = new AtomicReference<SocketAddress>();
-        var injected = new AtomicBoolean();
-        var outbound = session.worker.submit(() -> {
-          pump(session.relay, running, packet -> {
-            client.set(packet.getSocketAddress());
-            var input = new DataInputStream(new ByteArrayInputStream(packet.getData(), packet.getOffset(), packet.getLength()));
-            assertArrayEquals(new byte[]{0, 0, 0, 1, 127, 0, 0, 1}, input.readNBytes(8));
-            assertEquals(((InetSocketAddress) server.localAddress()).getPort(), input.readUnsignedShort());
-            upstream.send(new DatagramPacket(packet.getData(), 10, packet.getLength() - 10, server.localAddress()));
-          });
-          return null;
-        });
-        var inbound = session.worker.submit(() -> {
-          pump(upstream, running, packet -> {
-            var bytes = new byte[10 + packet.getLength()];
-            bytes[3] = 1;
-            System.arraycopy(new byte[]{127, 0, 0, 1}, 0, bytes, 4, 4);
-            var port = ((InetSocketAddress) server.localAddress()).getPort();
-            bytes[8] = (byte) (port >> 8);
-            bytes[9] = (byte) port;
-            System.arraycopy(packet.getData(), packet.getOffset(), bytes, 10, packet.getLength());
-            if (malformedReplies && injected.compareAndSet(false, true)) {
-              session.relay.send(new DatagramPacket(new byte[]{0, 0, 0, 1}, 4, client.get()));
-              var fragment = bytes.clone();
-              fragment[2] = 1;
-              session.relay.send(new DatagramPacket(fragment, fragment.length, client.get()));
-              var reserved = bytes.clone();
-              reserved[0] = 1;
-              session.relay.send(new DatagramPacket(reserved, reserved.length, client.get()));
-            }
-            session.relay.send(new DatagramPacket(bytes, bytes.length, client.get()));
-          });
-          return null;
-        });
-        try {
-          session.replyToAssociation(0);
-          assertTrue(session.connection.await(5, TimeUnit.SECONDS));
-          assertTrue(session.connection.isSuccess(), () -> String.valueOf(session.connection.cause()));
-          session.channel.writeAndFlush(new RakMessage(Unpooled.wrappedBuffer(request))).sync();
-          assertArrayEquals(request, received.get(5, TimeUnit.SECONDS));
-          assertArrayEquals(response, session.received.get(5, TimeUnit.SECONDS));
-          session.channel.close().sync();
-          session.assertControlClosed();
-        } finally {
-          running.set(false);
-          upstream.close();
-          session.relay.close();
-          outbound.get(5, TimeUnit.SECONDS);
-          inbound.get(5, TimeUnit.SECONDS);
-        }
-      } finally {
-        server.close().sync();
-      }
-    } finally {
-      group.shutdownGracefully(0, 1, TimeUnit.SECONDS).sync();
-    }
-  }
-
-  private static void pump(DatagramSocket socket, AtomicBoolean running, DatagramConsumer consumer) throws IOException {
-    socket.setSoTimeout(1_000);
-    while (running.get()) {
-      try {
-        var packet = new DatagramPacket(new byte[2048], 2048);
-        socket.receive(packet);
-        consumer.accept(packet);
-      } catch (SocketTimeoutException ignored) {
-        // Check whether the other direction has finished.
-      } catch (SocketException exception) {
-        if (running.get()) {
-          throw exception;
-        }
-      }
-    }
-  }
-
-  @FunctionalInterface
-  private interface DatagramConsumer {
-    void accept(DatagramPacket packet) throws IOException;
-  }
-
   private static final class ProxySession implements AutoCloseable {
     private final ServerSocket listener = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
     private final DatagramSocket relay = new DatagramSocket(new InetSocketAddress("127.0.0.1", 0));
@@ -281,10 +161,6 @@ final class Socks5UdpRelayHandlerIT {
     private final ChannelFuture connection;
 
     private ProxySession(@Nullable String username, @Nullable String password) throws Exception {
-      this(username, password, null);
-    }
-
-    private ProxySession(@Nullable String username, @Nullable String password, @Nullable InetSocketAddress rakDestination) throws Exception {
       listener.setSoTimeout(5_000);
       relay.setSoTimeout(5_000);
       accepted = worker.submit(() -> {
@@ -293,21 +169,12 @@ final class Socks5UdpRelayHandlerIT {
         return socket;
       });
       var bootstrap = new Bootstrap().group(group);
-      if (rakDestination == null) {
-        bootstrap.channel(NioDatagramChannel.class);
-      } else {
-        bootstrap.channelFactory(RakChannelFactory.client(NioDatagramChannel.class));
-        bootstrap.option(RakChannelOption.RAK_CONNECT_TIMEOUT, 5_000L);
-      }
+      bootstrap.channel(NioDatagramChannel.class);
       channel = bootstrap.handler(new ChannelInitializer<Channel>() {
         @Override
         protected void initChannel(Channel channel) {
           var proxy = new SFProxy(ProxyType.SOCKS5, new InetSocketAddress(listener.getInetAddress(), listener.getLocalPort()), username, password);
-          if (channel instanceof RakClientChannel rakChannel) {
-            NettyHelper.addProxy(proxy, rakChannel, true);
-          } else {
-            channel.pipeline().addLast(new Socks5UdpRelayHandler((InetSocketAddress) proxy.address(), proxy.username(), proxy.password()));
-          }
+          channel.pipeline().addLast(new Socks5UdpRelayHandler((InetSocketAddress) proxy.address(), proxy.username(), proxy.password()));
           channel.pipeline().addLast(new SimpleChannelInboundHandler<ByteBufHolder>() {
             @Override
             protected void channelRead0(ChannelHandlerContext ctx, ByteBufHolder packet) {
@@ -324,7 +191,7 @@ final class Socks5UdpRelayHandlerIT {
           });
         }
       }).register().sync().channel();
-      connection = channel.connect(rakDestination == null ? DESTINATION : rakDestination);
+      connection = channel.connect(DESTINATION);
     }
 
     private Socket control() throws Exception {

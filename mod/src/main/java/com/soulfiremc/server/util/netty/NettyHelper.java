@@ -26,10 +26,8 @@ import io.netty.channel.ChannelPromise;
 import io.netty.handler.proxy.HttpProxyHandler;
 import io.netty.handler.proxy.Socks4ProxyHandler;
 import io.netty.handler.proxy.Socks5ProxyHandler;
-import org.cloudburstmc.netty.channel.raknet.RakClientChannel;
-import org.cloudburstmc.netty.handler.codec.raknet.client.RakClientProxyRouteHandler;
+import org.cloudburstmc.netty.channel.nethernet.NetherNetClientChannel;
 
-import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 
 public final class NettyHelper {
@@ -39,6 +37,13 @@ public final class NettyHelper {
   }
 
   public static void addProxy(SFProxy proxy, Channel channel, boolean isBedrock) {
+    if (isBedrock) {
+      if (!(channel instanceof NetherNetClientChannel client)) {
+        throw new IllegalStateException("Expected a NetherNet client channel for Bedrock");
+      }
+      NetherNetProxy.install(client, proxy);
+      return;
+    }
     var pipeline = channel.pipeline();
     switch (proxy.type()) {
       case HTTP -> {
@@ -55,18 +60,7 @@ public final class NettyHelper {
           pipeline.addLast(PROXY_NAME, new Socks4ProxyHandler(proxy.address()));
         }
       }
-      case SOCKS5 -> {
-        if (isBedrock) {
-          if (channel instanceof RakClientChannel rakChannel) {
-            rakChannel.rakPipeline().addAfter(RakClientProxyRouteHandler.NAME, PROXY_NAME, new Socks5UdpRelayHandler(
-              (InetSocketAddress) proxy.address(), proxy.username(), proxy.password()));
-          } else {
-            throw new IllegalStateException("Expected RakClientChannel for Bedrock connection, but got: " + channel.getClass());
-          }
-        } else {
-          pipeline.addLast(PROXY_NAME, new Socks5ProxyHandler(proxy.address(), proxy.username(), proxy.password()));
-        }
-      }
+      case SOCKS5 -> pipeline.addLast(PROXY_NAME, new Socks5ProxyHandler(proxy.address(), proxy.username(), proxy.password()));
       default -> throw new UnsupportedOperationException("Unsupported proxy type: " + proxy.type());
     }
   }

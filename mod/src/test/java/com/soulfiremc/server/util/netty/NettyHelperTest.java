@@ -19,35 +19,39 @@ package com.soulfiremc.server.util.netty;
 
 import com.soulfiremc.server.proxy.ProxyType;
 import com.soulfiremc.server.proxy.SFProxy;
-import io.netty.channel.socket.nio.NioDatagramChannel;
-import org.cloudburstmc.netty.channel.raknet.RakClientChannel;
-import org.cloudburstmc.netty.handler.codec.raknet.ProxyInboundRouter;
-import org.cloudburstmc.netty.handler.codec.raknet.client.RakClientProxyRouteHandler;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.channel.group.DefaultChannelGroup;
+import io.netty.util.concurrent.ImmediateEventExecutor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.net.InetSocketAddress;
 
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 final class NettyHelperTest {
+  private static final SFProxy PROXY = new SFProxy(ProxyType.SOCKS5, new InetSocketAddress("127.0.0.1", 1080), "user", "pass");
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    "invalid",
+    "v=0\r\n",
+    "v=0\r\na=candidate:1 1 TCP 42 192.0.2.1 19132 typ host\r\n",
+    "v=0\r\na=candidate:1 1 UDP 42 invalid 19132 typ host\r\n"
+  })
+  void rejectsAnswersWithoutUsableUdpCandidates(String answer) {
+    var channels = new DefaultChannelGroup(ImmediateEventExecutor.INSTANCE);
+    assertThrows(IllegalArgumentException.class, () -> NetherNetRelay.route(answer, PROXY, channels).block());
+  }
+
   @Test
-  void addProxyPlacesBedrockSocks5RelayBeforeInboundProxyRouter() {
-    var proxy = new SFProxy(ProxyType.SOCKS5, new InetSocketAddress("127.0.0.1", 1080), "user", "pass");
-    var parentChannel = new NioDatagramChannel();
+  void rejectsUnexpectedBedrockTransport() {
+    var channel = new EmbeddedChannel();
     try {
-      var rakChannel = new RakClientChannel(parentChannel);
-
-      NettyHelper.addProxy(proxy, rakChannel, true);
-
-      var pipelineNames = parentChannel.pipeline().names();
-      var relayIndex = pipelineNames.indexOf(NettyHelper.PROXY_NAME);
-      var routeIndex = pipelineNames.indexOf(RakClientProxyRouteHandler.NAME);
-      var routerIndex = pipelineNames.indexOf(ProxyInboundRouter.NAME);
-
-      assertTrue(relayIndex > routeIndex, "Relay handler should run after the RakNet route adapter");
-      assertTrue(relayIndex < routerIndex, "Relay handler must unwrap inbound packets before they cross into the proxied pipeline");
+      assertThrows(IllegalStateException.class, () -> NettyHelper.addProxy(PROXY, channel, true));
     } finally {
-      parentChannel.unsafe().closeForcibly();
+      channel.finishAndReleaseAll();
     }
   }
 }

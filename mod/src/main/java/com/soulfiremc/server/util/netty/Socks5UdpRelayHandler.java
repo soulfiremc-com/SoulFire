@@ -54,8 +54,7 @@ import java.net.UnknownHostException;
 import java.nio.channels.ClosedChannelException;
 
 /// Implements SOCKS5 UDP ASSOCIATE (RFC 1928, command 0x03) for proxying
- /// UDP traffic through a SOCKS5 proxy. Used for Bedrock Edition connections
- /// which use RakNet over UDP instead of TCP.
+ /// UDP traffic through a SOCKS5 proxy.
  ///
  /// Opens a TCP control connection to the SOCKS5 proxy for the handshake,
  /// then wraps/unwraps UDP datagrams with the SOCKS5 UDP relay header.

@@ -65,11 +65,6 @@ dependencies {
     isTransitive = false
   }
 
-  // StackAnvil no longer bundles the RakNet transport used by the UDP proxy.
-  val raknet = "dev.kastle.netty:netty-transport-raknet:1.7.0"
-  implementation(raknet) { isTransitive = false }
-  include(raknet) { isTransitive = false }
-
   val viaFabricPlusBedrockNotation = "io.github.stackanvil:viafabricplus-bedrock-stackanvil:${libs.versions.stackanvil.get()}"
   implementation(viaFabricPlusBedrockNotation)
   include(viaFabricPlusBedrockNotation) {
