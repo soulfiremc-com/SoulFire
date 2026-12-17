@@ -5,12 +5,9 @@
   "name": "SoulFire manual Lavapipe test",
   "environment": "client",
   "accessWidener": "soulfire.accesswidener",
-  "mixins": [
-    "lavapipe-test.mixins.json",
-    "headless-test.mixins.json"
-  ],
+  "mixins": ["lavapipe-test.mixins.json", "headless-test.mixins.json"],
   "depends": {
     "fabricloader": "*",
-    "minecraft": "26.3"
+    "minecraft": "26.4"
   }
 }

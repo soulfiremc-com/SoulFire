@@ -17,9 +17,9 @@
  */
 package com.soulfiremc.mod.mixin.soulfire;
 
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.inventory.CrafterScreen;
 import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
@@ -29,5 +29,5 @@ public interface CrafterScreenAccessor {
   void soulfire$updateSlotState(int slotId, boolean enabled);
 
   @Invoker("slotClicked")
-  void soulfire$clickSlot(Slot slot, int slotId, int mouseButton, ContainerInput input);
+  void soulfire$clickSlot(SlotWidget slot, int slotId, int mouseButton, ContainerInput input);
 }

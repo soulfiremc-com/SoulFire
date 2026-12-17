@@ -111,7 +111,7 @@ final class DialogControls {
         if (!value.equals("true") && !value.equals("false")) throw invalid("Dialog checkbox requires true or false");
         var selected = Boolean.parseBoolean(value);
         var widget = widget(binding, Checkbox.class);
-        yield () -> { if (widget.selected() != selected) widget.onPress(new KeyEvent(32, 0, 0)); };
+        yield () -> { if (widget.selected() != selected) widget.onPress(new KeyEvent(32, 0, 0, false)); };
       }
       case SingleOptionInput option -> {
         var selected = option.entries().stream().filter(entry -> entry.id().equals(value)).findFirst()

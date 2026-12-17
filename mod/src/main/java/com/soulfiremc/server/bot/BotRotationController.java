@@ -93,7 +93,7 @@ public final class BotRotationController {
 
   public void lookTo(float yaw, float pitch) {
     request = new RotationRequest(
-      new FixedTarget(normalizeYaw(yaw), Mth.clamp(pitch, -90.0F, 90.0F)),
+      new FixedTarget(normalizeYaw(yaw), Math.clamp(pitch, -90.0F, 90.0F)),
       DEFAULT_MAX_YAW_STEP,
       DEFAULT_MAX_PITCH_STEP,
       DEFAULT_TOLERANCE);
@@ -120,11 +120,11 @@ public final class BotRotationController {
   }
 
   public boolean isFacing(float yaw, float pitch) {
-    return isFacing(new RotationAngles(normalizeYaw(yaw), Mth.clamp(pitch, -90.0F, 90.0F)), DEFAULT_TOLERANCE);
+    return isFacing(new RotationAngles(normalizeYaw(yaw), Math.clamp(pitch, -90.0F, 90.0F)), DEFAULT_TOLERANCE);
   }
 
   public boolean isFacing(float yaw, float pitch, float tolerance) {
-    return isFacing(new RotationAngles(normalizeYaw(yaw), Mth.clamp(pitch, -90.0F, 90.0F)), tolerance);
+    return isFacing(new RotationAngles(normalizeYaw(yaw), Math.clamp(pitch, -90.0F, 90.0F)), tolerance);
   }
 
   public void queueMouseMovement() {
@@ -198,7 +198,7 @@ public final class BotRotationController {
     var horizontalDistance = Math.sqrt(diffX * diffX + diffZ * diffZ);
     var pitch = Mth.wrapDegrees((float) -(Mth.atan2(diffY, horizontalDistance) * Mth.RAD_TO_DEG));
     var yaw = Mth.wrapDegrees((float) (Mth.atan2(diffZ, diffX) * Mth.RAD_TO_DEG) - 90.0F);
-    return new RotationAngles(yaw, Mth.clamp(pitch, -90.0F, 90.0F));
+    return new RotationAngles(yaw, Math.clamp(pitch, -90.0F, 90.0F));
   }
 
   static double degreesPerMouseDelta(Options options) {
@@ -216,7 +216,7 @@ public final class BotRotationController {
   }
 
   private static float clampDelta(float value, float maxStep) {
-    return Mth.clamp(value, -maxStep, maxStep);
+    return Math.clamp(value, -maxStep, maxStep);
   }
 
   private static float normalizeYaw(float yaw) {
@@ -242,7 +242,7 @@ public final class BotRotationController {
       var rotation = calculateLookAtRotation(player.getEyePosition(), target);
       return new RotationAngles(
         normalizeYaw(rotation.yaw() + yawOffset),
-        Mth.clamp(rotation.pitch() + pitchOffset, -90.0F, 90.0F));
+        Math.clamp(rotation.pitch() + pitchOffset, -90.0F, 90.0F));
     }
   }
 
@@ -252,7 +252,7 @@ public final class BotRotationController {
       var rotation = calculateLookAtRotation(player.getEyePosition(), target);
       return new RotationAngles(
         normalizeYaw(rotation.yaw() + yawOffset),
-        Mth.clamp(pitchOffset, -90.0F, 90.0F));
+        Math.clamp(pitchOffset, -90.0F, 90.0F));
     }
   }
 

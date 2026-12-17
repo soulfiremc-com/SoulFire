@@ -35,7 +35,6 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
 import org.jspecify.annotations.Nullable;
 
 import java.awt.image.BufferedImage;
@@ -48,6 +47,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -126,7 +126,7 @@ public final class VulkanRenderer {
     if (elapsedTicks <= 0) return;
     lastTextureTickNanos += elapsedTicks * 50_000_000L;
     for (var tick = 0L; tick < Math.min(elapsedTicks, 10); tick++) {
-      SFConstants.BASE_MC_INSTANCE.getTextureManager().tick();
+      SFConstants.BASE_MC_INSTANCE.getAtlasManager().tick();
     }
   }
 
@@ -268,7 +268,7 @@ public final class VulkanRenderer {
     camera.setRotation(options.yRot(), options.xRot());
     camera.fov = (float) options.fov();
     camera.setupPerspective(0.05F, camera.depthFar, (float) options.fov(), options.width(), options.height());
-    camera.prepareCullFrustum(camera.getViewRotationMatrix(new Matrix4f()), camera.createProjectionMatrixForCulling(), camera.position());
+    camera.prepareCullFrustum();
   }
 
   public static BufferedImage renderGui(Minecraft minecraft, int width, int height, int scale, Consumer<GuiGraphicsExtractor> draw) {
@@ -294,7 +294,7 @@ public final class VulkanRenderer {
           try {
             renderState.shouldRenderLevel = false;
             renderer.extractWindow();
-            renderer.extractOptions();
+            minecraft.options.extractRenderState(renderState.optionsRenderState);
             var state = renderState.guiRenderState;
             state.reset();
             state.clearColorOverride.zero();
@@ -358,8 +358,8 @@ public final class VulkanRenderer {
   }
 
   /// Match GUI clipping to the actual target rather than the reference viewport.
-  public static boolean renderGuiScissor(ScreenRectangle rectangle, RenderPass pass) {
-    if (!INTERACTIVE_VIEWPORT.isBound()) return false;
+  public static boolean renderGuiScissor(ScreenRectangle rectangle, RenderPass pass, BooleanSupplier original) {
+    if (!INTERACTIVE_VIEWPORT.isBound()) return original.getAsBoolean();
     var renderer = Minecraft.getInstance().gameRenderer;
     var target = renderer.mainRenderTarget();
     var state = renderer.gameRenderState().windowRenderState;
@@ -369,7 +369,10 @@ public final class VulkanRenderer {
     var top = rectangle.top() * scaleY;
     var right = Math.min(rectangle.right() * scaleX, target.width);
     var bottom = Math.min(rectangle.bottom() * scaleY, target.height);
-    pass.enableScissor((int) left, target.height - (int) bottom, Math.max(0, (int) (right - left)), Math.max(0, (int) (bottom - top)));
+    var width = (int) (right - left);
+    var height = (int) (bottom - top);
+    if (width <= 0 || height <= 0) return false;
+    pass.enableScissor((int) left, target.height - (int) bottom, width, height);
     return true;
   }
 
@@ -461,7 +464,7 @@ public final class VulkanRenderer {
       }
       var current = next;
       var encoder = RenderSystem.getDevice().createCommandEncoder();
-      encoder.copyTextureToBuffer(texture, buffers[current], 0, () -> {}, 0);
+      encoder.copyTextureToBuffer(texture, buffers[current], 0, 0);
       fences[current] = encoder.createFence();
       encoder.submit();
       next = (next + 1) % buffers.length;
@@ -489,7 +492,7 @@ public final class VulkanRenderer {
     var encoder = RenderSystem.getDevice().createCommandEncoder();
     try (var buffer = RenderSystem.getDevice().createBuffer(() -> "SoulFire capture",
       GpuBuffer.USAGE_MAP_READ | GpuBuffer.USAGE_COPY_DST, (long) target.width * target.height * 4)) {
-      encoder.copyTextureToBuffer(texture, buffer, 0, () -> {}, 0);
+      encoder.copyTextureToBuffer(texture, buffer, 0, 0);
       awaitDevice();
       var image = new BufferedImage(target.width, target.height, BufferedImage.TYPE_INT_ARGB);
       try (var mapped = buffer.map(true, false)) {

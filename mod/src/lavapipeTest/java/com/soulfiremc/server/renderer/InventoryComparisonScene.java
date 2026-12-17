@@ -173,9 +173,9 @@ final class InventoryComparisonScene {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
       Minecraft.getInstance().gui.toastManager().clear();
-      super.extractRenderState(graphics, 0, 0, partialTick);
+      super.extractRenderState(graphics);
     }
   }
 }

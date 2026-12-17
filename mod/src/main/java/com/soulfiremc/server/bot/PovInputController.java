@@ -19,7 +19,6 @@ package com.soulfiremc.server.bot;
 
 import com.soulfiremc.grpc.generated.PovInputEvent;
 import com.soulfiremc.mod.access.IMouseHandler;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -64,7 +63,7 @@ public final class PovInputController implements ControlTask {
         if (event.getAction() == 0) keys.remove(key);
         else keys.add(key);
         minecraft.keyboardHandler.keyPress(handle, event.getAction() == 2 ? -1 : event.getAction(),
-          new KeyEvent(key, PovInputCodes.keycode(event.getCode(), event.getKey()), PovInputCodes.modifiers(event.getModifiers())));
+          new KeyEvent(key, PovInputCodes.keycode(event.getCode(), event.getKey()), PovInputCodes.modifiers(event.getModifiers()), event.getAction() == 2));
       }
       case CHARACTER -> minecraft.keyboardHandler.charTyped(handle, new CharacterEvent(event.getCode()));
       case BUTTON -> {
@@ -82,12 +81,6 @@ public final class PovInputController implements ControlTask {
           var window = minecraft.getWindow();
           minecraft.mouseHandler.onMove(handle, event.getX() * window.getScreenWidth(), event.getY() * window.getScreenHeight(), 0, 0);
           minecraft.mouseHandler.handleAccumulatedMovement();
-          if (minecraft.gui.screen() instanceof AbstractContainerScreen<?> screen) {
-            // Native hotkeys and scrolling use a slot normally refreshed only while rendering.
-            var previous = screen.hoveredSlot;
-            screen.hoveredSlot = screen.getHoveredSlot(minecraft.mouseHandler.getScaledXPos(window), minecraft.mouseHandler.getScaledYPos(window));
-            if (previous != null && previous != screen.hoveredSlot) screen.onStopHovering(previous);
-          }
         }
       }
       case SCROLL -> minecraft.mouseHandler.onScroll(handle, event.getX(), event.getY());

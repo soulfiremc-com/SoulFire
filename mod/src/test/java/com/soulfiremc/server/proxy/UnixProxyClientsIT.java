@@ -86,7 +86,7 @@ final class UnixProxyClientsIT {
       var uri = URI.create("http://session.invalid/profile");
       switch (kind) {
         case JDK -> {
-          var client = MinecraftClient.unauthenticated(ProxyAuthenticator.createProxy(proxy));
+          var client = MinecraftClient.unauthenticated(ProxyAuthenticator.createProxy(proxy), "test");
           assertEquals("proxied", client.get(uri.toURL(), String.class));
         }
         case REACTOR -> assertEquals("\"proxied\"", ReactorHttpHelper.createReactorClient(proxy, false)

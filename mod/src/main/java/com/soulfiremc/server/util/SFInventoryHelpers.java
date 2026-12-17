@@ -21,6 +21,9 @@ import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import com.viaversion.viaversion.api.protocol.version.VersionType;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import lombok.extern.slf4j.Slf4j;
+import net.minecraft.client.gui.components.inventory.SlotGroup;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.HashedStack;
 import net.minecraft.network.protocol.game.ServerboundContainerClickPacket;
@@ -31,7 +34,9 @@ import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import org.jspecify.annotations.Nullable;
 
 import java.util.List;
 import java.util.OptionalInt;
@@ -42,6 +47,18 @@ import java.util.stream.IntStream;
 @Slf4j
 public final class SFInventoryHelpers {
   private SFInventoryHelpers() {
+  }
+
+  public static @Nullable SlotWidget slotWidget(AbstractContainerScreen<?> screen, @Nullable Slot slot) {
+    if (slot == null) return null;
+    for (var child : screen.children()) {
+      if (child instanceof SlotGroup group) {
+        for (var widget : group.children()) {
+          if (widget.slot() == slot) return widget;
+        }
+      }
+    }
+    throw new IllegalStateException("No widget for container slot " + slot.index);
   }
 
   /// Ticks to wait for a newly opened menu's contents before using it anyway.

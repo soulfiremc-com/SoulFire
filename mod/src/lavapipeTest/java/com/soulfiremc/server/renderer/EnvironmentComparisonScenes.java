@@ -23,6 +23,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustColorTransitionOptions;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.WaterCurrentDownParticleOptions;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -191,7 +192,7 @@ final class EnvironmentComparisonScenes {
     w.spawn("drowned", 4, 1, 24, "{}");
     w.particle(ParticleTypes.BUBBLE, -4, 2, 4, 24);
     w.particle(ParticleTypes.BUBBLE_POP, 3, 4, 6, 12);
-    w.particle(ParticleTypes.CURRENT_DOWN, 6, 3, 4, 16);
+    w.particle(WaterCurrentDownParticleOptions.DEFAULT, 6, 3, 4, 16);
     w.particle(ParticleTypes.NAUTILUS, 0, 3, 19, 12);
     w.particle(ParticleTypes.UNDERWATER, 1, 3, 8, 24);
     w.camera(0, 2, -7, 0, 0);

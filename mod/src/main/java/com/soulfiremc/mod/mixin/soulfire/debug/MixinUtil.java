@@ -17,7 +17,7 @@
  */
 package com.soulfiremc.mod.mixin.soulfire.debug;
 
-import net.minecraft.util.Util;
+import net.minecraft.util.DevUtil;
 import org.slf4j.Logger;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -25,7 +25,7 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
-@Mixin(Util.class)
+@Mixin(DevUtil.class)
 public final class MixinUtil {
   @Final
   @Shadow

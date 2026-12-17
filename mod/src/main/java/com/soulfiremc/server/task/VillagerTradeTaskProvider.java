@@ -224,11 +224,12 @@ public final class VillagerTradeTaskProvider
         "Bot connection is not available"
       );
       if (minecraft.gui.screen() instanceof MerchantScreen screen && screen.getMenu() == menu) {
-        ((MerchantScreenAccessor) screen).soulfire$setSelectedTrade(offerIndex);
+        ((MerchantScreenAccessor) screen).soulfire$selectTrade(offerIndex);
+      } else {
+        connection.send(new ServerboundSelectTradePacket(offerIndex));
+        menu.setSelectionHint(offerIndex);
+        menu.tryMoveItems(offerIndex);
       }
-      connection.send(new ServerboundSelectTradePacket(offerIndex));
-      menu.setSelectionHint(offerIndex);
-      menu.tryMoveItems(offerIndex);
       transition(Stage.WAIT_FOR_RESULT, "Preparing villager trade");
     }
 

@@ -148,8 +148,8 @@ public final class PovServiceImpl extends PovServiceGrpc.PovServiceImplBase {
         ScopedValue.where(PovClientActions.CURRENT, actions).run(() -> {
           if (request.getEscape()) {
             var minecraft = session.bot.minecraft();
-            minecraft.keyboardHandler.keyPress(minecraft.getWindow().handle(), 1, new KeyEvent(InputConstants.KEY_ESCAPE, 27, 0));
-            minecraft.keyboardHandler.keyPress(minecraft.getWindow().handle(), 0, new KeyEvent(InputConstants.KEY_ESCAPE, 27, 0));
+            minecraft.keyboardHandler.keyPress(minecraft.getWindow().handle(), 1, new KeyEvent(InputConstants.KEY_ESCAPE, 27, 0, false));
+            minecraft.keyboardHandler.keyPress(minecraft.getWindow().handle(), 0, new KeyEvent(InputConstants.KEY_ESCAPE, 27, 0, false));
           }
           session.bot.povInput().capture(request.getCaptured());
           for (var event : request.getEventsList()) session.bot.povInput().accept(event);
@@ -158,8 +158,8 @@ public final class PovServiceImpl extends PovServiceGrpc.PovServiceImplBase {
           if (request.hasClipboard() && request.getCaptured() && request.getEventsList().stream().noneMatch(PovServiceImpl::isPasteKeyPress)) {
             var minecraft = session.bot.minecraft();
             if (minecraft.gui.screen() != null) {
-              minecraft.keyboardHandler.keyPress(minecraft.getWindow().handle(), 1, new KeyEvent(InputConstants.KEY_V, 'v', InputConstants.MOD_CONTROL));
-              minecraft.keyboardHandler.keyPress(minecraft.getWindow().handle(), 0, new KeyEvent(InputConstants.KEY_V, 'v', InputConstants.MOD_CONTROL));
+              minecraft.keyboardHandler.keyPress(minecraft.getWindow().handle(), 1, new KeyEvent(InputConstants.KEY_V, 'v', InputConstants.MOD_CONTROL, false));
+              minecraft.keyboardHandler.keyPress(minecraft.getWindow().handle(), 0, new KeyEvent(InputConstants.KEY_V, 'v', InputConstants.MOD_CONTROL, false));
             }
           }
         });

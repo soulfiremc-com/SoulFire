@@ -38,7 +38,7 @@ final class BeaconControls {
     access.soulfire$updateButtons();
     var controls = new ArrayList<Control>();
     for (var button : access.soulfire$getButtons()) {
-      if (!button.visible) continue;
+      if (!button.isVisible()) continue;
       if (button instanceof BeaconPowerButtonAccessor power) {
         var effect = power.soulfire$getEffect();
         var primary = power.soulfire$isPrimary();
@@ -60,7 +60,7 @@ final class BeaconControls {
   static boolean activate(BeaconScreen screen, int id) {
     var control = describe(screen).stream().filter(candidate -> candidate.id() == id).findFirst();
     if (control.isEmpty() || !control.get().button().active) return false;
-    control.get().button().onPress(new KeyEvent(32, 0, 0));
+    control.get().button().onPress(new KeyEvent(32, 0, 0, false));
     return true;
   }
 

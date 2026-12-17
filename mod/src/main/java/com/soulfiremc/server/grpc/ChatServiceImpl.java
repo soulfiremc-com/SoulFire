@@ -17,6 +17,7 @@
  */
 package com.soulfiremc.server.grpc;
 
+import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.context.StringRange;
 import com.mojang.brigadier.suggestion.Suggestion;
 import com.mojang.brigadier.suggestion.Suggestions;
@@ -330,15 +331,13 @@ public final class ChatServiceImpl extends ChatServiceGrpc.ChatServiceImplBase {
     if (input.startsWith("/")) {
       var command = input.substring(1);
       var commandCursor = Math.max(0, cursor - 1);
-      var dispatcher = connection.getCommands();
-      return dispatcher.getCompletionSuggestions(
-        dispatcher.parse(command, connection.getSuggestionsProvider()),
-        commandCursor
-      );
+      return connection.commandSuggestions()
+        .parse(new StringReader(command), connection.getSuggestionsProvider())
+        .computeSuggestions(commandCursor);
     }
 
     return CompletableFuture.completedFuture(chatSuggestions(input, cursor,
-      connection.getSuggestionsProvider().getCustomTabSuggestions()));
+      connection.getSuggestionsProvider().customTabSuggestions()));
   }
 
   static Suggestions chatSuggestions(String input, int cursor, Collection<String> candidates) {

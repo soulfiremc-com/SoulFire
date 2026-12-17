@@ -228,7 +228,7 @@ public final class FleeTaskProvider implements BotTaskProvider<FleeTask> {
       }
       var projectedFraction = playerCenter.subtract(position)
         .dot(velocity) / speedSquared;
-      var segmentFraction = Mth.clamp(projectedFraction, 0, 1);
+      var segmentFraction = Math.clamp(projectedFraction, 0, 1);
       var closest = position.add(velocity.scale(segmentFraction));
       var miss = playerCenter.subtract(closest);
       if (

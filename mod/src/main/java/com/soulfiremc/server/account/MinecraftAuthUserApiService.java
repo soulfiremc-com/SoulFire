@@ -22,7 +22,7 @@ import com.mojang.authlib.minecraft.UserApiService;
 import com.mojang.authlib.minecraft.report.AbuseReportLimits;
 import com.mojang.authlib.services.request.AbuseReportRequest;
 import com.mojang.authlib.services.response.KeyPairResponse;
-import net.minecraft.util.Crypt;
+import net.minecraft.util.crypto.SigningCryptoUtils;
 import net.raphimc.minecraftauth.java.JavaAuthManager;
 import net.raphimc.minecraftauth.java.model.MinecraftPlayerCertificates;
 import org.jetbrains.annotations.Nullable;
@@ -95,8 +95,8 @@ public final class MinecraftAuthUserApiService implements UserApiService {
     var keyPair = certificates.getKeyPair();
     return new KeyPairResponse(
       new KeyPairResponse.KeyPair(
-        Crypt.pemRsaPrivateKeyToString(keyPair.getPrivate()),
-        Crypt.rsaPublicKeyToString(keyPair.getPublic())),
+        SigningCryptoUtils.pemRsaPrivateKeyToString(keyPair.getPrivate()),
+        SigningCryptoUtils.rsaPublicKeyToString(keyPair.getPublic())),
       ByteBuffer.wrap(certificates.getPublicKeySignature()),
       expiresAt(certificates).toString(),
       refreshedAfter(certificates).toString());

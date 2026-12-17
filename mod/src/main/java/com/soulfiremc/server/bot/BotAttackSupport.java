@@ -49,7 +49,7 @@ public final class BotAttackSupport {
       entity -> PiercingWeapon.canHitEntity(player, entity),
       ClipContext.Block.COLLIDER
     ).right().map(hits -> hits.stream()
-      .anyMatch(hit -> target.is(hit.getEntity()) || hit.getEntity().is(target)))
+      .anyMatch(hit -> target.isPartOfSameEntityGraph(hit.getEntity())))
       .orElse(false);
   }
 

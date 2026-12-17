@@ -143,7 +143,7 @@ public final class ProjectileAvoidanceConstraint
           + Mth.square(pointZ - startZ)
       );
     }
-    var fraction = Mth.clamp(
+    var fraction = Math.clamp(
       ((pointX - startX) * deltaX
         + (pointY - startY) * deltaY
         + (pointZ - startZ) * deltaZ) / lengthSquared,

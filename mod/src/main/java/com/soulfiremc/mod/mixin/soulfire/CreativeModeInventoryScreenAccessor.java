@@ -18,9 +18,9 @@
 package com.soulfiremc.mod.mixin.soulfire;
 
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.inventory.SlotWidget;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.CreativeModeTab;
 import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -51,7 +51,7 @@ public interface CreativeModeInventoryScreenAccessor {
   void soulfire$refreshSearchResults();
 
   @Invoker("slotClicked")
-  void soulfire$clickSlot(@Nullable Slot slot, int slotId, int button, ContainerInput input);
+  void soulfire$clickSlot(@Nullable SlotWidget slot, int slotId, int button, ContainerInput input);
 
   @Mixin(CreativeModeInventoryScreen.ItemPickerMenu.class)
   interface Menu {

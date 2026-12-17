@@ -186,7 +186,7 @@ public final class CollectBlocksTaskProvider
       if (direction == Direction.DOWN) {
         continue;
       }
-      if (level.getFluidState(target.relative(direction)).getType().isSame(Fluids.LAVA)) {
+      if (level.getFluidState(target.relative(direction)).getType() == Fluids.LAVA) {
         return true;
       }
     }

@@ -235,11 +235,13 @@ abstract class GenerateLauncherAssets : DefaultTask() {
         MinecraftNative(name, platform, download)
       }.associateBy { it.name }.toMutableMap()
 
-      // Mojang omits Linux ARM64. LWJGL publishes matching classifiers on Central,
-      // but not for Mojang's own patched builds such as lwjgl-freetype 3.4.3-mojang-2.15.0.
-      natives.values.filter { it.platform == "linux-x86_64" && "-mojang" !in it.name.split(':')[2] }.toList().forEach { native ->
+      // Minecraft 26.4 uses the -mojang suffix even for core LWJGL. Central publishes
+      // Linux ARM64 under the base version, but not for custom builds such as FreeType.
+      natives.values.filter { it.platform == "linux-x86_64" }.toList().forEach { native ->
+        val module = native.name.substringBeforeLast(':')
+        if ("-mojang-" in module || "$module:natives-linux-arm64" in natives) return@forEach
         val arm = native.copy(
-          name = native.name.substringBeforeLast(':') + ":natives-linux-arm64", platform = "linux-arm64", download = null
+          name = module.removeSuffix("-mojang") + ":natives-linux-arm64", platform = "linux-arm64", download = null
         )
         natives.putIfAbsent(arm.name, arm)
       }
