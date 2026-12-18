@@ -35,6 +35,8 @@ allprojects {
       name = "StackAnvil Repository"
       content {
         includeGroup("io.github.stackanvil")
+        includeModule("dev.opencollab", "libdatachannel-java")
+        includeModule("dev.opencollab", "libdatachannel-java-arch-detect")
       }
     }
     maven("https://jitpack.io") {
@@ -50,8 +52,9 @@ allprojects {
       content {
         includeGroup("net.minecraft")
         includeGroup("com.mojang")
-        // Minecraft ships Mojang's own LWJGL builds, such as 3.4.3-mojang-2.15.0,
-        // which only this repository publishes.
+        // Mojang publishes patched builds of these libraries here.
+        includeGroup("at.yawk.lz4")
+        includeGroup("net.java.dev.jna")
         includeGroup("org.lwjgl")
       }
     }

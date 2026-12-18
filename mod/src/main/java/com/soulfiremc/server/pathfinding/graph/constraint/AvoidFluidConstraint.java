@@ -23,8 +23,6 @@ import com.soulfiremc.server.pathfinding.graph.GraphInstructions;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.material.FlowingFluid;
-import net.minecraft.world.level.material.FluidState;
 import org.jspecify.annotations.Nullable;
 
 import java.util.OptionalInt;
@@ -103,13 +101,7 @@ public record AvoidFluidConstraint(
     var feet = instruction.blockPosition().toBlockPos();
     return submergedStartY.isPresent()
       && instruction.blockPosition().y > submergedStartY.getAsInt()
-      && !isFallingFluid(level.getFluidState(feet))
-      && !isFallingFluid(level.getFluidState(feet.above()));
-  }
-
-  private static boolean isFallingFluid(FluidState fluid) {
-    return !fluid.isEmpty()
-      && fluid.hasProperty(FlowingFluid.FALLING)
-      && fluid.getValue(FlowingFluid.FALLING);
+      && !level.getFluidState(feet).isFalling()
+      && !level.getFluidState(feet.above()).isFalling();
   }
 }

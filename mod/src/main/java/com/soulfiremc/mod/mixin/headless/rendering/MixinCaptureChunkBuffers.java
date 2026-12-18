@@ -19,16 +19,18 @@ package com.soulfiremc.mod.mixin.headless.rendering;
 
 import net.minecraft.client.renderer.chunk.SectionRenderDispatcher;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 
 @Mixin(SectionRenderDispatcher.class)
 public class MixinCaptureChunkBuffers {
   // Vanilla's allocators grow these heaps when needed. Captures need not reserve desktop-sized heaps.
-  @ModifyConstant(method = "<init>", constant = @Constant(intValue = 102760448))
+  @ModifyArg(method = "<init>", at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I", ordinal = 0), index = 1)
   private int initialStagingBytes(int original) { return 8 * 1024 * 1024; }
 
-  @ModifyConstant(method = "lambda$new$0", constant = @Constant(intValue = 134217728))
+  @ModifyArg(method = "<init>", at = @At(value = "INVOKE", target = "Ljava/lang/Math;min(II)I", ordinal = 1), index = 1)
   private int initialVertexBytes(int original) { return 4 * 1024 * 1024; }
 
   @ModifyConstant(method = "lambda$new$0", constant = @Constant(intValue = 33554432))

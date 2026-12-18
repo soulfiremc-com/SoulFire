@@ -19,6 +19,7 @@ package com.soulfiremc.server.grpc;
 
 import com.soulfiremc.mod.mixin.soulfire.CrafterScreenAccessor;
 import com.soulfiremc.mod.mixin.soulfire.CreativeModeInventoryScreenAccessor;
+import com.soulfiremc.server.util.SFInventoryHelpers;
 import io.grpc.Status;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.CrafterScreen;
@@ -69,7 +70,7 @@ final class ContainerClicks {
       var outside = access.soulfire$hasClickedOutside();
       try {
         access.soulfire$hasClickedOutside(slotId == -999);
-        access.soulfire$clickSlot(slot, slotId, button, input);
+        access.soulfire$clickSlot(SFInventoryHelpers.slotWidget(screen, slot), slotId, button, input);
       } finally {
         access.soulfire$hasClickedOutside(outside);
       }
@@ -77,7 +78,7 @@ final class ContainerClicks {
       if (!(minecraft.gui.screen() instanceof CrafterScreen screen) || screen.getMenu() != menu) {
         throw Status.FAILED_PRECONDITION.withDescription("Bot crafter screen is not available").asRuntimeException();
       }
-      ((CrafterScreenAccessor) screen).soulfire$clickSlot(slot, slotId, button, input);
+      ((CrafterScreenAccessor) screen).soulfire$clickSlot(SFInventoryHelpers.slotWidget(screen, slot), slotId, button, input);
     } else {
       gameMode.handleContainerInput(menu.containerId, slotId, button, input, player);
     }

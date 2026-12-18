@@ -24,12 +24,9 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(MerchantScreen.class)
 public interface MerchantScreenAccessor {
-  @Accessor("shopItem")
+  @Accessor("selectedOfferIndex")
   int soulfire$getSelectedTrade();
 
-  @Accessor("shopItem")
-  void soulfire$setSelectedTrade(int index);
-
-  @Invoker("postButtonClick")
-  void soulfire$selectTrade();
+  @Invoker("selectTrade")
+  void soulfire$selectTrade(int index);
 }

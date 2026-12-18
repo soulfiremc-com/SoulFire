@@ -58,6 +58,22 @@ class GenerateLauncherAssetsTest {
   }
 
   @Test
+  fun `Mojang LWJGL builds use the base version for missing Linux ARM64 natives`() {
+    val metadata = minecraftLibraries(
+      "natives-linux", "natives-windows", "natives-windows-arm64", "natives-macos", "natives-macos-arm64"
+    )
+    metadata.getAsJsonArray("libraries").forEach {
+      val library = it.asJsonObject
+      library.addProperty("name", library["name"].asString.replace("3.4.3:", "3.4.3-mojang:"))
+    }
+
+    val natives = GenerateLauncherAssets.minecraftNatives(metadata)
+
+    assertEquals("org.lwjgl:lwjgl:3.4.3:natives-linux-arm64", natives.single { it.platform == "linux-arm64" }.name)
+    assertEquals("org.lwjgl:lwjgl:3.4.3-mojang:natives-linux", natives.single { it.platform == "linux-x86_64" }.name)
+  }
+
+  @Test
   fun `an explicit Linux ARM64 native keeps its Minecraft download metadata`() {
     val metadata = minecraftLibraries(
       "natives-linux", "natives-linux-arm64", "natives-windows", "natives-windows-arm64", "natives-macos", "natives-macos-arm64"

@@ -2155,13 +2155,11 @@ public final class BotServiceImpl extends BotServiceGrpc.BotServiceImplBase {
       if (!(minecraft.gui.screen() instanceof MerchantScreen screen) || screen.getMenu() != menu) {
         throw Status.FAILED_PRECONDITION.withDescription("Bot trading screen is not available").asRuntimeException();
       }
-      var access = (MerchantScreenAccessor) screen;
-      access.soulfire$setSelectedTrade(id);
-      access.soulfire$selectTrade();
+      ((MerchantScreenAccessor) screen).soulfire$selectTrade(id);
       return true;
     }
     var valid = switch (menu) {
-      case StonecutterMenu stonecutter -> id >= 0 && id < stonecutter.getNumberOfVisibleRecipes();
+      case StonecutterMenu stonecutter -> id >= 0 && id < stonecutter.getVisibleRecipes().size();
       case LoomMenu loom -> id >= 0 && id < loom.getSelectablePatterns().size();
       case EnchantmentMenu enchanting -> id >= 0 && id < enchanting.costs.length && enchanting.clickMenuButton(player, id);
       case LecternMenu lectern -> buildContainerButtons(lectern, minecraft).stream()

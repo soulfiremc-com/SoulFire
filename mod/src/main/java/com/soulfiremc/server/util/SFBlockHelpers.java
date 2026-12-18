@@ -119,13 +119,12 @@ public final class SFBlockHelpers {
   }
 
   public static boolean isHurtOnTouchFluid(Fluid fluidType) {
-    return fluidType == Fluids.LAVA
-      || fluidType == Fluids.FLOWING_LAVA;
+    return fluidType == Fluids.LAVA;
   }
 
   public static boolean isSwimmableWaterBlock(BlockState state) {
     var fluidType = state.getFluidState().getType();
-    return (fluidType == Fluids.WATER || fluidType == Fluids.FLOWING_WATER)
+    return fluidType == Fluids.WATER
       && isCollisionShapeEmpty(state);
   }
 

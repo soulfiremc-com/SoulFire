@@ -68,11 +68,11 @@ final class LinkConfirmationDialog {
     if (index < -1 || index >= buttons.size()) throw Status.INVALID_ARGUMENT.withDescription("Invalid dialog button index").asRuntimeException();
     if (index == -1) {
       if (!canDismiss(buttons)) throw Status.FAILED_PRECONDITION.withDescription("This confirmation cannot be dismissed yet").asRuntimeException();
-      return DialogControls.captureClientActions(() -> screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 27, 0)));
+      return DialogControls.captureClientActions(() -> screen.keyPressed(new KeyEvent(InputConstants.KEY_ESCAPE, 27, 0, false)));
     }
     var button = buttons.get(index);
-    if (!button.active || !button.visible) throw Status.FAILED_PRECONDITION.withDescription("This dialog action is not available yet").asRuntimeException();
-    return DialogControls.captureClientActions(() -> button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 13, 0)));
+    if (!button.active || !button.isVisible()) throw Status.FAILED_PRECONDITION.withDescription("This dialog action is not available yet").asRuntimeException();
+    return DialogControls.captureClientActions(() -> button.onPress(new KeyEvent(InputConstants.KEY_RETURN, 13, 0, false)));
   }
 
   private static List<Button> buttons(ConfirmLinkScreen screen) {

@@ -23,6 +23,7 @@
     "soulfire.debug.MixinUtil",
     "soulfire.AnimalLoveStateMixin",
     "soulfire.FishingHookAccessor",
+    "soulfire.NetherNetClientChannelAccessor",
     "soulfire.lifecycle.MixinMain",
     "soulfire.optimization.MixinDataFixers",
     "soulfire.optimization.MixinFontCacheReload",

@@ -66,6 +66,7 @@ import lombok.Setter;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import net.kyori.adventure.text.Component;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.GameNarrator;
@@ -140,7 +141,6 @@ import java.nio.file.Files;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -403,8 +403,7 @@ public final class BotConnection {
     try {
       var sharedTextureManager = minecraft.getTextureManager();
       var textureManager = SFModHelpers.deepCopy(sharedTextureManager);
-      textureManager.byPath = new HashMap<>(sharedTextureManager.byPath);
-      textureManager.tickableTextures = new HashSet<>();
+      textureManager.byPath = new HashMap<>();
       ((ITextureManager) textureManager).soulfire$initializeBotCopy(sharedTextureManager);
       minecraft.textureManager = textureManager;
     } finally {
@@ -511,7 +510,7 @@ public final class BotConnection {
           authManager.getMinecraftToken().getUpToDateUnchecked().getToken());
       }
       case OnlineSimpleJavaData onlineSimpleJavaData -> {
-        var authService = MinecraftServicesDiscoveryService.create(javaProxy);
+        var authService = MinecraftServicesDiscoveryService.create(javaProxy, SharedConstants.getCurrentVersion().id());
         var accessToken = onlineSimpleJavaData.accessToken();
         yield new AuthSession(
           authService.createUserApiService(accessToken),
@@ -656,7 +655,7 @@ public final class BotConnection {
       // until the proxy answers. The channel stays open until the exchange ends or fails.
       var channel = Connection.connect(resolved.asInetSocketAddress(),
         EventLoopGroupHolder.remote(minecraft.options.useNativeTransport()), pingConnection).syncUninterruptibly().channel();
-      pingConnection.initiateServerboundStatusConnection(address.getHost(), address.getPort(), new ClientStatusPacketListener() {
+      pingConnection.initiateServerboundStatusConnection(address.createConnectionDetails(resolved.asInetSocketAddress()), new ClientStatusPacketListener() {
         private boolean receivedStatus;
 
         @Override

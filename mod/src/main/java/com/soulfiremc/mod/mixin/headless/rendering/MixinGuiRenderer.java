@@ -32,8 +32,8 @@ public abstract class MixinGuiRenderer {
     VulkanRenderer.withGuiViewport(original::call);
   }
 
-  @WrapMethod(method = "enableScissor")
-  private void scaleClipping(ScreenRectangle rectangle, RenderPass pass, Operation<Void> original) {
-    if (!VulkanRenderer.renderGuiScissor(rectangle, pass)) original.call(rectangle, pass);
+  @WrapMethod(method = "tryEnableScissor")
+  private boolean scaleClipping(ScreenRectangle rectangle, RenderPass pass, Operation<Boolean> original) {
+    return VulkanRenderer.renderGuiScissor(rectangle, pass, () -> original.call(rectangle, pass));
   }
 }

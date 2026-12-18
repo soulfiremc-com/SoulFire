@@ -56,9 +56,16 @@ public final class ReactorHttpHelper {
             h.set(HttpHeaderNames.USER_AGENT, "SoulFire/" + BuildData.VERSION);
           });
 
-    return proxyData == null
-      ? base
-      : base.proxy(
+    return proxyData == null ? base : withProxy(base, proxyData, "localhost");
+  }
+
+  /// Force even loopback destinations through the configured proxy.
+  public static HttpClient createProxiedClient(SFProxy proxyData) {
+    return withProxy(HttpClient.create(), proxyData, "");
+  }
+
+  private static HttpClient withProxy(HttpClient base, SFProxy proxyData, String nonProxyHosts) {
+    return base.proxy(
       p -> {
         var spec =
           p.type(
@@ -68,7 +75,7 @@ public final class ReactorHttpHelper {
                 case SOCKS5 -> ProxyProvider.Proxy.SOCKS5;
               })
             .socketAddress(proxyData.address())
-            .nonProxyHosts("localhost")
+            .nonProxyHosts(nonProxyHosts)
             .connectTimeoutMillis(20_000);
 
         if (proxyData.username() != null) {

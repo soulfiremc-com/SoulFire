@@ -19,6 +19,7 @@ package com.soulfiremc.mod.mixin.soulfire.botfixes;
 
 import com.soulfiremc.mod.mixin.soulfire.CreativeModeInventoryScreenAccessor;
 import com.soulfiremc.server.bot.BotConnection;
+import com.soulfiremc.server.util.SFInventoryHelpers;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.world.SimpleContainer;
@@ -97,7 +98,7 @@ public class MixinCreativeModeInventoryScreen {
             ? !existing.isEmpty() && ItemStack.isSameItemSameComponents(existing, carried)
               && existing.getCount() < slot.getMaxStackSize(carried)
             : existing.isEmpty())) {
-            access.soulfire$clickSlot(slot, index, 0, ContainerInput.PICKUP);
+            access.soulfire$clickSlot(SFInventoryHelpers.slotWidget(screen, slot), index, 0, ContainerInput.PICKUP);
             returnedSlot = index;
           }
         }
@@ -116,11 +117,19 @@ public class MixinCreativeModeInventoryScreen {
     }
   }
 
-  @Inject(method = "selectTab", at = @At("RETURN"))
+  @Inject(method = "showTab", at = @At("RETURN"))
   private void indexSlots(CreativeModeTab tab, CallbackInfo ci) {
-    if (BotConnection.currentOptional().isEmpty()) return;
-    // The inventory tab bypasses addSlot when replacing its slots.
+    var connection = BotConnection.currentOptional().orElse(null);
+    if (connection == null) return;
     var slots = ((CreativeModeInventoryScreen) (Object) this).getMenu().slots;
+    if (tab.getType() == CreativeModeTab.Type.INVENTORY) {
+      // Since 26.4 vanilla omits the crafting slots. Keep player inventory indices for SDK
+      // clicks and moves without adding widgets for the hidden slots.
+      var inventory = connection.minecraft().player.inventoryMenu;
+      for (var index = 0; index < InventoryMenu.ARMOR_SLOT_START; index++) {
+        slots.add(index, new CreativeModeInventoryScreen.SlotWrapper(inventory.getSlot(index), index, -2000, -2000));
+      }
+    }
     for (var index = 0; index < slots.size(); index++) slots.get(index).index = index;
   }
 }

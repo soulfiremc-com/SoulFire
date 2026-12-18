@@ -19,9 +19,8 @@ package com.soulfiremc.mod.mixin.headless.rendering;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.soulfiremc.mod.access.ITextureManager;
-import net.minecraft.client.renderer.texture.AbstractTexture;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.Identifier;
 import org.jspecify.annotations.Nullable;
@@ -29,60 +28,30 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.Map;
-import java.util.Set;
 
 @Mixin(TextureManager.class)
 public class MixinTextureManager implements ITextureManager {
   @Shadow
   @Final
-  private Map<Identifier, AbstractTexture> byPath;
+  private Map<Identifier, ?> byPath;
 
   @Unique
   private @Nullable TextureManager soulfire$sharedTextureManager;
-  @Unique
-  private Set<AbstractTexture> soulfire$ownedTextures =
-    Collections.newSetFromMap(new IdentityHashMap<>());
 
   @Override
   public void soulfire$initializeBotCopy(TextureManager sharedTextureManager) {
     soulfire$sharedTextureManager = sharedTextureManager;
-    soulfire$ownedTextures = Collections.newSetFromMap(new IdentityHashMap<>());
   }
 
   @WrapMethod(method = "getTexture")
-  private AbstractTexture resolveSharedTexture(Identifier location, Operation<AbstractTexture> original) {
-    // Shared atlases can be registered or replaced after the bot copies the texture registry.
-    if (soulfire$sharedTextureManager != null && !soulfire$ownedTextures.contains(byPath.get(location))) {
-      var sharedTexture = soulfire$sharedTextureManager.byPath.get(location);
-      if (sharedTexture != null) {
-        return sharedTexture;
-      }
+  private TextureHandle resolveSharedTexture(Identifier location, Operation<TextureHandle> original) {
+    // Keep shared entries out of the bot registry so closing a bot only releases its own textures.
+    if (soulfire$sharedTextureManager != null && !byPath.containsKey(location)
+      && soulfire$sharedTextureManager.byPath.containsKey(location)) {
+      return soulfire$sharedTextureManager.getTexture(location);
     }
     return original.call(location);
-  }
-
-  @Inject(method = "register", at = @At("HEAD"))
-  private void trackOwnedTexture(Identifier location, AbstractTexture texture, CallbackInfo ci) {
-    if (soulfire$sharedTextureManager != null && byPath.get(location) != texture) {
-      soulfire$ownedTextures.add(texture);
-    }
-  }
-
-  @WrapOperation(
-    method = "safeClose",
-    at = @At(
-      value = "INVOKE",
-      target = "Lnet/minecraft/client/renderer/texture/AbstractTexture;close()V"))
-  private void onlyCloseOwnedBotTextures(AbstractTexture texture, Operation<Void> original) {
-    if (soulfire$sharedTextureManager == null || soulfire$ownedTextures.remove(texture)) {
-      original.call(texture);
-    }
   }
 }

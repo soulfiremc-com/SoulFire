@@ -53,9 +53,9 @@ final class ProxyAuthenticatorIT {
     try (var server = new SocksServer(Map.of("first", "first-secret", "second", "second-secret"));
          var workers = Executors.newFixedThreadPool(4)) {
       var first = MinecraftClient.unauthenticated(ProxyAuthenticator.createProxy(
-        new SFProxy(ProxyType.SOCKS5, server.address(), "first", "first-secret")));
+        new SFProxy(ProxyType.SOCKS5, server.address(), "first", "first-secret")), "test");
       var second = MinecraftClient.unauthenticated(ProxyAuthenticator.createProxy(
-        new SFProxy(ProxyType.SOCKS5, server.address(), "second", "second-secret")));
+        new SFProxy(ProxyType.SOCKS5, server.address(), "second", "second-secret")), "test");
       var url = URI.create("http://session.invalid/session/minecraft/join").toURL();
 
       // Alternate identities at one URL while the proxy keeps HTTP connections alive.

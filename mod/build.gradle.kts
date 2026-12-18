@@ -57,7 +57,7 @@ dependencies {
   }
 
 
-  val viaFabricPlusNotation = "com.viaversion:viafabricplus:5.1.4-20261102.124314-2"
+  val viaFabricPlusNotation = "com.viaversion:viafabricplus:5.2.1-20261216.074913-2"
   implementation(viaFabricPlusNotation) {
     exclude("org.lz4")
   }

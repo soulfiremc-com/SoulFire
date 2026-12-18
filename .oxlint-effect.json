@@ -13,6 +13,7 @@
   ],
   // Limit migration to application and tooling TypeScript. Exclude generated and vendored code.
   "ignorePatterns": [
+    "video/**",
     "**/*.d.ts",
     "**/*.gen.ts",
     "**/generated/**",

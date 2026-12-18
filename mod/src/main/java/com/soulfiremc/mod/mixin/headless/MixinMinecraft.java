@@ -72,9 +72,14 @@ public class MixinMinecraft {
     cir.setReturnValue(UserApiService.OFFLINE);
   }
 
-  @Redirect(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuDevice;createSurface(JLjava/util/function/BooleanSupplier;)Lcom/mojang/renderpearl/api/device/GpuSurface;"))
-  private GpuSurface noPresentationSurface(GpuDevice device, long window, BooleanSupplier isIconified) {
+  @Redirect(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuDevice;createSurface(JLjava/util/function/BooleanSupplier;Z)Lcom/mojang/renderpearl/api/device/GpuSurface;"))
+  private GpuSurface noPresentationSurface(GpuDevice device, long window, BooleanSupplier isIconified, boolean useDxgi) {
     return null;
+  }
+
+  @Redirect(method = "<init>", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuSurface;isDXGI()Z"))
+  private boolean noDxgiSurface(GpuSurface surface) {
+    return false;
   }
 
   @Redirect(method = "close", at = @At(value = "INVOKE", target = "Lcom/mojang/renderpearl/api/device/GpuSurface;close()V"))

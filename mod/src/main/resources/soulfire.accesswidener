@@ -3,7 +3,6 @@ accessWidener v2 official
 accessible field net/minecraft/client/multiplayer/resolver/ServerNameResolver redirectHandler Lnet/minecraft/client/multiplayer/resolver/ServerRedirectHandler;
 accessible field net/minecraft/client/gui/screens/DisconnectedScreen details Lnet/minecraft/network/DisconnectionDetails;
 
-accessible method net/minecraft/client/multiplayer/resolver/ServerAddress <init> (Lcom/google/common/net/HostAndPort;)V
 accessible method net/minecraft/server/network/EventLoopGroupHolder <init> (Ljava/lang/String;Ljava/lang/Class;Ljava/lang/Class;)V
 accessible method net/minecraft/client/multiplayer/ClientLevel getAllMapData ()Ljava/util/Map;
 
@@ -130,10 +129,8 @@ mutable field net/minecraft/client/renderer/blockentity/BlockEntityRenderDispatc
 mutable field net/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher playerSkinRenderCache Lnet/minecraft/client/renderer/PlayerSkinRenderCache;
 
 accessible field net/minecraft/client/renderer/texture/TextureManager byPath Ljava/util/Map;
-accessible field net/minecraft/client/renderer/texture/TextureManager tickableTextures Ljava/util/Set;
 
 mutable field net/minecraft/client/renderer/texture/TextureManager byPath Ljava/util/Map;
-mutable field net/minecraft/client/renderer/texture/TextureManager tickableTextures Ljava/util/Set;
 
 accessible field net/minecraft/client/particle/ParticleEngine resourceManager Lnet/minecraft/client/particle/ParticleResources;
 accessible field net/minecraft/client/particle/ParticleEngine particles Ljava/util/Map;
@@ -177,8 +174,6 @@ accessible field net/minecraft/client/renderer/rendertype/RenderSetup useLightma
 accessible field net/minecraft/client/renderer/rendertype/RenderSetup useOverlay Z
 accessible field net/minecraft/client/renderer/rendertype/RenderSetup$TextureBinding location Lnet/minecraft/resources/Identifier;
 accessible field net/minecraft/client/renderer/texture/TextureAtlas sprites Ljava/util/List;
-accessible method net/minecraft/client/renderer/texture/TextureAtlas getWidth ()I
-accessible method net/minecraft/client/renderer/texture/TextureAtlas getHeight ()I
 accessible method net/minecraft/client/renderer/texture/SkinTextureDownloader processLegacySkin (Lcom/mojang/blaze3d/platform/NativeImage;Ljava/lang/String;)Lcom/mojang/blaze3d/platform/NativeImage;
 accessible field net/minecraft/client/renderer/texture/SpriteContents originalImage Lcom/mojang/blaze3d/platform/NativeImage;
 
@@ -238,10 +233,8 @@ accessible field net/minecraft/client/renderer/LightmapRenderStateExtractor need
 
 accessible field net/minecraft/client/Camera fov F
 accessible field net/minecraft/client/Camera depthFar F
-accessible method net/minecraft/client/Camera prepareCullFrustum (Lorg/joml/Matrix4fc;Lorg/joml/Matrix4f;Lnet/minecraft/world/phys/Vec3;)V
-accessible method net/minecraft/client/Camera createProjectionMatrixForCulling ()Lorg/joml/Matrix4f;
+accessible method net/minecraft/client/Camera prepareCullFrustum ()V
 accessible method net/minecraft/client/renderer/GameRenderer extractWindow ()V
-accessible method net/minecraft/client/renderer/GameRenderer extractOptions ()V
 
 accessible field net/minecraft/client/gui/Gui guiRenderState Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
 mutable field net/minecraft/client/gui/Gui guiRenderState Lnet/minecraft/client/renderer/state/gui/GuiRenderState;
@@ -271,9 +264,6 @@ accessible method net/minecraft/client/KeyboardHandler charTyped (JLnet/minecraf
 accessible method net/minecraft/client/MouseHandler onButton (JLnet/minecraft/client/input/MouseButtonInfo;I)V
 accessible method net/minecraft/client/MouseHandler onScroll (JDD)V
 accessible method net/minecraft/client/MouseHandler onMove (JDDDD)V
-accessible field net/minecraft/client/gui/screens/inventory/AbstractContainerScreen hoveredSlot Lnet/minecraft/world/inventory/Slot;
-accessible method net/minecraft/client/gui/screens/inventory/AbstractContainerScreen getHoveredSlot (DD)Lnet/minecraft/world/inventory/Slot;
-accessible method net/minecraft/client/gui/screens/inventory/AbstractContainerScreen onStopHovering (Lnet/minecraft/world/inventory/Slot;)V
 accessible field net/minecraft/client/MouseHandler mouseGrabbed Z
 accessible field net/minecraft/client/KeyMapping key Lcom/mojang/blaze3d/platform/InputConstants$Key;
 accessible method net/minecraft/client/KeyMapping release ()V
@@ -287,6 +277,8 @@ accessible field com/mojang/blaze3d/platform/Window currentCursor Lcom/mojang/bl
 accessible method com/mojang/blaze3d/platform/cursor/CursorType <init> (Ljava/lang/String;J)V
 
 accessible field net/minecraft/world/entity/animal/Animal PARENT_AGE_AFTER_BREEDING I
+
+accessible class net/minecraft/client/gui/screens/inventory/CreativeModeInventoryScreen$SlotWrapper
 
 accessible method net/minecraft/client/gui/components/AbstractSliderButton setValue (D)V
 

@@ -32,15 +32,15 @@ public abstract class MixinRecipeBookComponent {
   @Shadow private @Nullable EditBox searchBox;
 
   @WrapMethod(method = "init")
-  private void preserveSearch(int width, int height, Minecraft minecraft, boolean widthTooNarrow, Operation<Void> original) {
+  private void preserveSearch(int width, int height, Minecraft minecraft, Operation<Void> original) {
     var previous = searchBox;
     if (previous == null) {
-      original.call(width, height, minecraft, widthTooNarrow);
+      original.call(width, height, minecraft);
       return;
     }
     var selection = EditBoxSelection.capture(previous);
     var focused = previous.isFocused();
-    original.call(width, height, minecraft, widthTooNarrow);
+    original.call(width, height, minecraft);
     if (searchBox != null) {
       selection.restore(searchBox);
       searchBox.setFocused(focused);

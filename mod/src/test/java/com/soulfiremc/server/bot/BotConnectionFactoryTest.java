@@ -123,8 +123,8 @@ final class BotConnectionFactoryTest {
 
   @Test
   void resolvesLegacySrvBeforeViaFabricPlusSkipsConnectionTimeLookup() {
-    var original = new ServerAddress("example.test", 25565);
-    var redirected = new ServerAddress("mc.example.test", 25566);
+    var original = ServerAddress.parseString("example.test:25565");
+    var redirected = ServerAddress.parseString("mc.example.test:25566");
     for (var version : new ProtocolVersion[]{ProtocolVersion.v1_8, ProtocolVersion.v1_16_4}) {
       assertSame(redirected, BotConnectionFactory.resolveLegacyAddress(original, version, address -> {
         assertSame(original, address);
@@ -136,7 +136,7 @@ final class BotConnectionFactoryTest {
 
   @Test
   void leavesModernAndBedrockResolutionToTheirOwnConnectionPaths() {
-    var original = new ServerAddress("example.test", 25565);
+    var original = ServerAddress.parseString("example.test:25565");
     for (var version : new ProtocolVersion[]{ProtocolVersion.v1_17, BedrockProtocolVersion.BEDROCK_LATEST}) {
       assertSame(original, BotConnectionFactory.resolveLegacyAddress(original, version, _ -> {
         fail("Unexpected legacy SRV lookup");

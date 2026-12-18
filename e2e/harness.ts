@@ -244,7 +244,7 @@ const CONTAINER = "soulfire-e2e";
 /** The image the beat-game smoke uses. */
 const IMAGE = "itzg/minecraft-server:2026.3.2-java25";
 /** SoulFire's native version, so the bot needs no protocol translation. */
-export const MINECRAFT_VERSION = "26.3";
+export const MINECRAFT_VERSION = "26.4";
 
 /** Not 25565, so a server someone runs for play keeps its port. */
 export const minecraftPort = Config.Port("SOULFIRE_E2E_MINECRAFT_PORT").pipe(

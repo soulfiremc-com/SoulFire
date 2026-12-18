@@ -93,7 +93,7 @@ No Maven repository or artifact hosting service is required.
 
 ## Validate the production container
 
-Install Pillow in your development Python environment. Supply a Minecraft 26.3 server JAR, then run:
+Install Pillow in your development Python environment. Supply a Minecraft 26.4 server JAR, then run:
 
 ```bash
 python3 scripts/validate-vulkan-container.py \

@@ -21,7 +21,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.soulfiremc.server.bot.BotConnection;
 import com.soulfiremc.server.settings.instance.BotSettings;
-import net.minecraft.network.PacketListener;
+import net.minecraft.network.PacketProcessor;
 import net.minecraft.network.protocol.Packet;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,8 +34,8 @@ public class MixinPacketListener$ListenerAndPacket {
   @Unique
   private static final Logger log = LoggerFactory.getLogger("PacketListener");
 
-  @WrapOperation(method = "handle()V", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/PacketListener;onPacketError(Lnet/minecraft/network/protocol/Packet;Ljava/lang/Exception;)V"))
-  public void onPacketError(PacketListener instance, Packet<?> packet, Exception exception, Operation<Void> original) {
+  @WrapOperation(method = "handle()V", at = @At(value = "INVOKE", target = "Lnet/minecraft/network/PacketProcessor$Handler;onPacketError(Lnet/minecraft/network/protocol/Packet;Ljava/lang/Exception;)V"))
+  public void onPacketError(PacketProcessor.Handler instance, Packet<?> packet, Exception exception, Operation<Void> original) {
     if (BotConnection.current().settingsSource().get(BotSettings.IGNORE_PACKET_HANDLING_ERRORS)) {
       log.warn("Ignoring packet handling error", exception);
       return;

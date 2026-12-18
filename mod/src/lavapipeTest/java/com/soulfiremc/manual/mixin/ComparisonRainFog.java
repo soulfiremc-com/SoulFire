@@ -22,7 +22,6 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.environment.AtmosphericFogEnvironment;
-import net.minecraft.util.Mth;
 import net.minecraft.world.level.LightLayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -39,7 +38,7 @@ public class ComparisonRainFog {
     if (!LavapipeComparison.isStressScene()) return;
     var position = camera.blockPosition();
     var skyLight = level.getLightEngine().getLayerListener(LightLayer.SKY).getLightValue(position);
-    var skyMultiplier = Mth.clamp((skyLight - 8.0F) / 7.0F, 0.0F, 1.0F);
+    var skyMultiplier = Math.clamp((skyLight - 8.0F) / 7.0F, 0.0F, 1.0F);
     var biomeMultiplier = level.getBiome(position).value().hasPrecipitation() ? 1.0F : 0.5F;
     rainFogMultiplier = level.getRainLevel(delta.getGameTimeDeltaPartialTick(false)) * skyMultiplier * biomeMultiplier;
   }

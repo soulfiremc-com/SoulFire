@@ -86,7 +86,7 @@ final class FixtureWorld {
     var dimensionType = connection.registryAccess().lookupOrThrow(Registries.DIMENSION_TYPE)
       .getOrThrow(ResourceKey.create(Registries.DIMENSION_TYPE, Identifier.withDefaultNamespace(scenario.dimension())));
     level = new ClientLevel(connection, new ClientLevel.ClientLevelData(minecraft.level.getDifficulty(), false, false),
-      dimension, dimensionType, 6, 5, minecraft.levelExtractor, false, SEED, 63);
+      dimension, dimensionType, 6, 5, minecraft.levelExtractor, 63);
     ((StressEntityAccess) minecraft.player).assignFixtureLevel(level);
     minecraft.setLevel(level);
     level.addEntity(minecraft.player);
@@ -117,7 +117,7 @@ final class FixtureWorld {
     for (var x = -5; x <= 5; x++) {
       for (var z = -5; z <= 5; z++) {
         var chunk = new LevelChunk(level, new ChunkPos(x, z));
-        for (var section : chunk.getSections()) section.fillBiomesFromNoise((_, _, _) -> biome, 0, 0, 0);
+        for (var section : chunk.getSections()) section.fillBiome((_, _, _) -> biome, 0, 0, 0);
         var packet = new ClientboundLevelChunkPacketData(chunk);
         cache.replaceWithPacketData(x, z, packet);
         lighting.setLightEnabled(chunk.getPos(), true);

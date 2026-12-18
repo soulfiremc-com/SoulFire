@@ -17,10 +17,11 @@
  */
 package com.soulfiremc.server.account;
 
-import net.minecraft.util.Crypt;
+import net.minecraft.util.crypto.SigningCryptoUtils;
 import net.raphimc.minecraftauth.java.model.MinecraftPlayerCertificates;
 import org.junit.jupiter.api.Test;
 
+import java.security.KeyPairGenerator;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -29,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class MinecraftAuthUserApiServiceTest {
   @Test
   void convertsMinecraftAuthCertificatesToAuthlibKeyPairResponse() throws Exception {
-    var keyPair = Crypt.generateKeyPair();
+    var keyPair = KeyPairGenerator.getInstance("RSA").generateKeyPair();
     var signature = new byte[]{1, 2, 3, 4};
     var expiresAt = Instant.now().plusSeconds(86_400).toEpochMilli();
     var certificates = new MinecraftPlayerCertificates(expiresAt, keyPair, signature, null);
@@ -38,10 +39,10 @@ class MinecraftAuthUserApiServiceTest {
 
     assertArrayEquals(
       keyPair.getPrivate().getEncoded(),
-      Crypt.stringToPemRsaPrivateKey(response.keyPair().privateKey()).getEncoded());
+      SigningCryptoUtils.stringToPemRsaPrivateKey(response.keyPair().privateKey()).getEncoded());
     assertArrayEquals(
       keyPair.getPublic().getEncoded(),
-      Crypt.stringToRsaPublicKey(response.keyPair().publicKey()).getEncoded());
+      SigningCryptoUtils.stringToRsaPublicKey(response.keyPair().publicKey()).getEncoded());
     assertArrayEquals(signature, response.publicKeySignature().array());
     assertEquals(Instant.ofEpochMilli(expiresAt), Instant.parse(response.expiresAt()));
   }
