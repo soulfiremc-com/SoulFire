@@ -68,7 +68,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version: "1.5.0"
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -208,7 +208,7 @@ jobs:
           java-version: "27"
           distribution: temurin
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Test on the JVM and compile every target
         run: ./gradlew :sdk-kotlin:jvmTest :sdk-kotlin:compileKotlinJs :sdk-kotlin:compileKotlinWasmJs :sdk-kotlin:compileKotlinLinuxX64 :sdk-kotlin:compileKotlinLinuxArm64 :sdk-kotlin:compileKotlinMingwX64 :sdk-kotlin:compileKotlinMacosArm64 :sdk-kotlin:compileKotlinIosArm64 :sdk-kotlin:compileKotlinIosSimulatorArm64
 
@@ -224,7 +224,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version: "1.5.0"
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Build SDK
@@ -245,7 +245,7 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: "1.4.5"
+          bun-version: "1.5.0"
       - name: Set up Deno
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:

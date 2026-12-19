@@ -1,19 +1,19 @@
 [versions]
 log4j = "2.26.1"
 grpc = "1.86.0"
-protobuf = "4.36.2"
-reactor-netty = "1.4.0"
-reactor-core = "3.9.0"
-armeria = "1.43.1"
+protobuf = "4.37.0"
+reactor-netty = "1.4.1"
+reactor-core = "3.9.1"
+armeria = "1.44.0"
 classtransform = "1.15.1"
 kyori = "5.2.0"
 jooq = "3.21.10"
-flyway = "13.13.0"
-stackanvil = "0.9.3"
+flyway = "13.15.0"
+stackanvil = "0.9.8"
 kotlin = "2.5.0"
 kotlinx-coroutines = "1.11.0"
 wire = "7.2.2"
-ktor = "3.6.2"
+ktor = "3.6.3"
 
 [plugins]
 protobuf = "com.google.protobuf:0.10.1"
@@ -64,7 +64,7 @@ protobuf-bom = { module = "com.google.protobuf:protobuf-bom", version.ref = "pro
 protobuf-util = { module = "com.google.protobuf:protobuf-java-util", version.ref = "protobuf" }
 netty-bom = "io.netty:netty-bom:4.2.22.Final"
 # Reactor Netty 1.4 needs Micrometer 1.18. Armeria alone resolves 1.17.
-micrometer-bom = "io.micrometer:micrometer-bom:1.18.0"
+micrometer-bom = "io.micrometer:micrometer-bom:1.18.1"
 armeria-bom = { module = "com.linecorp.armeria:armeria-bom", version.ref = "armeria" }
 armeria = { module = "com.linecorp.armeria:armeria" }
 armeria-grpc = { module = "com.linecorp.armeria:armeria-grpc" }
@@ -77,7 +77,7 @@ reactor-test = { module = "io.projectreactor:reactor-test", version.ref = "react
 reactor-netty-core = { module = "io.projectreactor.netty:reactor-netty-core", version.ref = "reactor-netty" }
 reactor-netty-http = { module = "io.projectreactor.netty:reactor-netty-http", version.ref = "reactor-netty" }
 spark = "me.lucko:spark-common:1.10.142-SNAPSHOT"
-openai = "com.openai:openai-java:5.0.0"
+openai = "com.openai:openai-java:5.9.0"
 immutables-value = "org.immutables:value:2.12.3"
 immutables-gson = "org.immutables:gson:2.12.3"
 jooq-lib = { module = "org.jooq:jooq", version.ref = "jooq" }

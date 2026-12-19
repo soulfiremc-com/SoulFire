@@ -74,18 +74,18 @@
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
-    "@connectrpc/connect": "2.3.2",
-    "@connectrpc/connect-web": "2.3.2"
+    "@connectrpc/connect": "2.4.1",
+    "@connectrpc/connect-web": "2.4.1"
   },
   "devDependencies": {
     "@effect/platform-node": "4.2.1",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "adm-zip": "0.6.1",
-    "bun-types": "1.4.5",
+    "bun-types": "1.5.0",
     "effect": "4.2.1",
     "esbuild": "0.28.2",
-    "tar": "8.1.5",
-    "typescript": "7.0.2"
+    "tar": "8.1.10",
+    "typescript": "7.1.2"
   },
   "peerDependencies": {
     "effect": "^4.0.0"
