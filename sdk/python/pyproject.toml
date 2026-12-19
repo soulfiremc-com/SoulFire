@@ -12,7 +12,7 @@ license = "AGPL-3.0-only"
 authors = [{ name = "SoulFire" }]
 dependencies = [
   "effect-python==0.1.0a2",
-  "connectrpc>=0.13,<0.14",
+  "connectrpc>=0.14,<0.15",
   "googleapis-common-protos>=1.70,<2",
   "protobuf>=6.31.1,<8",
   "protobuf-py>=0.7,<0.8",
