@@ -12,12 +12,40 @@ pre-commit:
       glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,json,jsonc,css,scss,md,mdx,yml,yaml,toml}"
       run: bunx --no-install oxfmt --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
+    - name: whitespace
+      run: git diff --cached --check
+    - name: secrets
+      run: bun scripts/check-staged-secrets.ts
 
 pre-push:
+  commands:
+    verify-push:
+      use_stdin: true
+      run: sh .lefthook/push.sh
+
+push-checks:
+  # The pre-push wrapper overrides this default with the actual updated paths.
+  files: git ls-files
   commands:
     check:
       glob: "*.{ts,tsx,js,mjs,json,jsonc}"
       run: bun run check
-    java-format:
-      glob: "*.{java,gradle,kts}"
-      run: ./gradlew spotlessCheck
+    java-check:
+      glob:
+        [
+          "*.java",
+          "*.kt",
+          "*.kts",
+          "*.gradle",
+          "*.groovy",
+          "gradlew*",
+          "gradle/**",
+          "gradle.properties",
+          "buildSrc/**",
+          "config/**",
+          "**/src/**",
+          "src/**",
+          "*.xml",
+          "*.properties",
+        ]
+      run: ./gradlew spotlessCheck check
