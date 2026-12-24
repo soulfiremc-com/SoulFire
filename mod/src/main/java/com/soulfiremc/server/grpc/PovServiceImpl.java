@@ -482,12 +482,16 @@ public final class PovServiceImpl extends PovServiceGrpc.PovServiceImplBase {
             if (requestKeyFrame || encoder.bitrate() != adaptation.bitrate()) pendingFrames.clear();
             encoder.bitrate(adaptation.bitrate());
             // Retain metadata only. The encoder consumes mapped pixels before returning.
-            pendingFrames.addLast(PovFrame.newBuilder()
+            pendingFrames.addLast(PovFrame.newBuilder().setTimestampUs(frame.timestampUs)
               .addAllAudio(frame.audio.packets()).setAudioEnabled(frame.audio.enabled()).setAudioError(frame.audio.error())
               .setWidth(image.width()).setHeight(image.height()).setScreenOpen(frame.screenOpen).setCursorShape(frame.cursorShape));
             var result = encoder.encodeStreaming(image.pixels(), frame.timestampUs, requestKeyFrame);
             if (result.isEmpty()) return;
             var encoded = result.orElseThrow();
+            // A failed encoder discards buffered inputs when its replacement starts.
+            while (pendingFrames.size() > 1 && pendingFrames.getFirst().getTimestampUs() != encoded.timestampUs()) {
+              pendingFrames.removeFirst();
+            }
             var builder = pendingFrames.removeFirst()
               .setTargetFps(adaptation.fps()).setInputToken(inputToken).setData(ByteString.copyFrom(encoded.data())).setTimestampUs(encoded.timestampUs())
               .setKeyFrame(encoded.keyFrame()).setCodec(encoded.codec())

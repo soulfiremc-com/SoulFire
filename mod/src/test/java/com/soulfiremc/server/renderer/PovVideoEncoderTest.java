@@ -161,6 +161,53 @@ class PovVideoEncoderTest {
   }
 
   @Test
+  @EnabledOnOs({OS.LINUX, OS.MAC})
+  void discoversOnlyExecutableFilesInAbsolutePathEntries(@TempDir Path directory) throws IOException {
+    var binary = Files.createFile(directory.resolve("ffmpeg"));
+    assertTrue(PovVideoEncoder.findFfmpeg(null).isEmpty());
+    assertTrue(PovVideoEncoder.findFfmpeg(directory.toString()).isEmpty());
+    assertTrue(binary.toFile().setExecutable(true));
+    assertEquals(binary, Path.of(PovVideoEncoder.findFfmpeg(":.:relative:" + directory).orElseThrow()));
+  }
+
+  @Test
+  @EnabledOnOs({OS.LINUX, OS.MAC})
+  void missingNativeLibrariesUseSystemFfmpegAcrossBitrateChanges(@TempDir Path directory) throws IOException {
+    var binary = Files.writeString(directory.resolve("ffmpeg"), """
+      #!/bin/sh
+      case " $* " in
+        *" -c:v libx264 "*) ;;
+        *) exit 1 ;;
+      esac
+      while read -r frame; do
+        printf '11\\n\\000\\000\\001gB\\200 \\000\\000\\001e'
+      done
+      """);
+    assertTrue(binary.toFile().setExecutable(true));
+    var pixels = ByteBuffer.allocateDirect(16).put(15, (byte) '\n');
+    for (var android : new boolean[]{false, true}) {
+      try (var encoder = new PovVideoEncoder(2, 2, 60, PovVideoEncoder.Format.BASELINE, "auto", "",
+        directory.toString(), android, (_, _, _, _, _, _) -> { throw new UnsatisfiedLinkError("missing FFmpeg"); })) {
+        assertEquals(android ? "h264_mediacodec" : "libx264", encoder.name());
+        assertEquals(10, encoder.encode(pixels, 10, true).timestampUs());
+        assertEquals("libx264", encoder.name());
+        encoder.bitrate(500_000);
+        assertEquals(20, encoder.encode(pixels, 20, false).timestampUs());
+      }
+    }
+  }
+
+  @Test
+  @EnabledIfEnvironmentVariable(named = "SF_TEST_FFMPEG", matches = ".+")
+  void installedFfmpegEncodesWhenBundledCodecCannotLoad() {
+    var directory = Path.of(System.getenv("SF_TEST_FFMPEG")).toAbsolutePath().getParent();
+    try (var encoder = new PovVideoEncoder(320, 180, 60, PovVideoEncoder.Format.BASELINE, "libx264", "",
+      directory.toString(), false, (_, _, _, _, _, _) -> { throw new NoClassDefFoundError("avcodec"); })) {
+      assertTrue(encoder.encode(new byte[320 * 180 * 4], 0, true).keyFrame());
+    }
+  }
+
+  @Test
   void missingExternalFfmpegDoesNotSilentlyUseNativeEncoder() {
     try (var encoder = new PovVideoEncoder(320, 180, 60, PovVideoEncoder.Format.BASELINE, "auto", "missing-ffmpeg-for-test")) {
       assertThrows(IllegalStateException.class, () -> encoder.encode(new byte[320 * 180 * 4], 0, false));

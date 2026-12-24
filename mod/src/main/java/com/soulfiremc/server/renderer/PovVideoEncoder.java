@@ -29,9 +29,15 @@ import org.bytedeco.javacpp.IntPointer;
 import org.bytedeco.javacpp.Pointer;
 import org.bytedeco.javacpp.PointerPointer;
 
+import java.io.File;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_FLAG_CLOSED_GOP;
 import static org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_FLAG_LOW_DELAY;
@@ -90,8 +96,17 @@ public final class PovVideoEncoder implements AutoCloseable {
   public enum Format { BASELINE, HIGH, AV1 }
   private final int width;
   private final int height;
-  private final String executable;
-  private final boolean automatic;
+  private record Candidate(String name, String executable) {}
+
+  @FunctionalInterface
+  interface NativeFactory {
+    Encoder open(String name, int width, int height, long bitrate, int fps, Format format);
+  }
+
+  private final boolean automaticProbes;
+  private final NativeFactory nativeFactory;
+  private final ArrayDeque<Candidate> candidates = new ArrayDeque<>();
+  private Candidate current;
   private Encoder encoder;
   private long bitrate;
 
@@ -114,8 +129,14 @@ public final class PovVideoEncoder implements AutoCloseable {
   }
 
   PovVideoEncoder(int width, int height, int fps, Format format, String requested, String executable) {
-    this.executable = executable;
-    this.automatic = executable.isBlank() && requested.equals("auto");
+    this(width, height, fps, format, requested, executable, System.getenv("PATH"),
+      System.getenv("ANDROID_ROOT") != null || System.getenv("TERMUX_VERSION") != null, NativeEncoder::new);
+  }
+
+  PovVideoEncoder(int width, int height, int fps, Format format, String requested, String executable,
+                  String path, boolean android, NativeFactory nativeFactory) {
+    this.nativeFactory = nativeFactory;
+    this.automaticProbes = requested.equals("auto");
     this.fps = fps;
     this.format = format;
     if (width < 2 || height < 2 || width % 2 != 0 || height % 2 != 0 || fps < 15 || fps > 120) {
@@ -125,32 +146,75 @@ public final class PovVideoEncoder implements AutoCloseable {
     this.width = width;
     this.height = height;
     if (!executable.isBlank()) {
-      encoder = open(requested.equals("auto") ? "libx264" : requested, bitrate);
-      return;
-    }
-    var candidates = requested.equals("auto")
-      ? (format == Format.AV1 ? List.of("av1_nvenc", "av1_qsv", "h264_nvenc", "h264_qsv", "h264_videotoolbox", "h264_mf", "libx264")
-        : List.of("h264_nvenc", "h264_qsv", "h264_videotoolbox", "h264_mf", "libx264")) : List.of(requested);
-    for (var name : candidates) {
-      try {
-        var candidate = requested.equals("auto") && !name.equals("libx264")
-          ? HARDWARE_PROBES.open(name, () -> new NativeEncoder(name, width, height, bitrate, fps, format))
-          : Optional.of(new NativeEncoder(name, width, height, bitrate, fps, format));
-        if (candidate.isEmpty()) continue;
-        encoder = candidate.orElseThrow();
-        log.info("POV video encoder: {} ({}x{}, up to {} FPS)", name, width, height, fps);
-        return;
-      } catch (RuntimeException error) {
-        log.debug("POV encoder {} unavailable: {}", name, error.getMessage());
+      candidates.add(new Candidate(requested.equals("auto") ? "libx264" : requested, executable));
+    } else if (!requested.equals("auto")) {
+      candidates.add(new Candidate(requested, ""));
+      if (requested.equals("libx264") || requested.startsWith("h264_")) {
+        findFfmpeg(path).ifPresent(binary -> candidates.add(new Candidate(requested, binary)));
       }
+    } else {
+      var binary = findFfmpeg(path);
+      if (format == Format.AV1) {
+        candidates.add(new Candidate("av1_nvenc", ""));
+        candidates.add(new Candidate("av1_qsv", ""));
+      }
+      for (var name : List.of("h264_nvenc", "h264_qsv", "h264_videotoolbox", "h264_mf")) {
+        candidates.add(new Candidate(name, ""));
+      }
+      if (android) binary.ifPresent(file -> candidates.add(new Candidate("h264_mediacodec", file)));
+      candidates.add(new Candidate("libx264", ""));
+      binary.ifPresent(file -> candidates.add(new Candidate("libx264", file)));
     }
-    throw new IllegalStateException("No video encoder could initialize");
+    openNext();
   }
 
-  private Encoder open(String name, long rate) {
-    return executable.isBlank()
-      ? new NativeEncoder(name, width, height, rate, fps, format)
-      : new ExternalPovEncoder(executable, name, width, height, rate, fps, format);
+  static Optional<String> findFfmpeg(String path) {
+    if (path == null) return Optional.empty();
+    var filename = File.separatorChar == '\\' ? "ffmpeg.exe" : "ffmpeg";
+    for (var directory : path.split(File.pathSeparator)) {
+      try {
+        var file = Path.of(directory, filename);
+        // Ignore empty and relative entries so discovery is independent of the working directory.
+        if (file.isAbsolute() && Files.isRegularFile(file) && Files.isExecutable(file)) {
+          return Optional.of(file.toString());
+        }
+      } catch (InvalidPathException ignored) {
+        // An invalid PATH entry should not disable the bundled encoders.
+      }
+    }
+    return Optional.empty();
+  }
+
+  private Encoder open(Candidate candidate) {
+    return candidate.executable.isEmpty()
+      ? nativeFactory.open(candidate.name, width, height, bitrate, fps, format)
+      : new ExternalPovEncoder(candidate.executable, candidate.name, width, height, bitrate, fps, format);
+  }
+
+  private void openNext() {
+    Throwable failure = null;
+    while (!candidates.isEmpty()) {
+      current = candidates.removeFirst();
+      try {
+        if (current.executable.isEmpty() && !current.name.equals("libx264") && automaticProbes) {
+          var probe = HARDWARE_PROBES.open(current.name, () -> open(current));
+          if (probe.isEmpty()) continue;
+          encoder = probe.orElseThrow();
+        } else {
+          encoder = open(current);
+        }
+        log.info("POV video encoder: {} via {} ({}x{}, up to {} FPS)", current.name,
+          current.executable.isEmpty() ? "bundled FFmpeg" : current.executable, width, height, fps);
+        return;
+      } catch (RuntimeException | LinkageError error) {
+        failure = error;
+        log.debug("POV encoder {} unavailable: {}", current.name, error.getMessage());
+        if (error instanceof LinkageError && current.executable.isEmpty()) {
+          candidates.removeIf(candidate -> candidate.executable.isEmpty());
+        }
+      }
+    }
+    throw new IllegalStateException("No video encoder could initialize", failure);
   }
 
   public static long initialBitrate(int width, int height) {
@@ -164,53 +228,46 @@ public final class PovVideoEncoder implements AutoCloseable {
     if (value == bitrate) return;
     // Reopening works across all supported hardware encoders, including those
     // without runtime rate-control updates. The replacement starts with an IDR.
-    var name = encoder.name;
-    // Release the hardware session first so adaptation needs no extra GPU slots.
     encoder.close();
-    try {
-      encoder = open(name, value);
-    } catch (RuntimeException error) {
-      if (name.equals("libx264") || !automatic) throw error;
-      log.warn("POV encoder {} could not change bitrate; switching to CPU H.264: {}", name, error.getMessage());
-      encoder = new NativeEncoder("libx264", width, height, value, fps, format);
-    }
     bitrate = value;
+    try {
+      encoder = open(current);
+    } catch (RuntimeException | LinkageError error) {
+      if (candidates.isEmpty()) throw error;
+      openNext();
+    }
   }
 
   public String name() { return encoder.name; }
   public int width() { return width; }
   public int height() { return height; }
 
-  public EncodedFrame encode(byte[] rgba, long timestampUs, boolean keyFrame) {
-    try {
-      return encoder.encode(rgba, timestampUs, keyFrame);
-    } catch (RuntimeException error) {
-      if (encoder.name.equals("libx264") || !automatic) throw error;
-      log.warn("POV hardware encoder {} failed; switching to CPU H.264: {}", encoder.name, error.getMessage());
-      encoder.close();
-      encoder = new NativeEncoder("libx264", width, height, bitrate, fps, format);
-      return encoder.encode(rgba, timestampUs, true);
+  private <T> T withFallback(Function<Encoder, T> operation) {
+    while (true) {
+      try {
+        return operation.apply(encoder);
+      } catch (RuntimeException | LinkageError error) {
+        if (error instanceof IllegalArgumentException || candidates.isEmpty()) throw error;
+        log.warn("POV encoder {} failed: {}", current.name, error.getMessage());
+        encoder.close();
+        openNext();
+      }
     }
   }
 
+  public EncodedFrame encode(byte[] rgba, long timestampUs, boolean keyFrame) {
+    return withFallback(active -> active.encode(rgba, timestampUs, keyFrame));
+  }
+
   public EncodedFrame encode(ByteBuffer rgba, long timestampUs, boolean keyFrame) {
-    try {
-      return encoder.encode(rgba, timestampUs, keyFrame);
-    } catch (RuntimeException error) {
-      if (encoder.name.equals("libx264") || !automatic) throw error;
-      log.warn("POV hardware encoder {} failed; switching to CPU H.264: {}", encoder.name, error.getMessage());
-      encoder.close();
-      encoder = new NativeEncoder("libx264", width, height, bitrate, fps, format);
-      return encoder.encode(rgba, timestampUs, true);
-    }
+    return withFallback(active -> active.encode(rgba, timestampUs, keyFrame));
   }
 
   /// A hardware process may consume several inputs before its first output.
   public Optional<EncodedFrame> encodeStreaming(ByteBuffer rgba, long timestampUs, boolean keyFrame) {
-    if (encoder instanceof ExternalPovEncoder external) {
-      return external.encodeStreaming(rgba, timestampUs, keyFrame);
-    }
-    return Optional.of(encode(rgba, timestampUs, keyFrame));
+    return withFallback(active -> active instanceof ExternalPovEncoder external
+      ? external.encodeStreaming(rgba, timestampUs, keyFrame)
+      : Optional.of(active.encode(rgba, timestampUs, keyFrame)));
   }
 
   @Override public void close() { encoder.close(); }
