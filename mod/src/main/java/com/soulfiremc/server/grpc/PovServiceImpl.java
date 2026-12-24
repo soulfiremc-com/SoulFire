@@ -62,6 +62,7 @@ import org.reactivestreams.Subscription;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -320,6 +321,7 @@ public final class PovServiceImpl extends PovServiceGrpc.PovServiceImplBase {
     private final AtomicBoolean keyFrameRequested = new AtomicBoolean(true);
     private final long startedAt = System.nanoTime();
     private PovVideoEncoder encoder;
+    private final ArrayDeque<PovFrame.Builder> pendingFrames = new ArrayDeque<>();
     private final PovAudioStream audio = new PovAudioStream();
     private volatile boolean audioEnabled;
     private boolean previousScreenOpen;
@@ -472,17 +474,24 @@ public final class PovServiceImpl extends PovServiceGrpc.PovServiceImplBase {
             if (encoder == null || encoder.width() != image.width() || encoder.height() != image.height() || encoder.fps() != adaptation.fps()) {
               if (encoder != null) encoder.close();
               encoder = null;
+              pendingFrames.clear();
               encoder = new PovVideoEncoder(image.width(), image.height(), adaptation.fps(), format);
             }
             if (closed.get()) return;
+            var requestKeyFrame = keyFrameRequested.getAndSet(false);
+            if (requestKeyFrame || encoder.bitrate() != adaptation.bitrate()) pendingFrames.clear();
             encoder.bitrate(adaptation.bitrate());
-            var encoded = encoder.encode(image.pixels(), frame.timestampUs, keyFrameRequested.getAndSet(false));
-            var builder = PovFrame.newBuilder()
+            // Retain metadata only. The encoder consumes mapped pixels before returning.
+            pendingFrames.addLast(PovFrame.newBuilder()
               .addAllAudio(frame.audio.packets()).setAudioEnabled(frame.audio.enabled()).setAudioError(frame.audio.error())
+              .setWidth(image.width()).setHeight(image.height()).setScreenOpen(frame.screenOpen).setCursorShape(frame.cursorShape));
+            var result = encoder.encodeStreaming(image.pixels(), frame.timestampUs, requestKeyFrame);
+            if (result.isEmpty()) return;
+            var encoded = result.orElseThrow();
+            var builder = pendingFrames.removeFirst()
               .setTargetFps(adaptation.fps()).setInputToken(inputToken).setData(ByteString.copyFrom(encoded.data())).setTimestampUs(encoded.timestampUs())
               .setKeyFrame(encoded.keyFrame()).setCodec(encoded.codec())
-              .setWidth(image.width()).setHeight(image.height()).setScreenOpen(frame.screenOpen)
-              .setTargetBitrate((int) encoder.bitrate()).setCursorShape(frame.cursorShape).setSequence(++frameSequence);
+              .setTargetBitrate((int) encoder.bitrate()).setSequence(++frameSequence);
             var url = openUrl.getAndSet(null);
             if (url != null) builder.setOpenUrl(url);
             var clipboardUpdate = clipboard.getAndSet(null);

@@ -19,6 +19,16 @@ package com.soulfiremc.server.renderer;
 
 import org.bytedeco.ffmpeg.avutil.AVDictionary;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Random;
 
 import static org.bytedeco.ffmpeg.global.avcodec.AV_CODEC_ID_H264;
 import static org.bytedeco.ffmpeg.global.avcodec.av_new_packet;
@@ -92,6 +102,72 @@ class PovVideoEncoderTest {
 
   @Test
   void encodesImmediateAccessUnitsWithRecoverableKeyframesAndCorrectOrientation() {
+    verifyAccessUnits("");
+  }
+
+  @Test
+  @EnabledIfEnvironmentVariable(named = "SF_TEST_FFMPEG", matches = ".+")
+  void externalFfmpegStreamsDecodableFramesAndRestartsOnDemand() {
+    var executable = System.getenv("SF_TEST_FFMPEG");
+    verifyAccessUnits(executable);
+    // A noisy frame crosses pipe buffer boundaries on both input and output.
+    var noise = new byte[1280 * 720 * 4];
+    new Random(42).nextBytes(noise);
+    var pixels = ByteBuffer.allocateDirect(noise.length + 8).position(8).put(noise).position(8);
+    try (var encoder = new PovVideoEncoder(1280, 720, 60, PovVideoEncoder.Format.HIGH, "auto", executable)) {
+      assertEquals("libx264", encoder.name());
+      var first = encoder.encode(pixels, 0, true);
+      assertTrue(first.keyFrame());
+      assertTrue(first.data().length > 65_536);
+      assertEquals(16_667, encoder.encode(pixels, 16_667, false).timestampUs());
+      encoder.bitrate(1_000_000);
+      var frame = encoder.encode(pixels, 33_334, false);
+      assertTrue(frame.keyFrame());
+      assertEquals(33_334, frame.timestampUs());
+      assertEquals(8, pixels.position());
+    }
+  }
+
+  @Test
+  @EnabledOnOs({OS.LINUX, OS.MAC})
+  void delayedEncoderKeepsOriginalTimestampsAndDiscardsPendingFramesOnRestart(@TempDir Path directory) throws IOException {
+    // Each 2x2 RGBA frame ends in a newline. Return an SPS and IDR only after two inputs.
+    var wrapper = Files.writeString(directory.resolve("delayed encoder"), """
+      #!/bin/sh
+      read -r first
+      while read -r next; do
+        printf '11\\n\\000\\000\\001gB\\200 \\000\\000\\001e'
+      done
+      """);
+    assertTrue(wrapper.toFile().setExecutable(true));
+    var pixels = ByteBuffer.allocateDirect(16).put(15, (byte) '\n');
+    try (var encoder = new PovVideoEncoder(2, 2, 60, PovVideoEncoder.Format.BASELINE, "h264_mediacodec", wrapper.toString())) {
+      assertTrue(encoder.encodeStreaming(pixels, 10, false).isEmpty());
+      assertEquals(10, nextPacket(encoder, pixels, 20).timestampUs());
+      assertTrue(encoder.encodeStreaming(pixels, 30, true).isEmpty());
+      var recovered = nextPacket(encoder, pixels, 40);
+      assertEquals(30, recovered.timestampUs());
+      assertEquals("avc1.428020", recovered.codec());
+      assertTrue(recovered.keyFrame());
+    }
+  }
+
+  private static PovVideoEncoder.EncodedFrame nextPacket(PovVideoEncoder encoder, ByteBuffer pixels, long timestamp) {
+    for (var i = 0; i < 5; i++) {
+      var result = encoder.encodeStreaming(pixels, timestamp + i, false);
+      if (result.isPresent()) return result.orElseThrow();
+    }
+    throw new AssertionError("Encoder did not return a packet");
+  }
+
+  @Test
+  void missingExternalFfmpegDoesNotSilentlyUseNativeEncoder() {
+    try (var encoder = new PovVideoEncoder(320, 180, 60, PovVideoEncoder.Format.BASELINE, "auto", "missing-ffmpeg-for-test")) {
+      assertThrows(IllegalStateException.class, () -> encoder.encode(new byte[320 * 180 * 4], 0, false));
+    }
+  }
+
+  private static void verifyAccessUnits(String executable) {
     var width = 320;
     var height = 180;
     var rgba = new byte[width * height * 4];
@@ -105,13 +181,13 @@ class PovVideoEncoderTest {
     var decoder = avcodec_alloc_context3(avcodec_find_decoder(AV_CODEC_ID_H264));
     var frame = av_frame_alloc();
     var packet = av_packet_alloc();
-    try (var encoder = new PovVideoEncoder(width, height, "libx264")) {
+    try (var encoder = new PovVideoEncoder(width, height, 60, PovVideoEncoder.Format.BASELINE, "libx264", executable)) {
       assertEquals(0, avcodec_open2(decoder, avcodec_find_decoder(AV_CODEC_ID_H264), (AVDictionary) null));
       var total = 0;
-      for (var index = 0; index < 75; index++) {
+      for (var index = 0; index < 80; index++) {
         var encoded = encoder.encode(rgba, index * 16_667L, index == 17);
         assertEquals(index * 16_667L, encoded.timestampUs());
-        assertEquals(index == 0 || index == 17 || index == 60, encoded.keyFrame());
+        assertEquals(index == 0 || index == 17 || index == (executable.isEmpty() ? 60 : 77), encoded.keyFrame());
         assertNotNull(encoded.codec());
         if (index == 17) avcodec_flush_buffers(decoder);
         assertEquals(0, av_new_packet(packet, encoded.data().length));

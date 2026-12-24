@@ -90,7 +90,9 @@ public final class PovVideoEncoder implements AutoCloseable {
   public enum Format { BASELINE, HIGH, AV1 }
   private final int width;
   private final int height;
-  private NativeEncoder encoder;
+  private final String executable;
+  private final boolean automatic;
+  private Encoder encoder;
   private long bitrate;
 
   public PovVideoEncoder(int width, int height) { this(width, height, FPS); }
@@ -108,6 +110,12 @@ public final class PovVideoEncoder implements AutoCloseable {
   }
 
   PovVideoEncoder(int width, int height, int fps, Format format, String requested) {
+    this(width, height, fps, format, requested, System.getProperty("sf.pov.ffmpeg", ""));
+  }
+
+  PovVideoEncoder(int width, int height, int fps, Format format, String requested, String executable) {
+    this.executable = executable;
+    this.automatic = executable.isBlank() && requested.equals("auto");
     this.fps = fps;
     this.format = format;
     if (width < 2 || height < 2 || width % 2 != 0 || height % 2 != 0 || fps < 15 || fps > 120) {
@@ -116,6 +124,10 @@ public final class PovVideoEncoder implements AutoCloseable {
     this.bitrate = initialBitrate(width, height);
     this.width = width;
     this.height = height;
+    if (!executable.isBlank()) {
+      encoder = open(requested.equals("auto") ? "libx264" : requested, bitrate);
+      return;
+    }
     var candidates = requested.equals("auto")
       ? (format == Format.AV1 ? List.of("av1_nvenc", "av1_qsv", "h264_nvenc", "h264_qsv", "h264_videotoolbox", "h264_mf", "libx264")
         : List.of("h264_nvenc", "h264_qsv", "h264_videotoolbox", "h264_mf", "libx264")) : List.of(requested);
@@ -135,6 +147,12 @@ public final class PovVideoEncoder implements AutoCloseable {
     throw new IllegalStateException("No video encoder could initialize");
   }
 
+  private Encoder open(String name, long rate) {
+    return executable.isBlank()
+      ? new NativeEncoder(name, width, height, rate, fps, format)
+      : new ExternalPovEncoder(executable, name, width, height, rate, fps, format);
+  }
+
   public static long initialBitrate(int width, int height) {
     return Math.max(300_000L, (long) width * height * 4);
   }
@@ -150,9 +168,9 @@ public final class PovVideoEncoder implements AutoCloseable {
     // Release the hardware session first so adaptation needs no extra GPU slots.
     encoder.close();
     try {
-      encoder = new NativeEncoder(name, width, height, value, fps, format);
+      encoder = open(name, value);
     } catch (RuntimeException error) {
-      if (name.equals("libx264") || !System.getProperty("sf.pov.encoder", "auto").equals("auto")) throw error;
+      if (name.equals("libx264") || !automatic) throw error;
       log.warn("POV encoder {} could not change bitrate; switching to CPU H.264: {}", name, error.getMessage());
       encoder = new NativeEncoder("libx264", width, height, value, fps, format);
     }
@@ -167,7 +185,7 @@ public final class PovVideoEncoder implements AutoCloseable {
     try {
       return encoder.encode(rgba, timestampUs, keyFrame);
     } catch (RuntimeException error) {
-      if (encoder.name.equals("libx264") || !System.getProperty("sf.pov.encoder", "auto").equals("auto")) throw error;
+      if (encoder.name.equals("libx264") || !automatic) throw error;
       log.warn("POV hardware encoder {} failed; switching to CPU H.264: {}", encoder.name, error.getMessage());
       encoder.close();
       encoder = new NativeEncoder("libx264", width, height, bitrate, fps, format);
@@ -179,7 +197,7 @@ public final class PovVideoEncoder implements AutoCloseable {
     try {
       return encoder.encode(rgba, timestampUs, keyFrame);
     } catch (RuntimeException error) {
-      if (encoder.name.equals("libx264") || !System.getProperty("sf.pov.encoder", "auto").equals("auto")) throw error;
+      if (encoder.name.equals("libx264") || !automatic) throw error;
       log.warn("POV hardware encoder {} failed; switching to CPU H.264: {}", encoder.name, error.getMessage());
       encoder.close();
       encoder = new NativeEncoder("libx264", width, height, bitrate, fps, format);
@@ -187,12 +205,29 @@ public final class PovVideoEncoder implements AutoCloseable {
     }
   }
 
+  /// A hardware process may consume several inputs before its first output.
+  public Optional<EncodedFrame> encodeStreaming(ByteBuffer rgba, long timestampUs, boolean keyFrame) {
+    if (encoder instanceof ExternalPovEncoder external) {
+      return external.encodeStreaming(rgba, timestampUs, keyFrame);
+    }
+    return Optional.of(encode(rgba, timestampUs, keyFrame));
+  }
+
   @Override public void close() { encoder.close(); }
 
   public record EncodedFrame(byte[] data, long timestampUs, boolean keyFrame, String codec) {}
 
-  private static final class NativeEncoder implements AutoCloseable {
-    private final String name;
+  abstract static class Encoder implements AutoCloseable {
+    final String name;
+
+    Encoder(String name) { this.name = name; }
+
+    abstract EncodedFrame encode(byte[] rgba, long timestampUs, boolean keyFrame);
+    abstract EncodedFrame encode(ByteBuffer rgba, long timestampUs, boolean keyFrame);
+    @Override public abstract void close();
+  }
+
+  private static final class NativeEncoder extends Encoder {
     private final int fps;
     private AVCodecContext context;
     private AVFrame frame;
@@ -206,8 +241,8 @@ public final class PovVideoEncoder implements AutoCloseable {
     private String codecString;
 
     private NativeEncoder(String name, int width, int height, long bitrate, int fps, Format format) {
+      super(name);
       this.fps = fps;
-      this.name = name;
       try {
         var codec = avcodec_find_encoder_by_name(name);
         if (codec == null) throw new IllegalStateException("Encoder not compiled into FFmpeg");
@@ -267,14 +302,14 @@ public final class PovVideoEncoder implements AutoCloseable {
       }
     }
 
-    private EncodedFrame encode(byte[] rgba, long timestampUs, boolean requestedKeyFrame) {
+    @Override EncodedFrame encode(byte[] rgba, long timestampUs, boolean requestedKeyFrame) {
       if (rgba.length != context.width() * context.height() * 4) throw new IllegalArgumentException("Incorrect RGBA frame size");
       if (input == null) input = new BytePointer((long) context.width() * context.height() * 4);
       input.position(0).put(rgba);
       return encode(input, timestampUs, requestedKeyFrame);
     }
 
-    private EncodedFrame encode(ByteBuffer rgba, long timestampUs, boolean requestedKeyFrame) {
+    @Override EncodedFrame encode(ByteBuffer rgba, long timestampUs, boolean requestedKeyFrame) {
       if (!rgba.isDirect() || rgba.remaining() != context.width() * context.height() * 4) throw new IllegalArgumentException("Invalid mapped RGBA frame");
       try (var pointer = new BytePointer(rgba)) { return encode(pointer, timestampUs, requestedKeyFrame); }
     }

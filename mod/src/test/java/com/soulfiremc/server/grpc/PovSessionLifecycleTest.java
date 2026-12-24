@@ -133,9 +133,9 @@ final class PovSessionLifecycleTest {
                var encoders = mockConstruction(PovVideoEncoder.class, (created, _) -> {
                  encoder.set(created);
                  if (duringStartup) { enteredEncoder.countDown(); assertTrue(resumeEncoder.await(5, TimeUnit.SECONDS)); }
-                 when(created.encode(any(ByteBuffer.class), anyLong(), anyBoolean())).thenAnswer(_ -> {
+                 when(created.encodeStreaming(any(ByteBuffer.class), anyLong(), anyBoolean())).thenAnswer(_ -> {
                    if (!duringStartup) { enteredEncoder.countDown(); assertTrue(resumeEncoder.await(5, TimeUnit.SECONDS)); }
-                   return new PovVideoEncoder.EncodedFrame(new byte[]{1}, 0, true, "avc1.42E01E");
+                   return Optional.of(new PovVideoEncoder.EncodedFrame(new byte[]{1}, 0, true, "avc1.42E01E"));
                  });
                })) {
             renderer.when(() -> VulkanRenderer.renderInteractive(any(), anyInt(), anyInt(), anyInt(), anyInt(), any()))
@@ -179,7 +179,7 @@ final class PovSessionLifecycleTest {
           verify(fixture.transportClosed).removeListener(any());
           fixture.cancel.get().run();
           fixture.leases.authorize(fixture.botId, replacement.token());
-          if (duringStartup) verify(encoder.get(), never()).encode(any(ByteBuffer.class), anyLong(), anyBoolean());
+          if (duringStartup) verify(encoder.get(), never()).encodeStreaming(any(ByteBuffer.class), anyLong(), anyBoolean());
           verify(fixture.observer, never()).onNext(any());
           if (cancellation == Cancellation.DISCONNECT || cancellation == Cancellation.INVALIDATION || cancellation == Cancellation.PERMISSIONS) {
             var expected = switch (cancellation) {
