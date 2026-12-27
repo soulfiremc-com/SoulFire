@@ -50,6 +50,9 @@ public final class BundledVulkanRuntime {
   private BundledVulkanRuntime() {}
 
   public static void initialize() {
+    // RenderPearl 26.4 skips CPU devices unless this property is present.
+    // Keep lavapipe eligible after the GPU candidates, including on headless hosts.
+    System.getProperties().putIfAbsent("renderpearl.vulkan.allowcpudevice", "true");
     if (!FORCE_SOFTWARE && Configuration.VULKAN_LIBRARY_NAME.get() != null) {
       // An explicit LWJGL override is useful for driver development and must retain its usual meaning.
       log.info("Loading configured Vulkan library");

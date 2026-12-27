@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
   `sf-launcher-distribution`
 }
@@ -54,7 +56,10 @@ tasks.register("runSFCLI", JavaExec::class) {
 
 tasks.register("printSFCLIFlags", JavaExec::class) {
   group = "application"
-  description = "Runs the SoulFire client"
+  description = "Prints CLI flags and verifies startup with the packaged software renderer"
+  // A GPU on the build host would hide a broken fallback on headless servers.
+  systemProperty("sf.vulkan.software", "true")
+  timeout.set(Duration.ofMinutes(5))
 
   javaLauncher = javaToolchains.launcherFor {
     languageVersion = JavaLanguageVersion.of(25)
