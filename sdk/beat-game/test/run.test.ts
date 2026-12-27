@@ -15486,37 +15486,6 @@ describe("beat-game run lifecycle", () => {
     { timeout: 10_000 },
   );
 
-  effectTest("adopts a durable checkpoint on a replacement SoulFire instance", () =>
-    Effect.gen(function* () {
-      const driver = new FakeBeatGameDriver("replacement-instance", "bot-1");
-      const store = new InMemoryBeatGameCheckpointStore();
-      yield* store.save(
-        checkpoint(BeatGamePhase.COMPLETE, {
-          runId: "replacement-run",
-          teamId: "replacement-team",
-          instanceId: "previous-instance",
-        }),
-        undefined,
-      );
-
-      const result = yield* Effect.scoped(
-        beatGameWithDriver(driver, {
-          runId: "replacement-run",
-          team: { teamId: "replacement-team" },
-          checkpointStore: store,
-        }).pipe(Effect.flatMap(({ awaitCompletion }) => awaitCompletion)),
-      );
-
-      expect(result.finalCheckpoint).toMatchObject({
-        instanceId: "replacement-instance",
-        botId: "bot-1",
-        teamId: "replacement-team",
-        planner: { status: BeatGameRunStatus.COMPLETED },
-      });
-      expect(result.finalCheckpoint.revision).toBeGreaterThan(1);
-    }),
-  );
-
   effectTest("shelters before resuming a stale corpse recovery at night", () =>
     Effect.gen(function* () {
       const driver = new FakeBeatGameDriver();

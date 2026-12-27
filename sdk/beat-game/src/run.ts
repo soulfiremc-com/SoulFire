@@ -80,7 +80,6 @@ import {
 } from "./geometry.js";
 import { approachLiquidSourceFromSide, LIQUID_INTERACTION_REACH } from "./liquids.js";
 import {
-  BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,
   BeatGameDurableSkillKind,
   BeatGameDurableSkillStatus,
   BeatGamePathSearchMode,
@@ -90,7 +89,6 @@ import {
   BeatGameTeamRole,
   PortalStrategy,
   defaultBeatGameStrategy,
-  emptyBeatGameWorldMemory,
   type BeatGameBlockPosition,
   type BeatGameBlockObservation,
   type BeatGameCheckpoint,
@@ -151,11 +149,8 @@ import {
   startDurableSkillIfIdle,
   suspendDurableSkill,
 } from "./skills.js";
-import {
-  InMemoryBeatGameCheckpointStore,
-  validateCheckpoint,
-  type BeatGameCheckpointStore,
-} from "./stores.js";
+import { InMemoryBeatGameCheckpointStore, type BeatGameCheckpointStore } from "./stores.js";
+import { checkedPlan, startCheckpoint } from "./start-checkpoint.js";
 import { randomUuid } from "./uuid.js";
 
 type EventInput<T extends BeatGameEvent = BeatGameEvent> = T extends BeatGameEvent
@@ -1405,54 +1400,21 @@ export function beatGameWithDriver(
         observationError(runId, driver, BeatGamePhase.PREPARE_OVERWORLD, cause),
       ),
     );
-    const restored = yield* store.load(runId);
-    yield* Effect.fromResult(validateRestoredCheckpoint(restored, driver, teamId)).pipe(
-      Effect.mapError(
-        (cause) =>
-          new BeatGameProtocolError({
-            runId,
-            instanceId: driver.instanceId,
-            botId: driver.botId,
-            phase: BeatGamePhase.PREPARE_OVERWORLD,
-            action: "restore-checkpoint",
-            retryable: false,
-            message: cause.message,
-            cause,
-          }),
-      ),
-    );
-    const member = yield* coordinator.register({
+    const { stored, resumed, initializedAt, leaveTeam } = yield* startCheckpoint({
+      runId,
       teamId,
-      instanceId: driver.instanceId,
-      botId: driver.botId,
+      driver,
+      store,
+      coordinator,
+      observation,
+      strategy,
       ...(options.team?.role === undefined ? {} : { requestedRole: options.team.role }),
     });
-    const initializedAt = yield* DateTime.now;
-    const initializedAtIso = DateTime.formatIso(initializedAt);
-    const initial =
-      restored === undefined
-        ? yield* checkedPlan(
-            createInitialCheckpoint(
-              runId,
-              teamId,
-              driver,
-              member.role,
-              observation,
-              strategy,
-              initializedAtIso,
-            ),
-            { runId, instanceId: driver.instanceId, botId: driver.botId },
-            BeatGamePhase.PREPARE_OVERWORLD,
-          )
-        : adoptRestoredCheckpoint(restored, driver, member.role, observation, initializedAtIso);
-    const stored = yield* store.save(initial, restored?.revision);
     const checkpointRef = yield* Ref.make(stored);
     const observationRef = yield* Ref.make(observation);
     const lastLivingObservation = yield* Ref.make(observation);
     const pendingDeaths = yield* Ref.make<readonly PendingDeath[]>(
-      restored === undefined
-        ? []
-        : restorePendingDeaths(stored, observation, initializedAt.epochMilliseconds),
+      !resumed ? [] : restorePendingDeaths(stored, observation, initializedAt.epochMilliseconds),
     );
     const explorationFrontiers = yield* Ref.make<
       Readonly<Record<string, BeatGameExplorationFrontier>>
@@ -1515,16 +1477,16 @@ export function beatGameWithDriver(
     yield* publishSnapshot(state);
     yield* emit(
       state,
-      restored === undefined
+      !resumed
         ? { type: "run-started" }
         : { type: "checkpoint-restored", revision: stored.revision },
     );
-    if (restored !== undefined) {
+    if (resumed) {
       yield* emit(state, { type: "run-started" });
     }
     yield* emit(state, {
       type: "team-role-changed",
-      role: member.role,
+      role: stored.role,
     });
     for (const requirement of stored.planner.requirements) {
       yield* emit(state, {
@@ -1536,14 +1498,7 @@ export function beatGameWithDriver(
     yield* Effect.forkScoped(monitorDriverEvents(state));
     const runtime = runLoop(state).pipe(
       Effect.ensuring(
-        Effect.all(
-          [
-            coordinator.unregister(teamId, driver.botId).pipe(attemptRecovery("Leave team failed")),
-            events.end(),
-            snapshots.end(),
-          ],
-          { discard: true, concurrency: 1 },
-        ),
+        Effect.all([leaveTeam, events.end(), snapshots.end()], { discard: true, concurrency: 1 }),
       ),
     );
     const fiber = yield* Effect.forkScoped(runtime);
@@ -23806,28 +23761,6 @@ function expiryAfter(observedAt: string, ttlMs: number): string {
   );
 }
 
-function checkedPlan<A>(
-  result: Result.Result<A, TypeError>,
-  context: Pick<BeatGameCheckpoint, "runId" | "instanceId" | "botId">,
-  phase: BeatGamePhase,
-) {
-  return Effect.fromResult(result).pipe(
-    Effect.mapError(
-      (cause) =>
-        new BeatGameProtocolError({
-          runId: context.runId,
-          instanceId: context.instanceId,
-          botId: context.botId,
-          phase,
-          action: "plan",
-          retryable: false,
-          message: cause.message,
-          cause,
-        }),
-    ),
-  );
-}
-
 function persist(
   state: RunState,
   update: (
@@ -24090,86 +24023,6 @@ function markFailed(state: RunState, error: BeatGameError): Effect.Effect<void> 
     ),
     attemptRecovery("Record interrupted action failed"),
   );
-}
-
-function createInitialCheckpoint(
-  runId: string,
-  teamId: string,
-  driver: BeatGameDriver,
-  role: BeatGameTeamRole,
-  observation: BeatGameObservation,
-  strategy: BeatGameStrategy,
-  now: string,
-): Result.Result<BeatGameCheckpoint, TypeError> {
-  return Result.map(
-    plannerWithObservation(
-      {
-        phase: BeatGamePhase.PREPARE_OVERWORLD,
-        status: BeatGameRunStatus.CREATED,
-        objective: objectiveForPhase(BeatGamePhase.PREPARE_OVERWORLD),
-        requirements: [],
-        retryCount: 0,
-        completedActions: [],
-        startedAt: now,
-        updatedAt: now,
-      },
-      observation,
-      strategy,
-      undefined,
-      now,
-    ),
-    (planner) => ({
-      schemaVersion: BEAT_GAME_CHECKPOINT_SCHEMA_VERSION,
-      runId,
-      teamId,
-      instanceId: driver.instanceId,
-      botId: driver.botId,
-      role,
-      revision: 1,
-      connectionEpoch: observation.player.connectionEpoch,
-      planner: { ...planner, updatedAt: now },
-      memory: emptyBeatGameWorldMemory(),
-      createdAt: now,
-      updatedAt: now,
-    }),
-  );
-}
-
-function validateRestoredCheckpoint(
-  checkpoint: BeatGameCheckpoint | undefined,
-  driver: BeatGameDriver,
-  teamId: string,
-): Result.Result<void, TypeError> {
-  if (checkpoint === undefined) {
-    return Result.void;
-  }
-  return Result.flatMap(validateCheckpoint(checkpoint), () =>
-    checkpoint.botId !== driver.botId || checkpoint.teamId !== teamId
-      ? Result.fail(new TypeError("The restored checkpoint belongs to another bot or team"))
-      : Result.void,
-  );
-}
-
-function adoptRestoredCheckpoint(
-  checkpoint: BeatGameCheckpoint,
-  driver: BeatGameDriver,
-  role: BeatGameTeamRole,
-  observation: BeatGameObservation,
-  now: string,
-): BeatGameCheckpoint {
-  return {
-    ...checkpoint,
-    instanceId: driver.instanceId,
-    botId: driver.botId,
-    role,
-    connectionEpoch: observation.player.connectionEpoch,
-    revision: checkpoint.revision + 1,
-    updatedAt: now,
-    planner: {
-      ...checkpoint.planner,
-      updatedAt: now,
-    },
-  };
 }
 
 function mergeStrategy(
