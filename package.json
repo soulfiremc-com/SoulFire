@@ -28,7 +28,7 @@
     "@connectrpc/connect": "2.3.2",
     "@connectrpc/connect-web": "2.3.2",
     "@effect/platform-node": "4.2.1",
-    "@effect/tsgo": "0.76.2",
+    "@effect/tsgo": "0.79.0",
     "@secretlint/core": "13.1.0",
     "@secretlint/secretlint-rule-preset-recommend": "13.1.0",
     "@types/bun": "1.4.5",
@@ -37,7 +37,7 @@
     "lefthook": "2.3.2",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
-    "tsrs": "7.1.0-rc.2"
+    "tsrs": "7.1.0"
   },
   "packageManager": "bun@1.4.5",
   "trustedDependencies": [

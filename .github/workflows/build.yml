@@ -1,5 +1,5 @@
 name: Build
-on: [ push, pull_request ]
+on: [push, pull_request]
 
 permissions:
   contents: read
@@ -30,11 +30,11 @@ jobs:
           path: build/vulkan-prebuilt
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          java-version: '27'
-          distribution: 'temurin'
+          java-version: "27"
+          distribution: "temurin"
           check-latest: true
       - name: Execute Gradle Build
         run: ./gradlew build test :buildSrc:test printSFCLIFlags -PvulkanPlatforms=all -PvulkanRuntimeDirectory=build/vulkan-prebuilt --stacktrace
@@ -42,7 +42,7 @@ jobs:
         id: get-version
         run: |
           projectVersion=$(grep '^maven_version=' gradle.properties | cut -d'=' -f2)
-          echo "version=$projectVersion" >> $GITHUB_OUTPUT
+          echo "version=$projectVersion" >> "$GITHUB_OUTPUT"
       - name: Upload Client Build Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -63,11 +63,11 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
-      - name: Set up JDK 25
+      - name: Set up JDK 27
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          java-version: '27'
-          distribution: 'temurin'
+          java-version: "27"
+          distribution: "temurin"
       - name: Download Linux-built launcher
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
