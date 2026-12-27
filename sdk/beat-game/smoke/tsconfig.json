@@ -2,7 +2,11 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "allowImportingTsExtensions": true,
-    "rootDir": ".."
+    "rootDir": "..",
+    "paths": {
+      "@soulfiremc/beat-game": ["../src/index.ts"],
+      "@soulfiremc/beat-game/node": ["../src/node.ts"]
+    }
   },
   "include": ["**/*.ts"]
 }

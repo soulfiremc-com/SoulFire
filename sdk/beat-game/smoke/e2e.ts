@@ -22,8 +22,8 @@ import {
   type BeatGameRaycastQuery,
   type BeatGameRun,
   type BeatGameStrategy,
-} from "../dist/index.js";
-import { JsonFileBeatGameCheckpointStore } from "../dist/node.js";
+} from "@soulfiremc/beat-game";
+import { JsonFileBeatGameCheckpointStore } from "@soulfiremc/beat-game/node";
 import {
   MinecraftAccountProto_AccountTypeProto,
   MinecraftAccountProto_OfflineJavaDataSchema,

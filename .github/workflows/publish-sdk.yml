@@ -75,12 +75,24 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          node -e 'const version = require("./sdk/typescript/package.json").version; if (version !== process.env.RELEASE_VERSION) throw new Error(`TypeScript SDK version ${version} does not match ${process.env.RELEASE_VERSION}`)'
-          node -e 'const version = require("./sdk/beat-game/package.json").version; if (version !== process.env.RELEASE_VERSION) throw new Error(`Beat-game SDK version ${version} does not match ${process.env.RELEASE_VERSION}`)'
-          node -e 'const version = require("./sdk/typescript/jsr.json").version; if (version !== process.env.RELEASE_VERSION) throw new Error(`JSR SDK version ${version} does not match ${process.env.RELEASE_VERSION}`)'
-          node -e 'const fs = require("node:fs"); const text = fs.readFileSync("sdk/typescript/src/connection.ts", "utf8"); const version = text.match(/SDK_VERSION = "([^"]+)"/)?.[1]; if (version !== process.env.RELEASE_VERSION) throw new Error(`TypeScript handshake version ${version} does not match ${process.env.RELEASE_VERSION}`)'
-          python -c 'import os, pathlib, re; text = pathlib.Path("sdk/python/pyproject.toml").read_text(); match = re.search(r"(?m)^version = \"([^\"]+)\"$", text); version = match.group(1) if match else None; expected = os.environ["RELEASE_VERSION"]; assert version == expected, f"Python SDK version {version} does not match {expected}"'
-          python -c 'import os, pathlib, re; text = pathlib.Path("sdk/python/src/soulfire/connection.py").read_text(); match = re.search(r"(?m)^SDK_VERSION: Final = \"([^\"]+)\"$", text); version = match.group(1) if match else None; expected = os.environ["RELEASE_VERSION"]; assert version == expected, f"Python handshake version {version} does not match {expected}"'
+          python - <<'PY'
+          import json, os, re, tomllib
+          from pathlib import Path
+
+          expected = os.environ["RELEASE_VERSION"]
+
+          def verify(path, version):
+              if version != expected:
+                  raise SystemExit(f"{path} declares {version!r}, expected {expected!r}")
+
+          for path in ["sdk/typescript/package.json", "sdk/beat-game/package.json", "sdk/typescript/jsr.json"]:
+              verify(path, json.loads(Path(path).read_text())["version"])
+          manifest = Path("sdk/python/pyproject.toml")
+          verify(manifest, tomllib.loads(manifest.read_text())["project"]["version"])
+          for path in ["sdk/typescript/src/connection.ts", "sdk/python/src/soulfire/connection.py"]:
+              match = re.search(r'^(?:export const )?SDK_VERSION(?:: Final)? = "([^"]+)"', Path(path).read_text(), re.M)
+              verify(path, match[1] if match else None)
+          PY
       - name: Install TypeScript dependencies
         run: bun install --frozen-lockfile
       - name: Generate SDK bindings
@@ -89,6 +101,9 @@ jobs:
         run: bun run sdk:lint-proto
       - name: Check TypeScript SDK
         run: bun run --filter @soulfiremc/sdk check
+      - name: Check beat-game before packing both npm packages
+        if: inputs.publish_npm
+        run: bun run --filter @soulfiremc/beat-game check
       - name: Import Node.js entry points
         run: |
           node -e 'const sdk = await import("./sdk/typescript/dist/node.js"); if (typeof sdk.SoulFire.connect !== "function") throw new Error("Effect Node.js entry point is invalid")'

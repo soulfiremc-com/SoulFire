@@ -4,9 +4,7 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/*.ts"],
-      "project": ["scripts/**/*.ts"],
-      "ignoreDependencies": ["@bufbuild/protoc-gen-es"],
-      "ignoreBinaries": ["ffmpeg"]
+      "project": ["scripts/**/*.ts"]
     },
     "e2e": {
       "entry": ["tests/*.ts"],

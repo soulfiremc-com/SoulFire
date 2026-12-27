@@ -5,7 +5,13 @@ Node.js process. It is intentionally outside the package tarball so the smoke
 test proves that a normal consumer can install and use the published entry
 points.
 
-The worker requires:
+To check local changes from the repository root, run `bun run check`. It
+builds the public SDK and checks the runner against source. To verify the
+package as a consumer, run `bun run build:client-sdk` and then
+`bun run --filter @soulfiremc/beat-game check`. This runs the recovery tests,
+builds the package and checks both smoke programs against the built exports.
+
+The worker requires these variables
 
 - `SOULFIRE_SMOKE_BASE_URL`
 - `SOULFIRE_SMOKE_TOKEN`

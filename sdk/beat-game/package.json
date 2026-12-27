@@ -52,7 +52,7 @@
     "smoke:qualify:controlled": "SOULFIRE_QUALIFICATION_CONTROLLED=true node --experimental-strip-types smoke/qualify.ts",
     "test": "bun test --parallel",
     "typecheck": "tsrs --noEmit",
-    "typecheck:smoke": "tsrs -p smoke/tsconfig.json --noEmit"
+    "typecheck:smoke": "tsrs -p smoke/tsconfig.built.json --noEmit"
   },
   "dependencies": {
     "@soulfiremc/sdk": "workspace:*"
