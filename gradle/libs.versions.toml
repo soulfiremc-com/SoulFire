@@ -1,7 +1,7 @@
 [versions]
 log4j = "2.26.1"
 grpc = "1.86.0"
-protobuf = "4.36.2"
+protobuf = "4.37.1"
 reactor-netty = "1.4.0"
 reactor-core = "3.9.0"
 armeria = "1.43.1"
