@@ -174,7 +174,25 @@ effectTest(
   "the Effect pass accepts code without them",
   () =>
     Effect.gen(function* () {
-      const codes = yield* lint("export const recover = Effect.catch(handler);\n");
+      const shadowed = yield* lint(`import { Effect, Stream as Feed } from "effect";
+function shadow(Effect) { return Effect.catch(handler); }
+function hidden(Feed) { return Feed["catch"](handler); }
+promise.then(handler);
+promise["finally"](cleanup);`);
+      expect(shadowed).toEqual([
+        "effect-native(no-promise-chain)",
+        "effect-native(no-promise-chain)",
+        "effect-native(no-promise-chain)",
+        "effect-native(no-promise-chain)",
+      ]);
+      const codes =
+        yield* lint(`import { Effect, Stream, Effect as Task, Stream as Feed } from "effect";
+import * as Flow from "effect/Stream";
+Effect.catch(handler);
+Stream["catch"](handler);
+Task.catch(handler);
+Feed.catch(handler);
+Flow.catch(handler);`);
       expect(codes).toEqual([]);
     }),
   { layer: NodeServices.layer, timeout: 30_000 },

@@ -1,3 +1,5 @@
+import { promiseChain } from "./promise-chain.mjs";
+
 // Oxlint JS plugin: control flow that bypasses Effect's typed errors.
 // Oxlint has no `no-restricted-syntax`, and eslint-plugin-functional needs the TypeScript JS API,
 // which TypeScript 7 no longer ships. These syntax rules need no type information.
@@ -124,24 +126,7 @@ const plugin = {
         "Disallow Promise chains, including returned chains",
         "Use Effect.tryPromise and compose the result with Effect operators.",
       ),
-      /** @param {RuleContext} context */
-      create: (context) => ({
-        // Oxlint's prefer-await-to-then misses returned chains and reports Effect.catch.
-        /** @param {{ callee: { type: string, computed?: boolean, object?: {type: string, name?: string}, property?: {name?: string, value?: unknown} } }} node */
-        CallExpression: (node) => {
-          const member = node.callee;
-          if (member.type !== "MemberExpression") return;
-          const method = member.computed ? member.property?.value : member.property?.name;
-          if (method !== "then" && method !== "catch" && method !== "finally") return;
-          if (
-            method === "catch" &&
-            member.object?.type === "Identifier" &&
-            member.object.name === "Effect"
-          )
-            return;
-          context.report({ node, messageId: "forbidden" });
-        },
-      }),
+      create: promiseChain,
     },
     "no-get-or-throw": restrictedMember(
       ["Result", "Option", "Either", "Exit", "AsyncResult"],
