@@ -1,9 +1,10 @@
 {
   "extends": [
-    "config:base",
+    "config:recommended",
     "group:allNonMajor",
     ":semanticCommits",
-    "helpers:pinGitHubActionDigests"
+    "helpers:pinGitHubActionDigests",
+    "github>AlexProgrammerDE/ai-env//tools/effect/v1/renovate#830c175d870b53203dd91199808af86add2b1f64"
   ],
   "ignoreDeps": [
     "net.fabricmc:intermediary",
@@ -52,13 +53,6 @@
       "description": "Update the coupled Cloudflare CLI, config, build output and Miniflare packages together",
       "matchPackageNames": ["cf", "@cloudflare/**", "miniflare"],
       "groupName": "Cloudflare packages"
-    },
-    {
-      "description": "Effect patches specific Oxlint and tsrs builds. Test changes together and wait for a companion update before opening a PR.",
-      "matchPackageNames": ["@effect/tsgo", "oxlint", "tsrs"],
-      "groupName": "Effect toolchain",
-      "separateMajorMinor": false,
-      "minimumGroupSize": 2
     },
     {
       "description": "Oxlint 1.98 and 1.99 report private fields read inside Effect.gen as unused. Skip the affected releases and their matching patcher.",
