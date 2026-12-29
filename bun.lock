@@ -40,7 +40,7 @@
     },
     "sdk/beat-game": {
       "name": "@soulfiremc/beat-game",
-      "version": "2.11.0",
+      "version": "2.11.1",
       "dependencies": {
         "@soulfiremc/sdk": "workspace:*",
       },
@@ -60,7 +60,7 @@
     },
     "sdk/typescript": {
       "name": "@soulfiremc/sdk",
-      "version": "2.11.0",
+      "version": "2.11.1",
       "bin": {
         "soulfire-sdk": "./dist/cli.js",
       },
