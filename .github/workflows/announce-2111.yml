@@ -7,7 +7,7 @@ permissions: {}
 jobs:
   announce:
     if: github.ref == 'refs/heads/main' && github.run_attempt == '1'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Post the release and confirm delivery
         shell: python
