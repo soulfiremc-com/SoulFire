@@ -37,7 +37,13 @@ jobs:
           distribution: "temurin"
           check-latest: true
       - name: Execute Gradle Build
-        run: ./gradlew build test :buildSrc:test printSFCLIFlags -PvulkanPlatforms=all -PvulkanRuntimeDirectory=build/vulkan-prebuilt --stacktrace
+        run: ./gradlew build test :buildSrc:test -PvulkanPlatforms=all -PvulkanRuntimeDirectory=build/vulkan-prebuilt --stacktrace
+      - name: Check CLI flag generation on the headless runner
+        timeout-minutes: 15
+        env:
+          # Keep the JVM's JAVA_TOOL_OPTIONS banner out of the exact-output version tests.
+          JAVA_TOOL_OPTIONS: -Drenderpearl.vulkan.allowcpudevice=true
+        run: ./gradlew :client-launcher:printSFCLIFlags -PvulkanPlatforms=all -PvulkanRuntimeDirectory=build/vulkan-prebuilt --stacktrace
       - name: Get version
         id: get-version
         run: |
@@ -96,6 +102,7 @@ jobs:
             '-XX:+UseVectorCmov'
             '-XX:+UseCriticalJavaThreadPriority'
             '-Dsf.flags.v2=true'
+            '-Drenderpearl.vulkan.allowcpudevice=true'
           )
           & java @jvmArgs "-Dsf.cliHomeDir=$data" -jar $jar --help *> $log
           $code = $LASTEXITCODE
