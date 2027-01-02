@@ -34,7 +34,7 @@
       "devDependencies": {
         "@types/node": "26.6.11",
         "@types/pngjs": "6.0.5",
-        "pngjs": "7.0.0",
+        "pngjs": "8.0.0",
         "typescript": "7.0.2",
       },
     },
@@ -516,7 +516,7 @@
 
     "picomatch": ["picomatch@4.0.7", "", {}, "sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA=="],
 
-    "pngjs": ["pngjs@7.0.0", "", {}, "sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow=="],
+    "pngjs": ["pngjs@8.0.0", "", {}, "sha512-/oxoJjG8TXfSgm6wXDWLGEwhGNvi0lKZk1fQ9K/8WskrXlFyUmMy1Zv0bO+9QPLbOMaiNZBJuepgFAdAYM4s4g=="],
 
     "redis": ["redis@6.3.0", "", { "dependencies": { "@redis/bloom": "6.3.0", "@redis/client": "6.3.0", "@redis/json": "6.3.0", "@redis/search": "6.3.0", "@redis/time-series": "6.3.0" } }, "sha512-XFQbPie1lGpKeUZ8ySYY43yLnQy/iIQtHNvIr/1XdaABpb96rUSdm3Mfl+98FEVbv9ZJIzINMno5s0Nh8E5LEw=="],
 
